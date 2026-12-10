@@ -24,6 +24,24 @@ class AnjanaCms
     public static function getSchemas(): array
     {
         return [
+            'topbar' => [
+                'menu_label' => 'Master Topbar & Kontak',
+                'page_title' => 'CMS Master Topbar, Kontak & Tombol CTA',
+                'can_hide'   => true,
+                'fields'     => [
+                    'address'         => ['label' => 'Alamat di Topbar', 'type' => 'text', 'default' => 'Jakarta, Indonesia'],
+                    'email'           => ['label' => 'Email Kontak Resmi', 'type' => 'email', 'default' => 'hello@anjana.sch.id'],
+                    'phone'           => ['label' => 'No. Telepon / WhatsApp', 'type' => 'text', 'default' => '+62-21-5099-2026'],
+                    'cta_text'        => ['label' => 'Teks Tombol CTA Topbar', 'type' => 'text', 'default' => 'Coba Trial Gratis'],
+                    'cta_url'         => ['label' => 'URL Tombol CTA Topbar', 'type' => 'text', 'default' => 'daftar-sekolah?plan=trial'],
+                    'cta_icon'        => ['label' => 'Class Ikon Tombol CTA', 'type' => 'text', 'default' => 'fas fa-rocket'],
+                    'topbar_bg_color' => ['label' => 'Warna Latar Topbar', 'type' => 'color', 'default' => '#1c2331'],
+                    'cta_bg_color'    => ['label' => 'Warna Tombol CTA (Default Oranye)', 'type' => 'color', 'default' => '#fe551f'],
+                    'cta_hover_color' => ['label' => 'Warna Hover Tombol CTA', 'type' => 'color', 'default' => '#e04412'],
+                    'cta_text_color'  => ['label' => 'Warna Teks Tombol CTA', 'type' => 'color', 'default' => '#ffffff'],
+                ],
+                'item_groups' => [],
+            ],
             'header_footer' => [
                 'menu_label' => 'Logo PNG & Header Footer',
                 'page_title' => 'CMS Master Logo Anjana (PNG), Header & Footer',
@@ -33,11 +51,6 @@ class AnjanaCms
                     'brand_logo'         => ['label' => 'Master Logo Anjana (Wajib PNG)', 'type' => 'image_png', 'default' => 'assets/anjana-logo.png'],
                     'brand_initial'      => ['label' => 'Inisial Alternatif (Cadangan Teks)', 'type' => 'text', 'default' => 'A'],
                     'meta_description'   => ['label' => 'Meta Description SEO', 'type' => 'textarea', 'default' => 'Anjana — Platform SaaS Manajemen Sekolah Terpadu (Akademik, SPP Keuangan, Jadwal, dan Rapor Digital).'],
-                    'address'            => ['label' => 'Alamat di Topbar', 'type' => 'text', 'default' => 'Jakarta, Indonesia'],
-                    'email'              => ['label' => 'Email Kontak Resmi', 'type' => 'email', 'default' => 'hello@anjana.sch.id'],
-                    'phone'              => ['label' => 'No. Telepon / WhatsApp', 'type' => 'text', 'default' => '+62-21-5099-2026'],
-                    'topbar_cta_text'    => ['label' => 'Teks Tombol Topbar', 'type' => 'text', 'default' => 'Coba Trial Gratis'],
-                    'topbar_cta_url'     => ['label' => 'URL Tombol Topbar', 'type' => 'text', 'default' => 'daftar-sekolah?plan=trial'],
                     'nav_question_label' => ['label' => 'Label Kontak Kanan Navbar', 'type' => 'text', 'default' => 'Ada Pertanyaan?'],
                     'footer_about'       => ['label' => 'Deskripsi Brand di Footer', 'type' => 'textarea', 'default' => 'Platform SaaS Manajemen Sekolah Terpadu untuk Admin, Finance, Guru, dan Siswa dengan isolasi penuh antar sekolah.'],
                     'footer_copyright'   => ['label' => 'Teks Hak Cipta Footer', 'type' => 'text', 'default' => 'Platform SaaS Manajemen Sekolah.'],
@@ -220,6 +233,36 @@ class AnjanaCms
                 $sections[$sKey]['is_visible']    = (int) ($row['is_visible'] ?? 1);
                 $sections[$sKey]['section_title'] = (string) ($row['section_title'] ?? $sections[$sKey]['section_title']);
                 $sections[$sKey]['updated_at']    = $row['updated_at'] ?? null;
+            }
+
+            // Backward-compatibility: jika section `topbar` belum pernah disimpan tersendiri,
+            // warisi nilai kontak & CTA lama yang mungkin sudah pernah disimpan di `header_footer`.
+            $hasTopbarRow = false;
+            $legacyHfJson = [];
+            foreach ($secRows as $row) {
+                if (($row['section_key'] ?? '') === 'topbar') {
+                    $hasTopbarRow = true;
+                }
+                if (($row['section_key'] ?? '') === 'header_footer') {
+                    $decodedLegacy = json_decode((string) ($row['content_json'] ?? ''), true);
+                    if (is_array($decodedLegacy)) {
+                        $legacyHfJson = $decodedLegacy;
+                    }
+                }
+            }
+            if (! $hasTopbarRow && $legacyHfJson !== [] && isset($sections['topbar'])) {
+                $legacyMap = [
+                    'address'         => 'address',
+                    'email'           => 'email',
+                    'phone'           => 'phone',
+                    'topbar_cta_text' => 'cta_text',
+                    'topbar_cta_url'  => 'cta_url',
+                ];
+                foreach ($legacyMap as $oldKey => $newKey) {
+                    if (! empty($legacyHfJson[$oldKey]) && is_string($legacyHfJson[$oldKey])) {
+                        $sections['topbar'][$newKey] = $legacyHfJson[$oldKey];
+                    }
+                }
             }
 
             $itemRows = $db->table('cms_items')

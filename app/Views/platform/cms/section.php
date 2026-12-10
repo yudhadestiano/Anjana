@@ -32,6 +32,29 @@
                 </div>
             <?php endif; ?>
 
+            <?php if ($sectionKey === 'topbar'): ?>
+                <?php
+                $pvBg      = (string) ($sectionData['topbar_bg_color'] ?? '#1c2331');
+                $pvCtaBg   = (string) ($sectionData['cta_bg_color'] ?? '#fe551f');
+                $pvCtaText = (string) ($sectionData['cta_text_color'] ?? '#ffffff');
+                ?>
+                <div style="margin-bottom:18px;">
+                    <label style="font-size:12px; font-weight:600; color:var(--text-muted); display:block; margin-bottom:6px;">
+                        Live Preview Topbar Homepage
+                    </label>
+                    <div id="topbarPreviewBar" style="background:<?= esc($pvBg) ?>; color:#f8fafc; border-radius:10px; padding:0 18px; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:12px; overflow:hidden;">
+                        <div style="display:flex; align-items:center; flex-wrap:wrap; gap:18px; padding:10px 0; font-size:13px;">
+                            <span>&#128205; <span id="pv_address"><?= esc((string) ($sectionData['address'] ?? 'Jakarta, Indonesia')) ?></span></span>
+                            <span>&#9993; <span id="pv_email"><?= esc((string) ($sectionData['email'] ?? 'hello@anjana.sch.id')) ?></span></span>
+                            <span>&#128222; <span id="pv_phone"><?= esc((string) ($sectionData['phone'] ?? '+62-21-5099-2026')) ?></span></span>
+                        </div>
+                        <span id="pv_cta_btn" style="background:<?= esc($pvCtaBg) ?>; color:<?= esc($pvCtaText) ?>; padding:10px 24px; font-weight:700; font-size:13px; display:inline-flex; align-items:center; gap:6px;">
+                            &#128640; <span id="pv_cta_text"><?= esc((string) ($sectionData['cta_text'] ?? 'Coba Trial Gratis')) ?></span>
+                        </span>
+                    </div>
+                </div>
+            <?php endif; ?>
+
             <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap:16px;">
                 <?php foreach ($schema['fields'] as $fKey => $meta): ?>
                     <?php $val = (string) ($sectionData[$fKey] ?? $meta['default']); ?>
@@ -75,6 +98,24 @@
                                         <?php endif; ?>
                                     </div>
                                 </div>
+                            </div>
+
+                        <?php elseif ($meta['type'] === 'color'): ?>
+                            <div style="display:flex; align-items:center; gap:10px;">
+                                <input type="color"
+                                       id="picker_<?= esc($fKey) ?>"
+                                       value="<?= esc($val) ?>"
+                                       data-color-target="cms_<?= esc($fKey) ?>"
+                                       style="width:48px; height:40px; padding:2px; border:1px solid var(--border); border-radius:8px; background:#fff; cursor:pointer;">
+                                <input type="text"
+                                       id="cms_<?= esc($fKey) ?>"
+                                       name="<?= esc($fKey) ?>"
+                                       class="form-control"
+                                       value="<?= esc($val) ?>"
+                                       pattern="^#[0-9a-fA-F]{6}$"
+                                       maxlength="7"
+                                       data-color-picker="picker_<?= esc($fKey) ?>"
+                                       placeholder="#fe551f">
                             </div>
 
                         <?php else: ?>
@@ -218,4 +259,58 @@
         </div>
     </div>
 <?php endforeach; ?>
+
+<script>
+(function () {
+    document.querySelectorAll('input[type="color"][data-color-target]').forEach(function (picker) {
+        var target = document.getElementById(picker.getAttribute('data-color-target'));
+        if (!target) return;
+        picker.addEventListener('input', function () {
+            target.value = picker.value;
+            target.dispatchEvent(new Event('input'));
+        });
+        target.addEventListener('input', function () {
+            if (/^#[0-9a-fA-F]{6}$/.test(target.value.trim())) {
+                picker.value = target.value.trim();
+            }
+        });
+    });
+
+    var previewBar = document.getElementById('topbarPreviewBar');
+    if (previewBar) {
+        var bindText = function (inputId, previewId) {
+            var el = document.getElementById(inputId);
+            var pv = document.getElementById(previewId);
+            if (el && pv) {
+                el.addEventListener('input', function () { pv.textContent = el.value; });
+            }
+        };
+        bindText('cms_address', 'pv_address');
+        bindText('cms_email', 'pv_email');
+        bindText('cms_phone', 'pv_phone');
+        bindText('cms_cta_text', 'pv_cta_text');
+
+        var bgIn = document.getElementById('cms_topbar_bg_color');
+        var ctaBgIn = document.getElementById('cms_cta_bg_color');
+        var ctaTxtIn = document.getElementById('cms_cta_text_color');
+        var ctaBtn = document.getElementById('pv_cta_btn');
+
+        if (bgIn) {
+            bgIn.addEventListener('input', function () {
+                if (/^#[0-9a-fA-F]{6}$/.test(bgIn.value.trim())) previewBar.style.background = bgIn.value.trim();
+            });
+        }
+        if (ctaBgIn && ctaBtn) {
+            ctaBgIn.addEventListener('input', function () {
+                if (/^#[0-9a-fA-F]{6}$/.test(ctaBgIn.value.trim())) ctaBtn.style.background = ctaBgIn.value.trim();
+            });
+        }
+        if (ctaTxtIn && ctaBtn) {
+            ctaTxtIn.addEventListener('input', function () {
+                if (/^#[0-9a-fA-F]{6}$/.test(ctaTxtIn.value.trim())) ctaBtn.style.color = ctaTxtIn.value.trim();
+            });
+        }
+    }
+})();
+</script>
 <?= $this->endSection() ?>

@@ -51,6 +51,7 @@ $anjanaLogoUrl = \App\Libraries\AnjanaCms::getLogoUrl();
                 <ul class="geex-sidebar__menu">
                     <?php
                     $cmsIcons = [
+                        'topbar'        => 'uil-bars',
                         'header_footer' => 'uil-window',
                         'hero'          => 'uil-image',
                         'keunggulan'    => 'uil-award',

@@ -74,6 +74,15 @@ class Cms extends BaseController
                     }
                     $content[$fieldKey] = $textPath !== '' ? $textPath : (string) ($current[$fieldKey] ?? $meta['default']);
                 }
+            } elseif ($meta['type'] === 'color') {
+                $val = strtolower(trim((string) ($this->request->getPost($fieldKey) ?? '')));
+                if ($val === '') {
+                    $val = (string) $meta['default'];
+                }
+                if (! preg_match('/^#[0-9a-f]{6}$/', $val)) {
+                    return redirect()->back()->withInput()->with('error', 'Format warna hex pada "' . $meta['label'] . '" harus #RRGGBB (contoh: #fe551f).');
+                }
+                $content[$fieldKey] = $val;
             } else {
                 $val = trim((string) ($this->request->getPost($fieldKey) ?? ''));
                 if ($meta['type'] === 'email' && $val !== '' && ! filter_var($val, FILTER_VALIDATE_EMAIL)) {

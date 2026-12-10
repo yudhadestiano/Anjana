@@ -1,11 +1,22 @@
 <?php
 $dl       = base_url('assets/digilab');
 $cmsData  = $cms ?? \App\Libraries\AnjanaCms::getHomepagePayload();
+$tb       = $cmsData['sections']['topbar'] ?? [];
 $hf       = $cmsData['sections']['header_footer'] ?? [];
 $secs     = $cmsData['sections'] ?? [];
 $brand        = (string) ($hf['brand_name'] ?? 'Anjana');
 $brandLogoUrl = \App\Libraries\AnjanaCms::getLogoUrl();
-$ctaUrl       = \App\Libraries\AnjanaCms::resolveUrl($hf['topbar_cta_url'] ?? 'daftar-sekolah?plan=trial', site_url('daftar-sekolah?plan=trial'));
+$topbarVisible = (int) ($tb['is_visible'] ?? 1) === 1;
+$topbarAddress = (string) ($tb['address'] ?? $hf['address'] ?? 'Jakarta, Indonesia');
+$topbarEmail   = (string) ($tb['email'] ?? $hf['email'] ?? 'hello@anjana.sch.id');
+$topbarPhone   = (string) ($tb['phone'] ?? $hf['phone'] ?? '+62-21-5099-2026');
+$topbarCtaText = (string) ($tb['cta_text'] ?? $hf['topbar_cta_text'] ?? 'Coba Trial Gratis');
+$topbarCtaIcon = trim((string) ($tb['cta_icon'] ?? 'fas fa-rocket')) ?: 'fas fa-rocket';
+$topbarBg      = preg_match('/^#[0-9a-fA-F]{6}$/', (string) ($tb['topbar_bg_color'] ?? '')) ? (string) $tb['topbar_bg_color'] : '#1c2331';
+$topbarCtaBg   = preg_match('/^#[0-9a-fA-F]{6}$/', (string) ($tb['cta_bg_color'] ?? '')) ? (string) $tb['cta_bg_color'] : '#fe551f';
+$topbarCtaHov  = preg_match('/^#[0-9a-fA-F]{6}$/', (string) ($tb['cta_hover_color'] ?? '')) ? (string) $tb['cta_hover_color'] : '#e04412';
+$topbarCtaTxt  = preg_match('/^#[0-9a-fA-F]{6}$/', (string) ($tb['cta_text_color'] ?? '')) ? (string) $tb['cta_text_color'] : '#ffffff';
+$ctaUrl        = \App\Libraries\AnjanaCms::resolveUrl($tb['cta_url'] ?? $hf['topbar_cta_url'] ?? 'daftar-sekolah?plan=trial', site_url('daftar-sekolah?plan=trial'));
 ?>
 <!DOCTYPE html>
 <html lang="id">
@@ -163,16 +174,20 @@ $ctaUrl       = \App\Libraries\AnjanaCms::resolveUrl($hf['topbar_cta_url'] ?? 'd
             box-shadow: 0 6px 16px rgba(254, 85, 31, 0.28);
         }
 
-        /* Homepage Buttons: Blue by default, Orange on hover */
+        /* Topbar & CTA Button (dikendalikan dari CMS Master Topbar & Kontak, default Oranye) */
+        .top-bar-area.bg-dark {
+            background-color: <?= esc($topbarBg) ?> !important;
+        }
         body.orange .top-bar-area a.button {
-            background: #19377D !important;
-            color: #ffffff !important;
-            transition: background 0.25s ease-in-out !important;
+            background: <?= esc($topbarCtaBg) ?> !important;
+            color: <?= esc($topbarCtaTxt) ?> !important;
+            font-weight: 700;
+            transition: background 0.25s ease-in-out, filter 0.25s ease-in-out !important;
         }
         body.orange .top-bar-area a.button:hover,
         body.orange .top-bar-area a.button:focus {
-            background: #fe551f !important;
-            color: #ffffff !important;
+            background: <?= esc($topbarCtaHov) ?> !important;
+            color: <?= esc($topbarCtaTxt) ?> !important;
         }
         body.orange .btn.btn-gradient,
         body.orange .btn.btn-theme,
@@ -415,34 +430,42 @@ $ctaUrl       = \App\Libraries\AnjanaCms::resolveUrl($hf['topbar_cta_url'] ?? 'd
     <!-- Preloader Ends -->
 
     <!-- Start Header Top -->
+    <?php if ($topbarVisible): ?>
     <div class="top-bar-area bg-dark text-light">
         <div class="container">
             <div class="row align-center">
                 <div class="col-lg-8 address-info">
                     <div class="info box">
                         <ul>
-                            <li>
-                                <i class="fas fa-map-marker-alt"></i> <?= esc($hf['address'] ?? 'Jakarta, Indonesia') ?>
-                            </li>
-                            <li>
-                                <i class="fas fa-envelope-open"></i> <?= esc($hf['email'] ?? 'hello@anjana.sch.id') ?>
-                            </li>
-                            <li>
-                                <i class="fas fa-phone"></i> <?= esc($hf['phone'] ?? '+62-21-5099-2026') ?>
-                            </li>
+                            <?php if (trim($topbarAddress) !== ''): ?>
+                                <li>
+                                    <i class="fas fa-map-marker-alt"></i> <?= esc($topbarAddress) ?>
+                                </li>
+                            <?php endif; ?>
+                            <?php if (trim($topbarEmail) !== ''): ?>
+                                <li>
+                                    <i class="fas fa-envelope-open"></i> <?= esc($topbarEmail) ?>
+                                </li>
+                            <?php endif; ?>
+                            <?php if (trim($topbarPhone) !== ''): ?>
+                                <li>
+                                    <i class="fas fa-phone"></i> <?= esc($topbarPhone) ?>
+                                </li>
+                            <?php endif; ?>
                         </ul>
                     </div>
                 </div>
                 <div class="col-lg-4 text-end button">
                     <div class="item-flex">
                         <a class="button" href="<?= esc($ctaUrl) ?>">
-                            <i class="fas fa-rocket"></i> <?= esc($hf['topbar_cta_text'] ?? 'Coba Trial Gratis') ?>
+                            <i class="<?= esc($topbarCtaIcon) ?>"></i> <?= esc($topbarCtaText) ?>
                         </a>
                     </div>
                 </div>
             </div>
         </div>
     </div>
+    <?php endif; ?>
     <!-- End Header Top -->
 
     <!-- Header -->
@@ -504,7 +527,7 @@ $ctaUrl       = \App\Libraries\AnjanaCms::resolveUrl($hf['topbar_cta_url'] ?? 'd
                                     </div>
                                     <div class="info">
                                         <p><?= esc($hf['nav_question_label'] ?? 'Ada Pertanyaan?') ?></p>
-                                        <h5><a href="mailto:<?= esc($hf['email'] ?? 'hello@anjana.sch.id') ?>"><?= esc($hf['email'] ?? 'hello@anjana.sch.id') ?></a></h5>
+                                        <h5><a href="mailto:<?= esc($topbarEmail) ?>"><?= esc($topbarEmail) ?></a></h5>
                                     </div>
                                 </div>
                             </li>
@@ -545,14 +568,14 @@ $ctaUrl       = \App\Libraries\AnjanaCms::resolveUrl($hf['topbar_cta_url'] ?? 'd
                                         <div class="icon"><i class="flaticon-email"></i></div>
                                         <div class="info">
                                             <h5>Email:</h5>
-                                            <span><?= esc($hf['email'] ?? 'hello@anjana.sch.id') ?></span>
+                                            <span><?= esc($topbarEmail) ?></span>
                                         </div>
                                     </li>
                                     <li>
                                         <div class="icon"><i class="flaticon-call"></i></div>
                                         <div class="info">
                                             <h5>Telepon:</h5>
-                                            <span><?= esc($hf['phone'] ?? '+62-21-5099-2026') ?></span>
+                                            <span><?= esc($topbarPhone) ?></span>
                                         </div>
                                     </li>
                                 </ul>
