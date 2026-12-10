@@ -229,7 +229,11 @@ jobs:
             -o ConnectTimeout=20 \
             -o StrictHostKeyChecking=accept-new \
             "${SSH_USERNAME}@${SSH_HOST}" \
-            "if [ ! -f '${REMOTE_PATH}.env' ]; then
+            "if [ ! -f '${REMOTE_PATH}.env' ] && [ -f '${REMOTE_PATH}app/.env' ]; then
+               mv '${REMOTE_PATH}app/.env' '${REMOTE_PATH}.env'
+               echo 'Moved app/.env to ${REMOTE_PATH}.env'
+             fi
+             if [ ! -f '${REMOTE_PATH}.env' ]; then
                echo '::warning::File .env belum ada di server (${REMOTE_PATH}.env). Buat .env dari .env.example dengan kredensial MySQL lalu jalankan ulang deploy untuk migrasi database otomatis.';
                exit 0;
              fi
