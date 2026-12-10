@@ -13,6 +13,13 @@ class DevDummySeeder extends Seeder
 {
     public function run()
     {
+        // Idempotent guard: jika data dummy sekolah default sudah terisi, lewati agar tidak mengganggu data dev
+        $guruCount  = $this->db->table('guru')->where('school_id', 1)->countAllResults();
+        $siswaCount = $this->db->table('siswa')->where('school_id', 1)->countAllResults();
+        if ($guruCount >= 25 && $siswaCount >= 45) {
+            return;
+        }
+
         $this->call('MapelSeeder');
         $this->call('BulkMasterSeeder');
         $this->call('Fase2Seeder');

@@ -145,7 +145,7 @@ class Fase2Seeder extends Seeder
                 if ($terbayar > 0) {
                     $this->db->table('pembayaran_transaksi')->insert([
                         'school_id'           => $schoolId,
-                        'kode_transaksi'      => 'TRX-' . date('Ymd') . '-' . str_pad((string) $trxSeq++, 4, '0', STR_PAD_LEFT),
+                        'kode_transaksi'      => 'TRX-' . date('Ymd') . '-' . strtoupper(bin2hex(random_bytes(3))),
                         'tagihan_id'          => $tagihanUmId,
                         'siswa_id'            => $siswaId,
                         'tanggal_bayar'       => $now,
@@ -197,7 +197,7 @@ class Fase2Seeder extends Seeder
                 if ($bayarSpp > 0) {
                     $this->db->table('pembayaran_transaksi')->insert([
                         'school_id'           => $schoolId,
-                        'kode_transaksi'      => 'TRX-' . date('Ymd') . '-' . str_pad((string) $trxSeq++, 4, '0', STR_PAD_LEFT),
+                        'kode_transaksi'      => 'TRX-' . date('Ymd') . '-' . strtoupper(bin2hex(random_bytes(3))),
                         'tagihan_id'          => $tagihanSppId,
                         'siswa_id'            => $siswaId,
                         'tanggal_bayar'       => $now,

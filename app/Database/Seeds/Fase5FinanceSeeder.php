@@ -63,7 +63,7 @@ class Fase5FinanceSeeder extends Seeder
 
             $this->db->table('penggajian_guru')->insert([
                 'school_id'            => $schoolId,
-                'kode_slip'            => 'SLIP-' . date('Ym') . '-' . str_pad((string) $slipSeq++, 4, '0', STR_PAD_LEFT),
+                'kode_slip'            => 'SLIP-' . date('Ym') . '-' . strtoupper(bin2hex(random_bytes(3))),
                 'guru_id'              => $guruId,
                 'bulan'                => $bulan,
                 'tahun'                => $tahun,
