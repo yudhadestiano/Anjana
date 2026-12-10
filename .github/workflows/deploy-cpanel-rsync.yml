@@ -15,6 +15,7 @@ jobs:
   deploy:
     name: Deploy (${{ github.ref_name }})
     runs-on: ubuntu-latest
+    timeout-minutes: 5
 
     steps:
       - name: Checkout repository
@@ -73,8 +74,36 @@ jobs:
           chmod 600 ~/.ssh/deploy_key
 
           PORT="${SSH_PORT:-22}"
-          ssh-keyscan -p "$PORT" -H "$SSH_HOST" >> ~/.ssh/known_hosts 2>/dev/null || true
+          ssh-keyscan -T 15 -p "$PORT" -H "$SSH_HOST" >> ~/.ssh/known_hosts 2>/dev/null || true
           chmod 644 ~/.ssh/known_hosts
+
+      - name: Test SSH connection and prepare target directory
+        env:
+          BRANCH_NAME: ${{ github.ref_name }}
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+          SSH_PORT: ${{ secrets.SSH_PORT }}
+          SSH_USERNAME: ${{ secrets.SSH_USERNAME }}
+          REMOTE_DIR: ${{ secrets.REMOTE_DIR }}
+          REMOTE_DIR_DEV: ${{ secrets.REMOTE_DIR_DEV }}
+        run: |
+          PORT="${SSH_PORT:-22}"
+          if [ "$BRANCH_NAME" = "main" ]; then
+            TARGET_DIR="$REMOTE_DIR"
+          else
+            TARGET_DIR="$REMOTE_DIR_DEV"
+          fi
+
+          if ! err_out=$(ssh -i ~/.ssh/deploy_key -p "${PORT}" \
+            -o BatchMode=yes \
+            -o ConnectTimeout=20 \
+            -o StrictHostKeyChecking=accept-new \
+            "${SSH_USERNAME}@${SSH_HOST}" "mkdir -p '${TARGET_DIR}' && echo 'SSH_OK'" 2>&1); then
+            echo "$err_out"
+            first_err=$(printf '%s\n' "$err_out" | tail -n 3 | tr '\n' ' ')
+            echo "::error::Koneksi SSH gagal: ${first_err}"
+            exit 1
+          fi
+          echo "SSH connection verified."
 
       - name: Deploy via rsync
         env:
@@ -99,7 +128,7 @@ jobs:
           echo "Syncing branch '$BRANCH_NAME' ke $ENV_LABEL..."
 
           rsync -avz --delete \
-            -e "ssh -i ~/.ssh/deploy_key -p ${PORT} -o StrictHostKeyChecking=accept-new" \
+            -e "ssh -i ~/.ssh/deploy_key -p ${PORT} -o BatchMode=yes -o ConnectTimeout=20 -o ServerAliveInterval=15 -o StrictHostKeyChecking=accept-new" \
             --exclude='.git/' \
             --exclude='.github/' \
             --exclude='.gitignore' \
