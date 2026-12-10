@@ -21,7 +21,6 @@ class SeedDefaultAnjanaSchoolUsers extends Migration
             $this->db->table('profil_sekolah')->insert([
                 'school_id'    => $schoolId,
                 'nama_sekolah' => (string) ($school['nama_sekolah'] ?? 'Anjana'),
-                'created_at'   => $now,
                 'updated_at'   => $now,
             ]);
         }

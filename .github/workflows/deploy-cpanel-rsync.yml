@@ -264,7 +264,7 @@ jobs:
           mig_out=$("$PHP_BIN" spark migrate --all 2>&1) || mig_rc=$?
           echo "$mig_out"
           if [ "${mig_rc:-0}" -ne 0 ] || printf '%s\n' "$mig_out" | grep -qiE 'Exception|Unable to connect|Access denied|SQLSTATE|ERROR'; then
-            clean_mig=$(printf '%s\n' "$mig_out" | grep -iE 'Exception|Unable to connect|Access denied|SQLSTATE|ERROR' | head -n 3 | tr '\n' ' ')
+            clean_mig=$(printf '%s\n' "$mig_out" | grep -iE -A 2 'Exception|Unable to connect|Access denied|SQLSTATE|ERROR' | head -n 8 | tr '\n' ' ')
             echo "::error::Migrasi database gagal: ${clean_mig:-Cek log migrasi}"
             exit 1
           fi
