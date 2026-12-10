@@ -180,6 +180,7 @@ jobs:
             --exclude='.gitignore' \
             --exclude='.env' \
             --exclude='.env.*' \
+            --exclude='/dev/' \
             --exclude='writable/cache/' \
             --exclude='writable/logs/' \
             --exclude='writable/session/' \
