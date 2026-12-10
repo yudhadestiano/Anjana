@@ -8,7 +8,8 @@ class Fase8JadwalSeeder extends Seeder
 {
     public function run()
     {
-        $ta = $this->db->table('tahun_ajaran')->where('is_aktif', 1)->get()->getRowArray();
+        $schoolId = 1;
+        $ta       = $this->db->table('tahun_ajaran')->where('school_id', $schoolId)->where('is_aktif', 1)->get()->getRowArray();
         if (! $ta) {
             return;
         }
@@ -17,6 +18,7 @@ class Fase8JadwalSeeder extends Seeder
         $pengajaranList = $this->db->table('pengajaran p')
             ->select('p.id, p.kelas_id, p.guru_id, k.nama_kelas')
             ->join('kelas k', 'k.id = p.kelas_id', 'inner')
+            ->where('p.school_id', $schoolId)
             ->where('p.tahun_ajaran_id', $taId)
             ->orderBy('k.nama_kelas', 'ASC')
             ->orderBy('p.id', 'ASC')
@@ -40,6 +42,7 @@ class Fase8JadwalSeeder extends Seeder
         $existingJadwal = $this->db->table('jadwal_pelajaran jp')
             ->select('jp.pengajaran_id, jp.hari, jp.jam_mulai, jp.jam_selesai, p.kelas_id, p.guru_id')
             ->join('pengajaran p', 'p.id = jp.pengajaran_id', 'inner')
+            ->where('jp.school_id', $schoolId)
             ->where('p.tahun_ajaran_id', $taId)
             ->get()
             ->getResultArray();
@@ -84,6 +87,7 @@ class Fase8JadwalSeeder extends Seeder
                     }
 
                     $this->db->table('jadwal_pelajaran')->insert([
+                        'school_id'     => $schoolId,
                         'pengajaran_id' => $pgId,
                         'hari'          => $hari,
                         'jam_mulai'     => $mulai,

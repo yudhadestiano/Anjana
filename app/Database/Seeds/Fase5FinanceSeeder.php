@@ -8,14 +8,16 @@ class Fase5FinanceSeeder extends Seeder
 {
     public function run()
     {
-        $now = date('Y-m-d H:i:s');
+        $schoolId = 1;
+        $now      = date('Y-m-d H:i:s');
 
         $this->db->transBegin();
 
         // 1. Buat akun login Finance
-        $finUser = $this->db->table('users')->where('username', 'finance1')->get()->getRowArray();
+        $finUser = $this->db->table('users')->where('school_id', $schoolId)->where('username', 'finance1')->get()->getRowArray();
         if (! $finUser) {
             $this->db->table('users')->insert([
+                'school_id'     => $schoolId,
                 'username'      => 'finance1',
                 'password_hash' => password_hash('Finance123!', PASSWORD_DEFAULT),
                 'role'          => 'finance',
@@ -32,6 +34,7 @@ class Fase5FinanceSeeder extends Seeder
         $bulan = (int) date('n');
         $tahun = (int) date('Y');
         $guruAktif = $this->db->table('guru')
+            ->where('school_id', $schoolId)
             ->where('status', 'aktif')
             ->orderBy('id', 'ASC')
             ->limit(22)
@@ -42,6 +45,7 @@ class Fase5FinanceSeeder extends Seeder
         foreach ($guruAktif as $idx => $g) {
             $guruId = (int) $g['id'];
             $exists = $this->db->table('penggajian_guru')
+                ->where('school_id', $schoolId)
                 ->where('guru_id', $guruId)
                 ->where('bulan', $bulan)
                 ->where('tahun', $tahun)
@@ -58,6 +62,7 @@ class Fase5FinanceSeeder extends Seeder
             $total     = $pokok + $tunjangan - $potongan;
 
             $this->db->table('penggajian_guru')->insert([
+                'school_id'            => $schoolId,
                 'kode_slip'            => 'SLIP-' . date('Ym') . '-' . str_pad((string) $slipSeq++, 4, '0', STR_PAD_LEFT),
                 'guru_id'              => $guruId,
                 'bulan'                => $bulan,
@@ -79,7 +84,7 @@ class Fase5FinanceSeeder extends Seeder
         }
 
         // 3. Seed contoh OPEX & CAPEX
-        $taAktif = $this->db->table('tahun_ajaran')->where('is_aktif', 1)->get()->getRowArray();
+        $taAktif = $this->db->table('tahun_ajaran')->where('school_id', $schoolId)->where('is_aktif', 1)->get()->getRowArray();
         $taId    = $taAktif ? (int) $taAktif['id'] : null;
 
         $pengeluaranList = [
@@ -142,12 +147,14 @@ class Fase5FinanceSeeder extends Seeder
 
         foreach ($pengeluaranList as $pg) {
             $exists = $this->db->table('pengeluaran_sekolah')
+                ->where('school_id', $schoolId)
                 ->where('kode_pengeluaran', $pg['kode_pengeluaran'])
                 ->countAllResults();
             if ($exists > 0) {
                 continue;
             }
 
+            $pg['school_id']           = $schoolId;
             $pg['tahun_ajaran_id']     = $taId;
             $pg['dibuat_oleh_user_id'] = $finUserId;
             $pg['status']              = 'valid';

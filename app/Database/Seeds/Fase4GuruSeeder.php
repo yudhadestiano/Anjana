@@ -21,7 +21,7 @@ class Fase4GuruSeeder extends Seeder
             'S2 Manajemen Pendidikan',
         ];
 
-        $guruList = $this->db->table('guru')->orderBy('id', 'ASC')->get()->getResultArray();
+        $guruList = $this->db->table('guru')->where('school_id', 1)->orderBy('id', 'ASC')->get()->getResultArray();
         $this->db->transBegin();
 
         foreach ($guruList as $idx => $g) {

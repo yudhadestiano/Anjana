@@ -27,12 +27,15 @@ class MapelSeeder extends Seeder
             ['kode_mapel' => 'SNB-01', 'nama_mapel' => 'Seni Budaya', 'status' => 'aktif'],
         ];
 
+        $schoolId = 1;
         foreach ($mapelList as $mapel) {
             $exists = $this->db->table('mata_pelajaran')
+                ->where('school_id', $schoolId)
                 ->where('kode_mapel', $mapel['kode_mapel'])
                 ->countAllResults();
 
             if ($exists === 0) {
+                $mapel['school_id'] = $schoolId;
                 $this->db->table('mata_pelajaran')->insert($mapel);
             }
         }

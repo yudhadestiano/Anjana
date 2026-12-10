@@ -8,16 +8,17 @@ class Fase3NilaiSeeder extends Seeder
 {
     public function run()
     {
-        $now     = date('Y-m-d H:i:s');
-        $taAktif = $this->db->table('tahun_ajaran')->where('is_aktif', 1)->get()->getRowArray();
+        $schoolId = 1;
+        $now      = date('Y-m-d H:i:s');
+        $taAktif  = $this->db->table('tahun_ajaran')->where('school_id', $schoolId)->where('is_aktif', 1)->get()->getRowArray();
         if (! $taAktif) {
             return;
         }
         $taId = (int) $taAktif['id'];
 
-        $kelasRows = $this->db->table('kelas')->where('tahun_ajaran_id', $taId)->orderBy('id', 'ASC')->get()->getResultArray();
-        $guruRows  = $this->db->table('guru')->where('status', 'aktif')->orderBy('id', 'ASC')->get()->getResultArray();
-        $mapelRows = $this->db->table('mata_pelajaran')->where('status', 'aktif')->orderBy('id', 'ASC')->get()->getResultArray();
+        $kelasRows = $this->db->table('kelas')->where('school_id', $schoolId)->where('tahun_ajaran_id', $taId)->orderBy('id', 'ASC')->get()->getResultArray();
+        $guruRows  = $this->db->table('guru')->where('school_id', $schoolId)->where('status', 'aktif')->orderBy('id', 'ASC')->get()->getResultArray();
+        $mapelRows = $this->db->table('mata_pelajaran')->where('school_id', $schoolId)->where('status', 'aktif')->orderBy('id', 'ASC')->get()->getResultArray();
 
         if ($kelasRows === [] || $guruRows === [] || $mapelRows === []) {
             return;
@@ -49,6 +50,7 @@ class Fase3NilaiSeeder extends Seeder
 
         foreach ($assignments as $a) {
             $exists = $this->db->table('pengajaran')
+                ->where('school_id', $schoolId)
                 ->where('tahun_ajaran_id', $taId)
                 ->where('kelas_id', $a['kelas_id'])
                 ->where('mapel_id', $a['mapel_id'])
@@ -56,6 +58,7 @@ class Fase3NilaiSeeder extends Seeder
 
             if ($exists === 0) {
                 $this->db->table('pengajaran')->insert([
+                    'school_id'       => $schoolId,
                     'tahun_ajaran_id' => $taId,
                     'kelas_id'        => $a['kelas_id'],
                     'mapel_id'        => $a['mapel_id'],
@@ -69,13 +72,14 @@ class Fase3NilaiSeeder extends Seeder
         $penempatan = $this->db->table('penempatan_kelas pk')
             ->select('pk.siswa_id, pk.kelas_id')
             ->join('siswa s', 's.id = pk.siswa_id', 'inner')
+            ->where('pk.school_id', $schoolId)
             ->where('pk.tahun_ajaran_id', $taId)
             ->where('s.status', 'aktif')
             ->orderBy('pk.siswa_id', 'ASC')
             ->get()
             ->getResultArray();
 
-        $pengajaranList = $this->db->table('pengajaran')->where('tahun_ajaran_id', $taId)->get()->getResultArray();
+        $pengajaranList = $this->db->table('pengajaran')->where('school_id', $schoolId)->where('tahun_ajaran_id', $taId)->get()->getResultArray();
 
         foreach ($pengajaranList as $pIdx => $pg) {
             foreach ($penempatan as $sIdx => $pl) {
@@ -89,6 +93,7 @@ class Fase3NilaiSeeder extends Seeder
                 }
 
                 $exists = $this->db->table('nilai_siswa')
+                    ->where('school_id', $schoolId)
                     ->where('siswa_id', (int) $pl['siswa_id'])
                     ->where('mapel_id', (int) $pg['mapel_id'])
                     ->where('tahun_ajaran_id', $taId)
@@ -105,6 +110,7 @@ class Fase3NilaiSeeder extends Seeder
                 $pred  = $akhir >= 90 ? 'A' : ($akhir >= 80 ? 'B' : ($akhir >= 70 ? 'C' : 'D'));
 
                 $this->db->table('nilai_siswa')->insert([
+                    'school_id'       => $schoolId,
                     'tahun_ajaran_id' => $taId,
                     'kelas_id'        => (int) $pg['kelas_id'],
                     'mapel_id'        => (int) $pg['mapel_id'],

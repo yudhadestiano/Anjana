@@ -8,10 +8,11 @@ class Fase2Seeder extends Seeder
 {
     public function run()
     {
-        $now = date('Y-m-d H:i:s');
+        $schoolId = 1;
+        $now      = date('Y-m-d H:i:s');
 
-        $taAktif = $this->db->table('tahun_ajaran')->where('is_aktif', 1)->get()->getRowArray();
-        $admin   = $this->db->table('users')->where('role', 'admin')->orderBy('id', 'ASC')->get()->getRowArray();
+        $taAktif = $this->db->table('tahun_ajaran')->where('school_id', $schoolId)->where('is_aktif', 1)->get()->getRowArray();
+        $admin   = $this->db->table('users')->where('school_id', $schoolId)->where('role', 'admin')->orderBy('id', 'ASC')->get()->getRowArray();
         if (! $taAktif || ! $admin) {
             return;
         }
@@ -26,7 +27,7 @@ class Fase2Seeder extends Seeder
         $agamaList  = ['Islam', 'Kristen', 'Katolik', 'Hindu', 'Buddha'];
         $jalanList  = ['Jl. Merdeka', 'Jl. Sudirman', 'Jl. Ahmad Yani', 'Jl. Diponegoro', 'Jl. Kartini', 'Jl. Melati'];
 
-        $siswaList = $this->db->table('siswa')->orderBy('id', 'ASC')->get()->getResultArray();
+        $siswaList = $this->db->table('siswa')->where('school_id', $schoolId)->orderBy('id', 'ASC')->get()->getResultArray();
         foreach ($siswaList as $idx => $s) {
             if (empty($s['tempat_lahir']) || empty($s['tanggal_lahir']) || empty($s['alamat'])) {
                 $bulanLahir = str_pad((string) (($idx % 12) + 1), 2, '0', STR_PAD_LEFT);
@@ -47,6 +48,7 @@ class Fase2Seeder extends Seeder
 
         // 2. Seed Tarif Pembayaran Default (Uang Masuk & SPP Bulanan)
         $tarifUangMasuk = $this->db->table('tarif_pembayaran')
+            ->where('school_id', $schoolId)
             ->where('tahun_ajaran_id', $taId)
             ->where('jenis', 'uang_masuk')
             ->get()
@@ -54,6 +56,7 @@ class Fase2Seeder extends Seeder
 
         if (! $tarifUangMasuk) {
             $this->db->table('tarif_pembayaran')->insert([
+                'school_id'       => $schoolId,
                 'tahun_ajaran_id' => $taId,
                 'jenis'           => 'uang_masuk',
                 'nama_tarif'      => 'Uang Masuk / Pangkal TA ' . $taAktif['nama'],
@@ -68,6 +71,7 @@ class Fase2Seeder extends Seeder
         }
 
         $tarifSpp = $this->db->table('tarif_pembayaran')
+            ->where('school_id', $schoolId)
             ->where('tahun_ajaran_id', $taId)
             ->where('jenis', 'spp')
             ->get()
@@ -75,6 +79,7 @@ class Fase2Seeder extends Seeder
 
         if (! $tarifSpp) {
             $this->db->table('tarif_pembayaran')->insert([
+                'school_id'       => $schoolId,
                 'tahun_ajaran_id' => $taId,
                 'jenis'           => 'spp',
                 'nama_tarif'      => 'SPP Bulanan TA ' . $taAktif['nama'],
@@ -97,7 +102,7 @@ class Fase2Seeder extends Seeder
             9 => 'September', 10 => 'Oktober', 11 => 'November', 12 => 'Desember',
         ];
 
-        $siswaAktif = $this->db->table('siswa')->where('status', 'aktif')->orderBy('id', 'ASC')->get()->getResultArray();
+        $siswaAktif = $this->db->table('siswa')->where('school_id', $schoolId)->where('status', 'aktif')->orderBy('id', 'ASC')->get()->getResultArray();
         $trxSeq     = 1;
 
         foreach ($siswaAktif as $idx => $s) {
@@ -105,6 +110,7 @@ class Fase2Seeder extends Seeder
 
             // 3a. Uang Masuk
             $umExists = $this->db->table('tagihan_siswa')
+                ->where('school_id', $schoolId)
                 ->where('siswa_id', $siswaId)
                 ->where('tahun_ajaran_id', $taId)
                 ->where('jenis', 'uang_masuk')
@@ -119,6 +125,7 @@ class Fase2Seeder extends Seeder
                 $statusUm  = $terbayar >= $nominalUm ? 'lunas' : ($terbayar > 0 ? 'sebagian' : 'belum_bayar');
 
                 $this->db->table('tagihan_siswa')->insert([
+                    'school_id'         => $schoolId,
                     'siswa_id'          => $siswaId,
                     'tahun_ajaran_id'   => $taId,
                     'tarif_id'          => $tarifMasukId,
@@ -137,6 +144,7 @@ class Fase2Seeder extends Seeder
 
                 if ($terbayar > 0) {
                     $this->db->table('pembayaran_transaksi')->insert([
+                        'school_id'           => $schoolId,
                         'kode_transaksi'      => 'TRX-' . date('Ymd') . '-' . str_pad((string) $trxSeq++, 4, '0', STR_PAD_LEFT),
                         'tagihan_id'          => $tagihanUmId,
                         'siswa_id'            => $siswaId,
@@ -153,6 +161,7 @@ class Fase2Seeder extends Seeder
 
             // 3b. SPP Bulan Berjalan
             $sppExists = $this->db->table('tagihan_siswa')
+                ->where('school_id', $schoolId)
                 ->where('siswa_id', $siswaId)
                 ->where('tahun_ajaran_id', $taId)
                 ->where('jenis', 'spp')
@@ -168,6 +177,7 @@ class Fase2Seeder extends Seeder
                 $statusSpp  = $bayarSpp >= $nominalSpp ? 'lunas' : 'belum_bayar';
 
                 $this->db->table('tagihan_siswa')->insert([
+                    'school_id'         => $schoolId,
                     'siswa_id'          => $siswaId,
                     'tahun_ajaran_id'   => $taId,
                     'tarif_id'          => $tarifSppId,
@@ -186,6 +196,7 @@ class Fase2Seeder extends Seeder
 
                 if ($bayarSpp > 0) {
                     $this->db->table('pembayaran_transaksi')->insert([
+                        'school_id'           => $schoolId,
                         'kode_transaksi'      => 'TRX-' . date('Ymd') . '-' . str_pad((string) $trxSeq++, 4, '0', STR_PAD_LEFT),
                         'tagihan_id'          => $tagihanSppId,
                         'siswa_id'            => $siswaId,
