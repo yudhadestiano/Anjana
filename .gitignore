@@ -1,0 +1,26 @@
+# Environment & secrets
+.env
+.env.*
+!.env.example
+
+# Server runtime data (uploads, cache, logs)
+upload/
+uploads/
+public/uploads/
+cache/
+logs/
+log/
+*.log
+error_log
+
+# Dependencies
+node_modules/
+vendor/
+
+# OS & IDE files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp
+*.swo

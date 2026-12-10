@@ -1,0 +1,133 @@
+name: Deploy to cPanel via rsync
+
+on:
+  push:
+    branches:
+      - main
+      - dev
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-${{ github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy (${{ github.ref_name }})
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Validate branch and secrets
+        env:
+          BRANCH_NAME: ${{ github.ref_name }}
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+          SSH_USERNAME: ${{ secrets.SSH_USERNAME }}
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          REMOTE_DIR: ${{ secrets.REMOTE_DIR }}
+          REMOTE_DIR_DEV: ${{ secrets.REMOTE_DIR_DEV }}
+        run: |
+          if [ "$BRANCH_NAME" = "main" ]; then
+            TARGET_DIR="$REMOTE_DIR"
+            TARGET_SECRET="REMOTE_DIR"
+            ENV_LABEL="Production (anjana.id)"
+          elif [ "$BRANCH_NAME" = "dev" ]; then
+            TARGET_DIR="$REMOTE_DIR_DEV"
+            TARGET_SECRET="REMOTE_DIR_DEV"
+            ENV_LABEL="Development (dev.anjana.id)"
+          else
+            echo "::error::Branch '$BRANCH_NAME' tidak didukung. Gunakan branch 'dev' (dev.anjana.id) atau 'main' (anjana.id)."
+            exit 1
+          fi
+
+          echo "Target environment: $ENV_LABEL"
+
+          missing=0
+          [ -z "$SSH_HOST" ] && echo "::error::Secret SSH_HOST belum diisi." && missing=1
+          [ -z "$SSH_USERNAME" ] && echo "::error::Secret SSH_USERNAME belum diisi." && missing=1
+          [ -z "$SSH_PRIVATE_KEY" ] && echo "::error::Secret SSH_PRIVATE_KEY belum diisi." && missing=1
+          [ -z "$TARGET_DIR" ] && echo "::error::Secret $TARGET_SECRET belum diisi." && missing=1
+
+          if [ "$missing" -ne 0 ]; then
+            echo "Tambahkan secrets di GitHub: Settings -> Secrets and variables -> Actions."
+            exit 1
+          fi
+
+          if [ "$TARGET_DIR" = "/" ] || [ "$TARGET_DIR" = "." ] || [ "$TARGET_DIR" = ".." ]; then
+            echo "::error::Nilai $TARGET_SECRET tidak aman ('$TARGET_DIR'). Gunakan path lengkap folder tujuan di server."
+            exit 1
+          fi
+
+      - name: Setup SSH key
+        env:
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+          SSH_PORT: ${{ secrets.SSH_PORT }}
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+        run: |
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+
+          printf '%s\n' "$SSH_PRIVATE_KEY" | tr -d '\r' > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+
+          PORT="${SSH_PORT:-22}"
+          ssh-keyscan -p "$PORT" -H "$SSH_HOST" >> ~/.ssh/known_hosts 2>/dev/null || true
+          chmod 644 ~/.ssh/known_hosts
+
+      - name: Deploy via rsync
+        env:
+          BRANCH_NAME: ${{ github.ref_name }}
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+          SSH_PORT: ${{ secrets.SSH_PORT }}
+          SSH_USERNAME: ${{ secrets.SSH_USERNAME }}
+          REMOTE_DIR: ${{ secrets.REMOTE_DIR }}
+          REMOTE_DIR_DEV: ${{ secrets.REMOTE_DIR_DEV }}
+        run: |
+          PORT="${SSH_PORT:-22}"
+
+          if [ "$BRANCH_NAME" = "main" ]; then
+            TARGET_DIR="$REMOTE_DIR"
+            ENV_LABEL="Production (anjana.id)"
+          else
+            TARGET_DIR="$REMOTE_DIR_DEV"
+            ENV_LABEL="Development (dev.anjana.id)"
+          fi
+
+          DEST_DIR="${TARGET_DIR%/}/"
+          echo "Syncing branch '$BRANCH_NAME' ke $ENV_LABEL..."
+
+          rsync -avz --delete \
+            -e "ssh -i ~/.ssh/deploy_key -p ${PORT} -o StrictHostKeyChecking=accept-new" \
+            --exclude='.git/' \
+            --exclude='.github/' \
+            --exclude='.gitignore' \
+            --exclude='.env' \
+            --exclude='.env.*' \
+            --exclude='upload/' \
+            --exclude='uploads/' \
+            --exclude='public/uploads/' \
+            --exclude='storage/app/public/' \
+            --exclude='cache/' \
+            --exclude='storage/framework/cache/' \
+            --exclude='storage/framework/sessions/' \
+            --exclude='storage/framework/views/' \
+            --exclude='bootstrap/cache/' \
+            --exclude='writable/cache/' \
+            --exclude='logs/' \
+            --exclude='log/' \
+            --exclude='storage/logs/' \
+            --exclude='writable/logs/' \
+            --exclude='error_log' \
+            --exclude='cgi-bin/' \
+            --exclude='.well-known/' \
+            --exclude='node_modules/' \
+            --exclude='README.md' \
+            --exclude='.DS_Store' \
+            --exclude='Thumbs.db' \
+            ./ "${SSH_USERNAME}@${SSH_HOST}:${DEST_DIR}"
+
+      - name: Clean up SSH key
+        if: always()
+        run: rm -f ~/.ssh/deploy_key
