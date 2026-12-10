@@ -74,7 +74,7 @@ jobs:
           chmod 600 ~/.ssh/deploy_key
 
           PORT="${SSH_PORT:-22}"
-          ssh-keyscan -T 15 -p "$PORT" -H "$SSH_HOST" >> ~/.ssh/known_hosts 2>/dev/null || true
+          ssh-keyscan -4 -T 15 -p "$PORT" -H "$SSH_HOST" >> ~/.ssh/known_hosts 2>/dev/null || true
           chmod 644 ~/.ssh/known_hosts
 
       - name: Test SSH connection and prepare target directory
@@ -93,7 +93,7 @@ jobs:
             TARGET_DIR="$REMOTE_DIR_DEV"
           fi
 
-          if ! err_out=$(ssh -i ~/.ssh/deploy_key -p "${PORT}" \
+          if ! err_out=$(ssh -4 -i ~/.ssh/deploy_key -p "${PORT}" \
             -o BatchMode=yes \
             -o ConnectTimeout=20 \
             -o StrictHostKeyChecking=accept-new \
@@ -128,7 +128,7 @@ jobs:
           echo "Syncing branch '$BRANCH_NAME' ke $ENV_LABEL..."
 
           rsync -avz --delete \
-            -e "ssh -i ~/.ssh/deploy_key -p ${PORT} -o BatchMode=yes -o ConnectTimeout=20 -o ServerAliveInterval=15 -o StrictHostKeyChecking=accept-new" \
+            -e "ssh -4 -i ~/.ssh/deploy_key -p ${PORT} -o BatchMode=yes -o ConnectTimeout=20 -o ServerAliveInterval=15 -o StrictHostKeyChecking=accept-new" \
             --exclude='.git/' \
             --exclude='.github/' \
             --exclude='.gitignore' \
