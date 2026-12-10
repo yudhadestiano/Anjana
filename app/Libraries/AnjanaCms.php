@@ -239,7 +239,7 @@ class AnjanaCms
             // warisi nilai kontak & CTA lama yang mungkin sudah pernah disimpan di `header_footer`.
             $hasTopbarRow = false;
             $legacyHfJson = [];
-            foreach ($secRows as $row) {
+            foreach ($rows as $row) {
                 if (($row['section_key'] ?? '') === 'topbar') {
                     $hasTopbarRow = true;
                 }
