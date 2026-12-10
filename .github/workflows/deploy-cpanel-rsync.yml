@@ -261,13 +261,13 @@ jobs:
 
           echo "Running migrations with $PHP_BIN..."
           cd "${REMOTE_PATH}"
-          if ! mig_out=$("$PHP_BIN" spark migrate --all 2>&1); then
-            echo "$mig_out"
-            clean_mig=$(printf '%s\n' "$mig_out" | tail -n 5 | tr '\n' ' ')
-            echo "::error::Migrasi database gagal: ${clean_mig}"
+          mig_out=$("$PHP_BIN" spark migrate --all 2>&1) || mig_rc=$?
+          echo "$mig_out"
+          if [ "${mig_rc:-0}" -ne 0 ] || printf '%s\n' "$mig_out" | grep -qiE 'Exception|Unable to connect|Access denied|SQLSTATE|ERROR'; then
+            clean_mig=$(printf '%s\n' "$mig_out" | grep -iE 'Exception|Unable to connect|Access denied|SQLSTATE|ERROR' | head -n 3 | tr '\n' ' ')
+            echo "::error::Migrasi database gagal: ${clean_mig:-Cek log migrasi}"
             exit 1
           fi
-          echo "$mig_out"
           REMOTE_EOF
 
       - name: Clean up SSH key
