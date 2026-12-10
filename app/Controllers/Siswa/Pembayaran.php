@@ -1,0 +1,59 @@
+<?php
+
+namespace App\Controllers\Siswa;
+
+use App\Controllers\BaseController;
+
+class Pembayaran extends BaseController
+{
+    public function index()
+    {
+        $db       = \Config\Database::connect();
+        $userId   = (int) session()->get('user_id');
+        $schoolId = $this->currentSchoolId();
+
+        $siswa = $db->table('siswa')->where('user_id', $userId)->where('school_id', $schoolId)->get()->getRowArray();
+
+        $tagihan   = [];
+        $transaksi = [];
+        $summary   = ['total_tagihan' => 0.0, 'total_terbayar' => 0.0];
+
+        if ($siswa) {
+            $siswaId = (int) $siswa['id'];
+
+            $tagihan = $db->table('tagihan_siswa t')
+                ->select('t.*, ta.nama as ta_nama, ta.semester as ta_semester')
+                ->join('tahun_ajaran ta', 'ta.id = t.tahun_ajaran_id', 'inner')
+                ->where('t.school_id', $schoolId)
+                ->where('t.siswa_id', $siswaId)
+                ->orderBy("FIELD(t.status_pembayaran, 'belum_bayar', 'sebagian', 'lunas')", '', false)
+                ->orderBy('t.id', 'DESC')
+                ->get()
+                ->getResultArray();
+
+            foreach ($tagihan as $row) {
+                $summary['total_tagihan']  += (float) $row['nominal_tagihan'];
+                $summary['total_terbayar'] += (float) $row['total_terbayar'];
+            }
+
+            $transaksi = $db->table('pembayaran_transaksi p')
+                ->select('p.*, t.keterangan, t.jenis')
+                ->join('tagihan_siswa t', 't.id = p.tagihan_id', 'inner')
+                ->where('p.school_id', $schoolId)
+                ->where('p.siswa_id', $siswaId)
+                ->orderBy('p.id', 'DESC')
+                ->limit(30)
+                ->get()
+                ->getResultArray();
+        }
+
+        return view('siswa/pembayaran/index', [
+            'title'      => 'Tagihan & Pembayaran Saya',
+            'activeMenu' => 'pembayaran',
+            'siswa'      => $siswa,
+            'tagihan'    => $tagihan,
+            'transaksi'  => $transaksi,
+            'summary'    => $summary,
+        ]);
+    }
+}

@@ -1,0 +1,205 @@
+<?php
+
+use CodeIgniter\Router\RouteCollection;
+
+/** @var RouteCollection $routes */
+$routes->get('/', 'Home::index');
+$routes->get('masuk', 'Home::portal');
+$routes->post('masuk', 'Home::enterPortal');
+$routes->get('login', 'Auth::loginForm');
+$routes->post('login', 'Auth::attemptLogin');
+$routes->get('s/([a-zA-Z0-9\-]+)/login', 'Auth::loginForm/$1');
+$routes->post('s/([a-zA-Z0-9\-]+)/login', 'Auth::attemptLogin/$1');
+$routes->get('s/([a-zA-Z0-9\-]+)/ppdb', 'PpdbPortal::index/$1');
+$routes->post('s/([a-zA-Z0-9\-]+)/ppdb/daftar', 'PpdbPortal::store/$1');
+$routes->get('s/([a-zA-Z0-9\-]+)/ppdb/status', 'PpdbPortal::status/$1');
+$routes->post('s/([a-zA-Z0-9\-]+)/ppdb/submit', 'PpdbPortal::submitDraft/$1');
+$routes->post('s/([a-zA-Z0-9\-]+)/ppdb/daftar-ulang', 'PpdbPortal::confirmReRegistration/$1');
+$routes->post('s/([a-zA-Z0-9\-]+)/ppdb/upload-berkas', 'PpdbPortal::uploadDocument/$1');
+$routes->get('s/([a-zA-Z0-9\-]+)/ppdb/berkas/(:num)', 'PpdbPortal::downloadDocument/$1/$2');
+$routes->post('s/([a-zA-Z0-9\-]+)/ppdb/bayar-daftar-ulang', 'PpdbPortal::uploadReRegistrationPayment/$1');
+$routes->get('s/([a-zA-Z0-9\-]+)/ppdb/bukti-bayar/(:num)', 'PpdbPortal::downloadReRegistrationPayment/$1/$2');
+$routes->get('ppdb/status/([a-zA-Z0-9\-_]+)', 'PpdbPortal::statusByToken/$1');
+$routes->post('ppdb/status/([a-zA-Z0-9\-_]+)/submit', 'PpdbPortal::tokenSubmitDraft/$1');
+$routes->post('ppdb/status/([a-zA-Z0-9\-_]+)/daftar-ulang', 'PpdbPortal::tokenConfirmReRegistration/$1');
+$routes->post('ppdb/status/([a-zA-Z0-9\-_]+)/upload-berkas', 'PpdbPortal::tokenUploadDocument/$1');
+$routes->get('ppdb/status/([a-zA-Z0-9\-_]+)/berkas/(:num)', 'PpdbPortal::tokenDownloadDocument/$1/$2');
+$routes->post('ppdb/status/([a-zA-Z0-9\-_]+)/bayar-daftar-ulang', 'PpdbPortal::tokenUploadReRegistrationPayment/$1');
+$routes->get('ppdb/status/([a-zA-Z0-9\-_]+)/bukti-bayar/(:num)', 'PpdbPortal::tokenDownloadReRegistrationPayment/$1/$2');
+$routes->get('ppdb/([a-zA-Z0-9\-]+)', 'PpdbPortal::publicEntry/$1');
+$routes->get('ppdb/([a-zA-Z0-9\-]+)/([a-zA-Z0-9\-]+)', 'PpdbPortal::publicEntry/$1/$2');
+$routes->get('daftar-sekolah', 'Onboarding::index');
+$routes->post('daftar-sekolah', 'Onboarding::store');
+$routes->post('logout', 'Auth::logout');
+
+// Media Foto & Berkas Aman (anti-IDOR di Controller)
+$routes->get('media/sekolah/logo', 'Media::sekolahLogo');
+$routes->get('media/sekolah/cap', 'Media::sekolahCap', ['filter' => 'role:admin,guru,siswa']);
+$routes->get('favicon.ico', 'Media::sekolahLogo');
+$routes->get('media/siswa/(:num)', 'Media::siswaFoto/$1', ['filter' => 'role:admin,guru,siswa']);
+$routes->get('media/guru/foto/(:num)', 'Media::guruFoto/$1', ['filter' => 'role:admin,guru,finance']);
+$routes->get('media/guru/cv/(:num)', 'Media::guruCv/$1', ['filter' => 'role:admin,guru']);
+$routes->get('media/guru/ttd/(:num)', 'Media::guruTtd/$1', ['filter' => 'role:admin,guru']);
+$routes->get('media/ppdb/(:num)', 'Media::ppdbBerkas/$1', ['filter' => 'role:admin,ppdb_admin']);
+$routes->get('media/ppdb/pembayaran/(:num)', 'Media::ppdbPembayaran/$1', ['filter' => 'role:admin,ppdb_admin']);
+
+// Admin Routes (Role: admin)
+$routes->group('admin', ['filter' => 'role:admin'], static function (RouteCollection $routes) {
+    $routes->get('dashboard', 'Admin\Dashboard::index');
+
+    // Profil Sekolah & Langganan
+    $routes->get('profil-sekolah', 'Admin\ProfilSekolah::index');
+    $routes->post('profil-sekolah/update', 'Admin\ProfilSekolah::update');
+    $routes->post('profil-sekolah/hapus-logo', 'Admin\ProfilSekolah::deleteLogo');
+    $routes->post('profil-sekolah/hapus-cap', 'Admin\ProfilSekolah::deleteCap');
+    $routes->get('langganan', 'Admin\Langganan::index');
+    $routes->post('langganan/request', 'Admin\Langganan::requestUpgrade');
+
+    // Manajemen Akun Staff & Panitia PPDB (Role: admin saja)
+    $routes->get('staff', 'Admin\Staff::index');
+    $routes->post('staff/store', 'Admin\Staff::store');
+    $routes->post('staff/toggle/(:num)', 'Admin\Staff::toggle/$1');
+    $routes->post('staff/reset-password/(:num)', 'Admin\Staff::resetPassword/$1');
+
+    // Tahun Ajaran
+    $routes->get('tahun-ajaran', 'Admin\TahunAjaran::index');
+    $routes->post('tahun-ajaran/store', 'Admin\TahunAjaran::store');
+    $routes->post('tahun-ajaran/update/(:num)', 'Admin\TahunAjaran::update/$1');
+    $routes->post('tahun-ajaran/activate/(:num)', 'Admin\TahunAjaran::activate/$1');
+
+    // Kelas
+    $routes->get('kelas', 'Admin\Kelas::index');
+    $routes->post('kelas/store', 'Admin\Kelas::store');
+    $routes->post('kelas/update/(:num)', 'Admin\Kelas::update/$1');
+
+    // Guru
+    $routes->get('guru', 'Admin\Guru::index');
+    $routes->get('guru/search', 'Admin\Guru::search');
+    $routes->get('guru/edit/(:num)', 'Admin\Guru::edit/$1');
+    $routes->post('guru/store', 'Admin\Guru::store');
+    $routes->post('guru/update/(:num)', 'Admin\Guru::update/$1');
+    $routes->post('guru/hapus-foto/(:num)', 'Admin\Guru::deleteFoto/$1');
+    $routes->post('guru/hapus-cv/(:num)', 'Admin\Guru::deleteCv/$1');
+    $routes->post('guru/hapus-ttd/(:num)', 'Admin\Guru::deleteTtd/$1');
+    $routes->post('guru/toggle-status/(:num)', 'Admin\Guru::toggleStatus/$1');
+    $routes->post('guru/akun/(:num)', 'Admin\Guru::manageAccount/$1');
+
+    // Mata Pelajaran
+    $routes->get('mapel', 'Admin\Mapel::index');
+    $routes->post('mapel/store', 'Admin\Mapel::store');
+    $routes->post('mapel/update/(:num)', 'Admin\Mapel::update/$1');
+    $routes->post('mapel/toggle-status/(:num)', 'Admin\Mapel::toggleStatus/$1');
+
+    // Siswa
+    $routes->get('siswa', 'Admin\Siswa::index');
+    $routes->get('siswa/search', 'Admin\Siswa::search');
+    $routes->get('siswa/edit/(:num)', 'Admin\Siswa::edit/$1');
+    $routes->post('siswa/store', 'Admin\Siswa::store');
+    $routes->post('siswa/update/(:num)', 'Admin\Siswa::update/$1');
+    $routes->post('siswa/hapus-foto/(:num)', 'Admin\Siswa::deleteFoto/$1');
+    $routes->post('siswa/toggle-status/(:num)', 'Admin\Siswa::toggleStatus/$1');
+    $routes->post('siswa/akun/(:num)', 'Admin\Siswa::manageAccount/$1');
+
+    // Akademik: Penugasan Guru Mapel & Rekap Nilai
+    $routes->get('pengajaran', 'Admin\Pengajaran::index');
+    $routes->post('pengajaran/store', 'Admin\Pengajaran::store');
+    $routes->post('pengajaran/update/(:num)', 'Admin\Pengajaran::update/$1');
+    $routes->post('pengajaran/delete/(:num)', 'Admin\Pengajaran::delete/$1');
+    $routes->get('jadwal', 'Admin\Jadwal::index');
+    $routes->post('jadwal/store', 'Admin\Jadwal::store');
+    $routes->post('jadwal/update/(:num)', 'Admin\Jadwal::update/$1');
+    $routes->post('jadwal/delete/(:num)', 'Admin\Jadwal::delete/$1');
+    $routes->get('nilai', 'Admin\Nilai::index');
+    $routes->post('nilai/kkm', 'Admin\Nilai::updateKkm');
+    $routes->get('nilai/siswa/(:num)', 'Admin\Nilai::detail/$1');
+    $routes->get('nilai/siswa/(:num)/cetak', 'Admin\Nilai::cetak/$1');
+});
+
+// PPDB Routes (Role: admin & ppdb_admin — Terisolasi per school_id, non-PPDB admin tetap 403 bagi ppdb_admin)
+$routes->group('admin', ['filter' => 'role:admin,ppdb_admin'], static function (RouteCollection $routes) {
+    $routes->get('ppdb', 'Admin\Ppdb::index');
+    $routes->post('ppdb/periode/store', 'Admin\Ppdb::storePeriod');
+    $routes->post('ppdb/periode/update/(:num)', 'Admin\Ppdb::updatePeriod/$1');
+    $routes->post('ppdb/periode/toggle/(:num)', 'Admin\Ppdb::togglePeriod/$1');
+    $routes->post('ppdb/periode/generate-link/(:num)', 'Admin\Ppdb::regenerateLink/$1');
+    $routes->post('ppdb/periode/publikasi/(:num)', 'Admin\Ppdb::toggleAnnouncement/$1');
+    $routes->post('ppdb/pendaftar/store', 'Admin\Ppdb::storeApplicant');
+    $routes->get('ppdb/pendaftar/(:num)', 'Admin\Ppdb::detail/$1');
+    $routes->post('ppdb/pendaftar/(:num)/reset-token', 'Admin\Ppdb::resetStatusToken/$1');
+    $routes->post('ppdb/pendaftar/(:num)/status', 'Admin\Ppdb::updateStatus/$1');
+    $routes->post('ppdb/pendaftar/(:num)/upload', 'Admin\Ppdb::uploadDocument/$1');
+    $routes->post('ppdb/berkas/(:num)/verifikasi', 'Admin\Ppdb::verifyDocument/$1');
+    $routes->post('ppdb/pendaftar/(:num)/verifikasi-pembayaran', 'Admin\Ppdb::verifyReRegistrationPayment/$1');
+    $routes->post('ppdb/pendaftar/(:num)/konversi', 'Admin\Ppdb::convertToStudent/$1');
+    $routes->post('ppdb/pendaftar/(:num)/hapus', 'Admin\Ppdb::deleteApplicant/$1');
+});
+
+// Finance Routes (Role: finance — Eksklusif Pembayaran SPP, Gaji Guru, OPEX & CAPEX)
+$routes->group('finance', ['filter' => 'role:finance'], static function (RouteCollection $routes) {
+    $routes->get('dashboard', 'Finance\Dashboard::index');
+
+    // Pembayaran Uang Masuk & SPP
+    $routes->get('pembayaran', 'Finance\Pembayaran::index');
+    $routes->get('pembayaran/aktivitas', 'Finance\Pembayaran::aktivitas');
+    $routes->get('pembayaran/tarif', 'Finance\Pembayaran::tarif');
+    $routes->post('pembayaran/tarif/store', 'Finance\Pembayaran::storeTarif');
+    $routes->post('pembayaran/tarif/update/(:num)', 'Finance\Pembayaran::updateTarif/$1');
+    $routes->post('pembayaran/tarif/toggle/(:num)', 'Finance\Pembayaran::toggleTarif/$1');
+    $routes->post('pembayaran/generate', 'Finance\Pembayaran::generateTagihan');
+    $routes->get('pembayaran/detail/(:num)', 'Finance\Pembayaran::detail/$1');
+    $routes->post('pembayaran/bayar/(:num)', 'Finance\Pembayaran::bayar/$1');
+    $routes->post('pembayaran/batal/(:num)', 'Finance\Pembayaran::batalTransaksi/$1');
+
+    // Gaji Guru
+    $routes->get('gaji', 'Finance\Gaji::index');
+    $routes->post('gaji/bayar/(:num)', 'Finance\Gaji::bayar/$1');
+    $routes->post('gaji/batal/(:num)', 'Finance\Gaji::batal/$1');
+
+    // Pengeluaran Sekolah (OPEX & CAPEX)
+    $routes->get('pengeluaran', 'Finance\Pengeluaran::index');
+    $routes->post('pengeluaran/store', 'Finance\Pengeluaran::store');
+    $routes->post('pengeluaran/update/(:num)', 'Finance\Pengeluaran::update/$1');
+    $routes->post('pengeluaran/batal/(:num)', 'Finance\Pengeluaran::batal/$1');
+});
+
+// Guru Routes (Role: guru)
+$routes->group('guru', ['filter' => 'role:guru'], static function (RouteCollection $routes) {
+    $routes->get('dashboard', 'Guru\Dashboard::index');
+    $routes->get('jadwal', 'Guru\Jadwal::index');
+    $routes->post('cv/upload', 'Guru\Dashboard::uploadCv');
+    $routes->post('cv/hapus', 'Guru\Dashboard::deleteCv');
+    $routes->post('ttd/upload', 'Guru\Dashboard::uploadTtd');
+    $routes->post('ttd/hapus', 'Guru\Dashboard::deleteTtd');
+    $routes->get('nilai', 'Guru\Nilai::index');
+    $routes->post('nilai/simpan', 'Guru\Nilai::simpan');
+    $routes->get('nilai/cetak/(:num)', 'Guru\Nilai::cetakSiswa/$1');
+});
+
+// Siswa Routes (Role: siswa)
+$routes->group('siswa', ['filter' => 'role:siswa'], static function (RouteCollection $routes) {
+    $routes->get('dashboard', 'Siswa\Dashboard::index');
+    $routes->get('jadwal', 'Siswa\Jadwal::index');
+    $routes->get('pembayaran', 'Siswa\Pembayaran::index');
+    $routes->get('nilai', 'Siswa\Nilai::index');
+});
+
+// Platform Owner Anjana Routes (Terisolasi dari tenant sekolah)
+$routes->get('platform/login', 'Platform\Auth::loginForm');
+$routes->post('platform/login', 'Platform\Auth::attemptLogin');
+$routes->post('platform/logout', 'Platform\Auth::logout');
+
+$routes->group('platform', ['filter' => 'platform'], static function (RouteCollection $routes) {
+    $routes->get('/', 'Platform\Dashboard::index');
+    $routes->get('dashboard', 'Platform\Dashboard::index');
+    $routes->post('schools/update/(:num)', 'Platform\Dashboard::updateSchool/$1');
+    $routes->post('orders/approve/(:num)', 'Platform\Dashboard::approveOrder/$1');
+    $routes->post('orders/reject/(:num)', 'Platform\Dashboard::rejectOrder/$1');
+    $routes->get('plans', 'Platform\Plans::index');
+    $routes->post('plans/store', 'Platform\Plans::store');
+    $routes->post('plans/update/(:num)', 'Platform\Plans::update/$1');
+    $routes->get('cms/([a-z0-9_]+)', 'Platform\Cms::edit/$1');
+    $routes->post('cms/([a-z0-9_]+)/update', 'Platform\Cms::updateSection/$1');
+    $routes->post('cms/([a-z0-9_]+)/items/store', 'Platform\Cms::storeItem/$1');
+    $routes->post('cms/([a-z0-9_]+)/items/update/(:num)', 'Platform\Cms::updateItem/$1/$2');
+    $routes->post('cms/([a-z0-9_]+)/items/delete/(:num)', 'Platform\Cms::deleteItem/$1/$2');
+});

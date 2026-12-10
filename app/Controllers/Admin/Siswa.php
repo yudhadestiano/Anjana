@@ -1,0 +1,547 @@
+<?php
+
+namespace App\Controllers\Admin;
+
+class Siswa extends BaseAdminController
+{
+    public function index()
+    {
+        $tahunAktif = $this->getActiveTahunAjaran();
+        $taId       = $tahunAktif ? (int) $tahunAktif['id'] : 0;
+
+        $q       = trim((string) ($this->request->getGet('q') ?? ''));
+        $status  = (string) ($this->request->getGet('status') ?? 'semua');
+        $kelasId = (int) ($this->request->getGet('kelas_id') ?? 0);
+        $page    = max(1, (int) ($this->request->getGet('page') ?? 1));
+        $limit   = 15;
+        $offset  = ($page - 1) * $limit;
+
+        $builder = $this->buildSiswaQuery($taId, $q, $status, $kelasId);
+        $total   = $builder->countAllResults(false);
+        $items   = $builder->orderBy('s.nama', 'ASC')
+            ->limit($limit, $offset)
+            ->get()
+            ->getResultArray();
+
+        $kelasList = [];
+        if ($taId > 0) {
+            $kelasList = $this->db->table('kelas')
+                ->where('school_id', $this->schoolId)
+                ->where('tahun_ajaran_id', $taId)
+                ->orderBy('nama_kelas', 'ASC')
+                ->get()
+                ->getResultArray();
+        }
+
+        $totalPages = max(1, (int) ceil($total / $limit));
+
+        return view('admin/siswa/index', [
+            'title'      => 'Master Siswa & Penempatan Kelas',
+            'activeMenu' => 'siswa',
+            'items'      => $items,
+            'tahunAktif' => $tahunAktif,
+            'kelasList'  => $kelasList,
+            'q'          => $q,
+            'status'     => $status,
+            'kelasId'    => $kelasId,
+            'page'       => $page,
+            'totalPages' => $totalPages,
+            'total'      => $total,
+        ]);
+    }
+
+    public function search()
+    {
+        $tahunAktif = $this->getActiveTahunAjaran();
+        $taId       = $tahunAktif ? (int) $tahunAktif['id'] : 0;
+        $q          = trim((string) ($this->request->getGet('q') ?? ''));
+        $status     = (string) ($this->request->getGet('status') ?? 'aktif');
+        $kelasId    = (int) ($this->request->getGet('kelas_id') ?? 0);
+
+        $items = $this->buildSiswaQuery($taId, $q, $status, $kelasId)
+            ->orderBy('s.nama', 'ASC')
+            ->limit(25)
+            ->get()
+            ->getResultArray();
+
+        return $this->response->setJSON([
+            'status'  => 'success',
+            'message' => 'Data siswa berhasil dimuat.',
+            'data'    => ['items' => $items],
+        ]);
+    }
+
+    public function edit(int $id)
+    {
+        $tahunAktif = $this->getActiveTahunAjaran();
+        $taId       = $tahunAktif ? (int) $tahunAktif['id'] : 0;
+
+        $siswa = $this->db->table('siswa s')
+            ->select('s.*, pk.kelas_id, k.nama_kelas, u.username')
+            ->join('penempatan_kelas pk', 'pk.siswa_id = s.id AND pk.school_id = s.school_id AND pk.tahun_ajaran_id = ' . (int) $taId, 'left')
+            ->join('kelas k', 'k.id = pk.kelas_id AND k.school_id = s.school_id', 'left')
+            ->join('users u', 'u.id = s.user_id', 'left')
+            ->where('s.id', $id)
+            ->where('s.school_id', $this->schoolId)
+            ->get()
+            ->getRowArray();
+
+        if (! $siswa) {
+            return redirect()->to(site_url('admin/siswa'))->with('error', 'Data siswa tidak ditemukan.');
+        }
+
+        $kelasList = [];
+        if ($taId > 0) {
+            $kelasList = $this->db->table('kelas')
+                ->where('school_id', $this->schoolId)
+                ->where('tahun_ajaran_id', $taId)
+                ->orderBy('nama_kelas', 'ASC')
+                ->get()
+                ->getResultArray();
+        }
+
+        return view('admin/siswa/edit', [
+            'title'      => 'Detail & Edit Biodata Siswa',
+            'activeMenu' => 'siswa',
+            'siswa'      => $siswa,
+            'tahunAktif' => $tahunAktif,
+            'kelasList'  => $kelasList,
+        ]);
+    }
+
+    public function store()
+    {
+        $quota = \App\Libraries\SubscriptionService::checkEntityQuota($this->schoolId, 'siswa');
+        if (! $quota['allowed']) {
+            return redirect()->back()->withInput()->with('error', $quota['message']);
+        }
+
+        $rules = $this->biodataValidationRules();
+        if (! $this->validate($rules)) {
+            return redirect()->back()->withInput()->with('errors', $this->validator->getErrors());
+        }
+
+        $payload = $this->extractBiodataPayload();
+        if ($payload['nis'] === '' || $payload['nama'] === '') {
+            return redirect()->back()->withInput()->with('error', 'NIS dan nama siswa wajib diisi.');
+        }
+
+        if ($this->db->table('siswa')->where('school_id', $this->schoolId)->where('nis', $payload['nis'])->countAllResults() > 0) {
+            return redirect()->back()->withInput()->with('error', 'NIS sudah terdaftar.');
+        }
+
+        if ($payload['nisn'] !== null && $this->db->table('siswa')->where('school_id', $this->schoolId)->where('nisn', $payload['nisn'])->countAllResults() > 0) {
+            return redirect()->back()->withInput()->with('error', 'NISN sudah terdaftar.');
+        }
+
+        $kelasRaw   = trim((string) $this->request->getPost('kelas_id'));
+        $kelasId    = $kelasRaw !== '' ? (int) $kelasRaw : null;
+        $tahunAktif = $this->getActiveTahunAjaran();
+
+        if ($kelasId !== null) {
+            if (! $tahunAktif) {
+                return redirect()->back()->withInput()->with('error', 'Tidak ada tahun ajaran aktif untuk penempatan kelas.');
+            }
+            $validKelas = $this->db->table('kelas')
+                ->where('id', $kelasId)
+                ->where('school_id', $this->schoolId)
+                ->where('tahun_ajaran_id', (int) $tahunAktif['id'])
+                ->countAllResults();
+            if ($validKelas === 0) {
+                return redirect()->back()->withInput()->with('error', 'Kelas yang dipilih tidak sesuai tahun ajaran aktif.');
+            }
+        }
+
+        $createAccount = $this->request->getPost('create_account') === '1';
+        $username      = trim((string) $this->request->getPost('username'));
+        $password      = (string) $this->request->getPost('password');
+
+        if ($createAccount) {
+            if ($username === '' || strlen($password) < 6) {
+                return redirect()->back()->withInput()->with('error', 'Username wajib diisi dan password minimal 6 karakter.');
+            }
+            if ($this->db->table('users')->where('school_id', $this->schoolId)->where('username', $username)->countAllResults() > 0) {
+                return redirect()->back()->withInput()->with('error', 'Username akun sudah digunakan.');
+            }
+        }
+
+        $fotoUpload = $this->handleFotoUpload();
+        if (! $fotoUpload['ok']) {
+            return redirect()->back()->withInput()->with('error', $fotoUpload['message']);
+        }
+
+        $now = date('Y-m-d H:i:s');
+        $this->db->transBegin();
+
+        $userId = null;
+        if ($createAccount) {
+            $this->db->table('users')->insert([
+                'school_id'     => $this->schoolId,
+                'username'      => $username,
+                'password_hash' => password_hash($password, PASSWORD_DEFAULT),
+                'role'          => 'siswa',
+                'is_active'     => $payload['status'] === 'aktif' ? 1 : 0,
+                'created_at'    => $now,
+                'updated_at'    => $now,
+            ]);
+            $userId = (int) $this->db->insertID();
+        }
+
+        $payload['school_id']  = $this->schoolId;
+        $payload['user_id']    = $userId;
+        $payload['foto']       = $fotoUpload['filename'];
+        $payload['created_at'] = $now;
+        $payload['updated_at'] = $now;
+
+        $this->db->table('siswa')->insert($payload);
+        $siswaId = (int) $this->db->insertID();
+
+        if ($kelasId !== null && $tahunAktif) {
+            $this->db->table('penempatan_kelas')->insert([
+                'school_id'       => $this->schoolId,
+                'siswa_id'        => $siswaId,
+                'kelas_id'        => $kelasId,
+                'tahun_ajaran_id' => (int) $tahunAktif['id'],
+            ]);
+        }
+
+        if ($this->db->transStatus() === false) {
+            $this->db->transRollback();
+            $this->removeFotoFile($fotoUpload['filename']);
+
+            return redirect()->back()->withInput()->with('error', 'Gagal menyimpan data siswa.');
+        }
+
+        $this->db->transCommit();
+
+        return redirect()->to(site_url('admin/siswa'))->with('success', 'Data siswa berhasil ditambahkan.');
+    }
+
+    public function update(int $id)
+    {
+        $existing = $this->findOwned('siswa', $id);
+        if (! $existing) {
+            return redirect()->to(site_url('admin/siswa'))->with('error', 'Data siswa tidak ditemukan.');
+        }
+
+        $rules = $this->biodataValidationRules();
+        if (! $this->validate($rules)) {
+            return redirect()->back()->withInput()->with('errors', $this->validator->getErrors());
+        }
+
+        $payload = $this->extractBiodataPayload();
+        if ($payload['nis'] === '' || $payload['nama'] === '') {
+            return redirect()->back()->withInput()->with('error', 'NIS dan nama siswa wajib diisi.');
+        }
+
+        if ($this->db->table('siswa')->where('school_id', $this->schoolId)->where('nis', $payload['nis'])->where('id !=', $id)->countAllResults() > 0) {
+            return redirect()->back()->withInput()->with('error', 'NIS sudah digunakan oleh siswa lain.');
+        }
+
+        if ($payload['nisn'] !== null && $this->db->table('siswa')->where('school_id', $this->schoolId)->where('nisn', $payload['nisn'])->where('id !=', $id)->countAllResults() > 0) {
+            return redirect()->back()->withInput()->with('error', 'NISN sudah digunakan oleh siswa lain.');
+        }
+
+        $kelasRaw   = trim((string) $this->request->getPost('kelas_id'));
+        $kelasId    = $kelasRaw !== '' ? (int) $kelasRaw : null;
+        $tahunAktif = $this->getActiveTahunAjaran();
+
+        if ($kelasId !== null) {
+            if (! $tahunAktif) {
+                return redirect()->back()->withInput()->with('error', 'Tidak ada tahun ajaran aktif untuk penempatan kelas.');
+            }
+            $validKelas = $this->db->table('kelas')
+                ->where('id', $kelasId)
+                ->where('school_id', $this->schoolId)
+                ->where('tahun_ajaran_id', (int) $tahunAktif['id'])
+                ->countAllResults();
+            if ($validKelas === 0) {
+                return redirect()->back()->withInput()->with('error', 'Kelas yang dipilih tidak sesuai tahun ajaran aktif.');
+            }
+        }
+
+        $fotoUpload = $this->handleFotoUpload();
+        if (! $fotoUpload['ok']) {
+            return redirect()->back()->withInput()->with('error', $fotoUpload['message']);
+        }
+
+        $now = date('Y-m-d H:i:s');
+        $this->db->transBegin();
+
+        if ($fotoUpload['filename'] !== null) {
+            $payload['foto'] = $fotoUpload['filename'];
+        }
+        $payload['updated_at'] = $now;
+
+        $this->db->table('siswa')->where('id', $id)->where('school_id', $this->schoolId)->update($payload);
+
+        if ($tahunAktif) {
+            $taId      = (int) $tahunAktif['id'];
+            $placement = $this->db->table('penempatan_kelas')
+                ->where('school_id', $this->schoolId)
+                ->where('siswa_id', $id)
+                ->where('tahun_ajaran_id', $taId)
+                ->get()
+                ->getRowArray();
+
+            if ($kelasId !== null) {
+                if ($placement) {
+                    $this->db->table('penempatan_kelas')
+                        ->where('id', (int) $placement['id'])
+                        ->where('school_id', $this->schoolId)
+                        ->update(['kelas_id' => $kelasId]);
+                } else {
+                    $this->db->table('penempatan_kelas')->insert([
+                        'school_id'       => $this->schoolId,
+                        'siswa_id'        => $id,
+                        'kelas_id'        => $kelasId,
+                        'tahun_ajaran_id' => $taId,
+                    ]);
+                }
+            } elseif ($placement) {
+                $this->db->table('penempatan_kelas')
+                    ->where('id', (int) $placement['id'])
+                    ->where('school_id', $this->schoolId)
+                    ->delete();
+            }
+        }
+
+        if (! empty($existing['user_id'])) {
+            $this->db->table('users')
+                ->where('id', (int) $existing['user_id'])
+                ->where('school_id', $this->schoolId)
+                ->update([
+                    'is_active'  => $payload['status'] === 'aktif' ? 1 : 0,
+                    'updated_at' => $now,
+                ]);
+        }
+
+        if ($this->db->transStatus() === false) {
+            $this->db->transRollback();
+            $this->removeFotoFile($fotoUpload['filename']);
+
+            return redirect()->back()->withInput()->with('error', 'Gagal memperbarui data siswa.');
+        }
+
+        $this->db->transCommit();
+
+        // Hapus file foto lama hanya setelah DB commit berhasil
+        if ($fotoUpload['filename'] !== null && ! empty($existing['foto'])) {
+            $this->removeFotoFile((string) $existing['foto']);
+        }
+
+        $redirectTo = $this->request->getPost('from_edit_page') === '1'
+            ? site_url('admin/siswa/edit/' . $id)
+            : site_url('admin/siswa');
+
+        return redirect()->to($redirectTo)->with('success', 'Biodata & foto siswa berhasil diperbarui.');
+    }
+
+    public function deleteFoto(int $id)
+    {
+        $siswa = $this->findOwned('siswa', $id);
+        if (! $siswa) {
+            return redirect()->to(site_url('admin/siswa'))->with('error', 'Data siswa tidak ditemukan.');
+        }
+
+        $oldFoto = ! empty($siswa['foto']) ? (string) $siswa['foto'] : null;
+
+        $this->db->table('siswa')->where('id', $id)->where('school_id', $this->schoolId)->update([
+            'foto'       => null,
+            'updated_at' => date('Y-m-d H:i:s'),
+        ]);
+
+        $this->removeFotoFile($oldFoto);
+
+        return redirect()->to(site_url('admin/siswa/edit/' . $id))->with('success', 'Foto siswa berhasil dihapus.');
+    }
+
+    public function toggleStatus(int $id)
+    {
+        $siswa = $this->findOwned('siswa', $id);
+        if (! $siswa) {
+            return redirect()->to(site_url('admin/siswa'))->with('error', 'Data siswa tidak ditemukan.');
+        }
+
+        $newStatus = $siswa['status'] === 'aktif' ? 'nonaktif' : 'aktif';
+        $now       = date('Y-m-d H:i:s');
+
+        $this->db->transBegin();
+
+        $this->db->table('siswa')->where('id', $id)->where('school_id', $this->schoolId)->update([
+            'status'     => $newStatus,
+            'updated_at' => $now,
+        ]);
+
+        if (! empty($siswa['user_id'])) {
+            $this->db->table('users')
+                ->where('id', (int) $siswa['user_id'])
+                ->where('school_id', $this->schoolId)
+                ->update([
+                    'is_active'  => $newStatus === 'aktif' ? 1 : 0,
+                    'updated_at' => $now,
+                ]);
+        }
+
+        if ($this->db->transStatus() === false) {
+            $this->db->transRollback();
+
+            return redirect()->to(site_url('admin/siswa'))->with('error', 'Gagal mengubah status siswa.');
+        }
+
+        $this->db->transCommit();
+
+        return redirect()->to(site_url('admin/siswa'))
+            ->with('success', 'Status siswa "' . $siswa['nama'] . '" diubah menjadi ' . $newStatus . '.');
+    }
+
+    public function manageAccount(int $id)
+    {
+        $siswa = $this->findOwned('siswa', $id);
+        if (! $siswa) {
+            return redirect()->to(site_url('admin/siswa'))->with('error', 'Data siswa tidak ditemukan.');
+        }
+
+        $username = (string) $this->request->getPost('username');
+        $password = (string) $this->request->getPost('password');
+
+        $result = $this->saveLinkedAccount(
+            'siswa',
+            $id,
+            'siswa',
+            $username,
+            $password,
+            $siswa['status'] === 'aktif'
+        );
+
+        return redirect()->to(site_url('admin/siswa'))
+            ->with($result['ok'] ? 'success' : 'error', $result['message']);
+    }
+
+    private function biodataValidationRules(): array
+    {
+        return [
+            'nis'           => 'required|max_length[30]',
+            'nisn'          => 'permit_empty|max_length[30]',
+            'nama'          => 'required|max_length[120]',
+            'jenis_kelamin' => 'required|in_list[L,P]',
+            'tempat_lahir'  => 'permit_empty|max_length[80]',
+            'tanggal_lahir' => 'permit_empty|valid_date[Y-m-d]',
+            'agama'         => 'permit_empty|max_length[30]',
+            'alamat'        => 'permit_empty|max_length[1000]',
+            'nama_ortu'     => 'permit_empty|max_length[120]',
+            'no_hp_ortu'    => 'permit_empty|max_length[20]',
+            'email_ortu'    => 'permit_empty|valid_email|max_length[120]',
+            'status'        => 'required|in_list[aktif,nonaktif,lulus,mutasi]',
+        ];
+    }
+
+    private function extractBiodataPayload(): array
+    {
+        $nisn          = trim((string) $this->request->getPost('nisn'));
+        $tempatLahir   = trim((string) $this->request->getPost('tempat_lahir'));
+        $tanggalLahir  = trim((string) $this->request->getPost('tanggal_lahir'));
+        $agama         = trim((string) $this->request->getPost('agama'));
+        $alamat        = trim((string) $this->request->getPost('alamat'));
+        $namaOrtu      = trim((string) $this->request->getPost('nama_ortu'));
+        $noHpOrtu      = trim((string) $this->request->getPost('no_hp_ortu'));
+        $emailOrtu     = trim((string) $this->request->getPost('email_ortu'));
+
+        return [
+            'nis'           => trim((string) $this->request->getPost('nis')),
+            'nisn'          => $nisn !== '' ? $nisn : null,
+            'nama'          => trim((string) $this->request->getPost('nama')),
+            'jenis_kelamin' => (string) $this->request->getPost('jenis_kelamin'),
+            'tempat_lahir'  => $tempatLahir !== '' ? $tempatLahir : null,
+            'tanggal_lahir' => $tanggalLahir !== '' ? $tanggalLahir : null,
+            'agama'         => $agama !== '' ? $agama : null,
+            'alamat'        => $alamat !== '' ? $alamat : null,
+            'nama_ortu'     => $namaOrtu !== '' ? $namaOrtu : null,
+            'no_hp_ortu'    => $noHpOrtu !== '' ? $noHpOrtu : null,
+            'email_ortu'    => $emailOrtu !== '' ? $emailOrtu : null,
+            'status'        => (string) $this->request->getPost('status'),
+        ];
+    }
+
+    /**
+     * Validasi dan simpan file foto siswa secara aman ke writable/uploads/siswa/.
+     *
+     * @return array{ok: bool, filename: ?string, message: string}
+     */
+    private function handleFotoUpload(): array
+    {
+        $file = $this->request->getFile('foto');
+        if (! $file || $file->getError() === UPLOAD_ERR_NO_FILE) {
+            return ['ok' => true, 'filename' => null, 'message' => ''];
+        }
+
+        $fotoValid = $this->validate([
+            'foto' => [
+                'label'  => 'Foto Siswa',
+                'rules'  => 'uploaded[foto]|max_size[foto,2048]|is_image[foto]|mime_in[foto,image/jpg,image/jpeg,image/png,image/webp]',
+                'errors' => [
+                    'max_size' => 'Ukuran foto maksimal 2 MB.',
+                    'is_image' => 'File yang diunggah harus berupa gambar yang valid.',
+                    'mime_in'  => 'Format foto hanya mendukung JPG, PNG, atau WEBP.',
+                ],
+            ],
+        ]);
+
+        if (! $fotoValid) {
+            $errors = $this->validator->getErrors();
+
+            return ['ok' => false, 'filename' => null, 'message' => (string) reset($errors)];
+        }
+
+        $uploadDir = WRITEPATH . 'uploads/siswa';
+        if (! is_dir($uploadDir) && ! mkdir($uploadDir, 0755, true) && ! is_dir($uploadDir)) {
+            return ['ok' => false, 'filename' => null, 'message' => 'Direktori penyimpanan foto tidak dapat dibuat.'];
+        }
+
+        $newName = $file->getRandomName();
+        if (! $file->move($uploadDir, $newName)) {
+            return ['ok' => false, 'filename' => null, 'message' => 'Gagal menyimpan file foto siswa.'];
+        }
+
+        return ['ok' => true, 'filename' => $newName, 'message' => ''];
+    }
+
+    private function removeFotoFile(?string $filename): void
+    {
+        if ($filename === null || $filename === '') {
+            return;
+        }
+        $safePath = WRITEPATH . 'uploads/siswa/' . basename($filename);
+        if (is_file($safePath)) {
+            @unlink($safePath);
+        }
+    }
+
+    private function buildSiswaQuery(int $taId, string $q, string $status, int $kelasId)
+    {
+        $builder = $this->db->table('siswa s')
+            ->select('s.*, pk.kelas_id, k.nama_kelas, u.username, u.is_active as user_active')
+            ->join('penempatan_kelas pk', 'pk.siswa_id = s.id AND pk.school_id = s.school_id AND pk.tahun_ajaran_id = ' . (int) $taId, 'left')
+            ->join('kelas k', 'k.id = pk.kelas_id AND k.school_id = s.school_id', 'left')
+            ->join('users u', 'u.id = s.user_id', 'left')
+            ->where('s.school_id', $this->schoolId);
+
+        if (in_array($status, ['aktif', 'nonaktif', 'lulus', 'mutasi'], true)) {
+            $builder->where('s.status', $status);
+        }
+
+        if ($kelasId > 0) {
+            $builder->where('pk.kelas_id', $kelasId);
+        }
+
+        if ($q !== '') {
+            $builder->groupStart()
+                ->like('s.nis', $q)
+                ->orLike('s.nisn', $q)
+                ->orLike('s.nama', $q)
+                ->groupEnd();
+        }
+
+        return $builder;
+    }
+}

@@ -5,6 +5,11 @@ on:
     branches:
       - main
       - dev
+    paths-ignore:
+      - '*.md'
+      - '**/*.md'
+      - 'docs/**'
+      - 'LICENSE'
   workflow_dispatch:
 
 concurrency:
@@ -15,7 +20,7 @@ jobs:
   deploy:
     name: Deploy (${{ github.ref_name }})
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
 
     steps:
       - name: Checkout repository
@@ -61,6 +66,35 @@ jobs:
             exit 1
           fi
 
+      - name: Setup PHP 8.2 & Composer v2
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          extensions: intl, mbstring, mysqli, curl, gd, zip
+          tools: composer:v2
+          coverage: none
+
+      - name: Get Composer cache directory
+        id: composer-cache
+        run: echo "dir=$(composer config cache-files-dir)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Composer dependencies
+        uses: actions/cache@v4
+        with:
+          path: ${{ steps.composer-cache.outputs.dir }}
+          key: ${{ runner.os }}-composer-${{ hashFiles('**/composer.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-composer-
+
+      - name: Install production Composer dependencies
+        run: |
+          composer install \
+            --no-dev \
+            --optimize-autoloader \
+            --no-interaction \
+            --prefer-dist
+          test -f vendor/autoload.php
+
       - name: Setup SSH key
         env:
           SSH_HOST: ${{ secrets.SSH_HOST }}
@@ -77,7 +111,7 @@ jobs:
           ssh-keyscan -4 -T 15 -p "$PORT" -H "$SSH_HOST" >> ~/.ssh/known_hosts 2>/dev/null || true
           chmod 644 ~/.ssh/known_hosts
 
-      - name: Test SSH connection and prepare target directory
+      - name: Test SSH connection and prepare runtime directories
         env:
           BRANCH_NAME: ${{ github.ref_name }}
           SSH_HOST: ${{ secrets.SSH_HOST }}
@@ -92,19 +126,35 @@ jobs:
           else
             TARGET_DIR="$REMOTE_DIR_DEV"
           fi
+          REMOTE_PATH="${TARGET_DIR%/}/"
 
           if ! err_out=$(ssh -4 -i ~/.ssh/deploy_key -p "${PORT}" \
             -o LogLevel=ERROR \
             -o BatchMode=yes \
             -o ConnectTimeout=20 \
             -o StrictHostKeyChecking=accept-new \
-            "${SSH_USERNAME}@${SSH_HOST}" "mkdir -p '${TARGET_DIR}' && echo 'SSH_OK'" 2>&1); then
+            "${SSH_USERNAME}@${SSH_HOST}" \
+            "mkdir -p '${REMOTE_PATH}' \
+              '${REMOTE_PATH}writable/cache' \
+              '${REMOTE_PATH}writable/logs' \
+              '${REMOTE_PATH}writable/session' \
+              '${REMOTE_PATH}writable/debugbar' \
+              '${REMOTE_PATH}writable/uploads/guru/foto' \
+              '${REMOTE_PATH}writable/uploads/guru/cv' \
+              '${REMOTE_PATH}writable/uploads/guru/ttd' \
+              '${REMOTE_PATH}writable/uploads/siswa' \
+              '${REMOTE_PATH}writable/uploads/sekolah' \
+              '${REMOTE_PATH}writable/uploads/ppdb' \
+              '${REMOTE_PATH}public/uploads' \
+              '${REMOTE_PATH}public/assets/anjana_uploads' && \
+            chmod 755 '${REMOTE_PATH}writable' '${REMOTE_PATH}writable/cache' '${REMOTE_PATH}writable/logs' '${REMOTE_PATH}writable/session' '${REMOTE_PATH}writable/uploads' '${REMOTE_PATH}public/assets/anjana_uploads' && \
+            echo 'SSH_OK'" 2>&1); then
             echo "$err_out"
             clean_err=$(printf '%s\n' "$err_out" | grep -vE 'pq\.html|post-quantum|^\*\*' | tr '\n' ' ')
             echo "::error::Koneksi SSH gagal: ${clean_err}"
             exit 1
           fi
-          echo "SSH connection verified."
+          echo "SSH connection & runtime directories verified."
 
       - name: Deploy via rsync
         env:
@@ -116,7 +166,6 @@ jobs:
           REMOTE_DIR_DEV: ${{ secrets.REMOTE_DIR_DEV }}
         run: |
           PORT="${SSH_PORT:-22}"
-
           if [ "$BRANCH_NAME" = "main" ]; then
             TARGET_DIR="$REMOTE_DIR"
             ENV_LABEL="Production (anjana.id)"
@@ -129,34 +178,88 @@ jobs:
           echo "Syncing branch '$BRANCH_NAME' ke $ENV_LABEL..."
 
           rsync -avz --delete \
+            --no-perms --no-owner --no-group --omit-dir-times \
             -e "ssh -4 -i ~/.ssh/deploy_key -p ${PORT} -o LogLevel=ERROR -o BatchMode=yes -o ConnectTimeout=20 -o ServerAliveInterval=15 -o StrictHostKeyChecking=accept-new" \
             --exclude='.git/' \
             --exclude='.github/' \
             --exclude='.gitignore' \
             --exclude='.env' \
             --exclude='.env.*' \
-            --exclude='upload/' \
-            --exclude='uploads/' \
-            --exclude='public/uploads/' \
-            --exclude='storage/app/public/' \
-            --exclude='cache/' \
-            --exclude='storage/framework/cache/' \
-            --exclude='storage/framework/sessions/' \
-            --exclude='storage/framework/views/' \
-            --exclude='bootstrap/cache/' \
             --exclude='writable/cache/' \
-            --exclude='logs/' \
-            --exclude='log/' \
-            --exclude='storage/logs/' \
             --exclude='writable/logs/' \
-            --exclude='error_log' \
-            --exclude='cgi-bin/' \
+            --exclude='writable/session/' \
+            --exclude='writable/debugbar/' \
+            --exclude='writable/uploads/' \
+            --exclude='public/uploads/' \
+            --exclude='public/assets/anjana_uploads/' \
+            --exclude='public/null/' \
+            --exclude='storage/' \
             --exclude='.well-known/' \
-            --exclude='node_modules/' \
+            --exclude='cgi-bin/' \
+            --exclude='error_log' \
+            --exclude='php_errors.log' \
+            --exclude='.user.ini' \
+            --exclude='php.ini' \
+            --exclude='template/' \
+            --exclude='tests/' \
+            --exclude='builds/' \
+            --exclude='phpunit.xml' \
+            --exclude='phpunit.dist.xml' \
             --exclude='README.md' \
             --exclude='.DS_Store' \
             --exclude='Thumbs.db' \
             ./ "${SSH_USERNAME}@${SSH_HOST}:${DEST_DIR}"
+
+      - name: Run database migrations if .env exists on server
+        env:
+          BRANCH_NAME: ${{ github.ref_name }}
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+          SSH_PORT: ${{ secrets.SSH_PORT }}
+          SSH_USERNAME: ${{ secrets.SSH_USERNAME }}
+          REMOTE_DIR: ${{ secrets.REMOTE_DIR }}
+          REMOTE_DIR_DEV: ${{ secrets.REMOTE_DIR_DEV }}
+        run: |
+          PORT="${SSH_PORT:-22}"
+          if [ "$BRANCH_NAME" = "main" ]; then
+            TARGET_DIR="$REMOTE_DIR"
+          else
+            TARGET_DIR="$REMOTE_DIR_DEV"
+          fi
+          REMOTE_PATH="${TARGET_DIR%/}/"
+
+          ssh -4 -i ~/.ssh/deploy_key -p "${PORT}" \
+            -o LogLevel=ERROR \
+            -o BatchMode=yes \
+            -o ConnectTimeout=20 \
+            -o StrictHostKeyChecking=accept-new \
+            "${SSH_USERNAME}@${SSH_HOST}" \
+            "if [ ! -f '${REMOTE_PATH}.env' ]; then
+               echo '::warning::File .env belum ada di server (${REMOTE_PATH}.env). Buat .env dari .env.example dengan kredensial MySQL lalu jalankan ulang deploy untuk migrasi database otomatis.';
+               exit 0;
+             fi
+             PHP_BIN=''
+             for bin in /opt/alt/php83/usr/bin/php /opt/alt/php82/usr/bin/php /usr/bin/php8.3 /usr/bin/php8.2 php8.3 php8.2 php83 php82 php; do
+               if command -v \"\$bin\" >/dev/null 2>&1; then
+                 ver=\$(\"\$bin\" -r 'echo version_compare(PHP_VERSION, \"8.2.0\", \">=\") ? \"ok\" : \"no\";' 2>/dev/null || echo 'no')
+                 if [ \"\$ver\" = 'ok' ]; then
+                   PHP_BIN=\"\$bin\"
+                   break
+                 fi
+               fi
+             done
+             if [ -z \"\$PHP_BIN\" ]; then
+               echo '::warning::PHP CLI >= 8.2 tidak ditemukan di server; jalankan php spark migrate secara manual jika diperlukan.';
+               exit 0;
+             fi
+             echo \"Running migrations with \$PHP_BIN...\"
+             cd '${REMOTE_PATH}'
+             if ! mig_out=\$(\"\$PHP_BIN\" spark migrate --all 2>&1); then
+               echo \"\$mig_out\"
+               clean_mig=\$(printf '%s\n' \"\$mig_out\" | tail -n 5 | tr '\n' ' ')
+               echo \"::error::Migrasi database gagal: \${clean_mig}\"
+               exit 1
+             fi
+             echo \"\$mig_out\""
 
       - name: Clean up SSH key
         if: always()

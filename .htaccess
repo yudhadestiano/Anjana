@@ -1,0 +1,24 @@
+Options -Indexes
+
+# Block direct HTTP access to hidden files (.env, .git, etc.)
+<FilesMatch "^\.">
+    Require all denied
+</FilesMatch>
+
+# Block direct HTTP access to sensitive root project files
+<FilesMatch "^(composer\.(json|lock)|spark|env|preload\.php|phpunit\.dist\.xml|builds|LICENSE|README\.md)$">
+    Require all denied
+</FilesMatch>
+
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+
+    # Deny direct access to internal CodeIgniter directories
+    RewriteRule ^(app|database|system|template|tests|vendor|writable)(/|$) - [F,L,NC]
+
+    # Do not rewrite requests already targeting public/
+    RewriteRule ^public(/|$) - [L]
+
+    # Route all other requests internally to public/ (clean URLs without /public/)
+    RewriteRule ^(.*)$ public/$1 [L]
+</IfModule>
