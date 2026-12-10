@@ -94,13 +94,14 @@ jobs:
           fi
 
           if ! err_out=$(ssh -4 -i ~/.ssh/deploy_key -p "${PORT}" \
+            -o LogLevel=ERROR \
             -o BatchMode=yes \
             -o ConnectTimeout=20 \
             -o StrictHostKeyChecking=accept-new \
             "${SSH_USERNAME}@${SSH_HOST}" "mkdir -p '${TARGET_DIR}' && echo 'SSH_OK'" 2>&1); then
             echo "$err_out"
-            first_err=$(printf '%s\n' "$err_out" | tail -n 3 | tr '\n' ' ')
-            echo "::error::Koneksi SSH gagal: ${first_err}"
+            clean_err=$(printf '%s\n' "$err_out" | grep -vE 'pq\.html|post-quantum|^\*\*' | tr '\n' ' ')
+            echo "::error::Koneksi SSH gagal: ${clean_err}"
             exit 1
           fi
           echo "SSH connection verified."
@@ -128,7 +129,7 @@ jobs:
           echo "Syncing branch '$BRANCH_NAME' ke $ENV_LABEL..."
 
           rsync -avz --delete \
-            -e "ssh -4 -i ~/.ssh/deploy_key -p ${PORT} -o BatchMode=yes -o ConnectTimeout=20 -o ServerAliveInterval=15 -o StrictHostKeyChecking=accept-new" \
+            -e "ssh -4 -i ~/.ssh/deploy_key -p ${PORT} -o LogLevel=ERROR -o BatchMode=yes -o ConnectTimeout=20 -o ServerAliveInterval=15 -o StrictHostKeyChecking=accept-new" \
             --exclude='.git/' \
             --exclude='.github/' \
             --exclude='.gitignore' \
