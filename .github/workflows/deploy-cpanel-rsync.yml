@@ -123,28 +123,37 @@ jobs:
           fi
           REMOTE_PATH="${TARGET_DIR%/}/"
 
-          if ! err_out=$(ssh -4 -i ~/.ssh/deploy_key -p "${PORT}" \
-            -o LogLevel=ERROR \
-            -o BatchMode=yes \
-            -o ConnectTimeout=20 \
-            -o StrictHostKeyChecking=accept-new \
-            "${SSH_USERNAME}@${SSH_HOST}" \
-            "mkdir -p '${REMOTE_PATH}' \
-              '${REMOTE_PATH}writable/cache' \
-              '${REMOTE_PATH}writable/logs' \
-              '${REMOTE_PATH}writable/session' \
-              '${REMOTE_PATH}writable/debugbar' \
-              '${REMOTE_PATH}writable/uploads/guru/foto' \
-              '${REMOTE_PATH}writable/uploads/guru/cv' \
-              '${REMOTE_PATH}writable/uploads/guru/ttd' \
-              '${REMOTE_PATH}writable/uploads/siswa' \
-              '${REMOTE_PATH}writable/uploads/sekolah' \
-              '${REMOTE_PATH}writable/uploads/ppdb' \
-              '${REMOTE_PATH}public/uploads' \
-              '${REMOTE_PATH}public/assets/anjana_uploads' && \
-            chmod 755 '${REMOTE_PATH}writable' '${REMOTE_PATH}writable/cache' '${REMOTE_PATH}writable/logs' '${REMOTE_PATH}writable/session' '${REMOTE_PATH}writable/uploads' '${REMOTE_PATH}public/assets/anjana_uploads' && \
-            echo 'SSH_OK'" 2>&1); then
-            echo "$err_out"
+          ssh_ok=0
+          for attempt in 1 2 3; do
+            if err_out=$(ssh -4 -i ~/.ssh/deploy_key -p "${PORT}" \
+              -o LogLevel=ERROR \
+              -o BatchMode=yes \
+              -o ConnectTimeout=25 \
+              -o StrictHostKeyChecking=accept-new \
+              "${SSH_USERNAME}@${SSH_HOST}" \
+              "mkdir -p '${REMOTE_PATH}' \
+                '${REMOTE_PATH}writable/cache' \
+                '${REMOTE_PATH}writable/logs' \
+                '${REMOTE_PATH}writable/session' \
+                '${REMOTE_PATH}writable/debugbar' \
+                '${REMOTE_PATH}writable/uploads/guru/foto' \
+                '${REMOTE_PATH}writable/uploads/guru/cv' \
+                '${REMOTE_PATH}writable/uploads/guru/ttd' \
+                '${REMOTE_PATH}writable/uploads/siswa' \
+                '${REMOTE_PATH}writable/uploads/sekolah' \
+                '${REMOTE_PATH}writable/uploads/ppdb' \
+                '${REMOTE_PATH}public/uploads' \
+                '${REMOTE_PATH}public/assets/anjana_uploads' && \
+              chmod 755 '${REMOTE_PATH}writable' '${REMOTE_PATH}writable/cache' '${REMOTE_PATH}writable/logs' '${REMOTE_PATH}writable/session' '${REMOTE_PATH}writable/uploads' '${REMOTE_PATH}public/assets/anjana_uploads' && \
+              echo 'SSH_OK'" 2>&1); then
+              ssh_ok=1
+              break
+            fi
+            echo "SSH attempt ${attempt} failed: $err_out"
+            sleep 5
+          done
+
+          if [ "$ssh_ok" -ne 1 ]; then
             clean_err=$(printf '%s\n' "$err_out" | grep -vE 'pq\.html|post-quantum|^\*\*' | tr '\n' ' ')
             echo "::error::Koneksi SSH gagal: ${clean_err}"
             exit 1
