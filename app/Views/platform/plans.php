@@ -56,6 +56,16 @@
                     <label for="np_badge">Label Badge (opsional)</label>
                     <input type="text" id="np_badge" name="badge_label" class="form-control" placeholder="contoh: Hemat 20%">
                 </div>
+                <div class="form-row">
+                    <div class="form-group">
+                        <label for="np_cta_label">Teks Tombol CTA (opsional)</label>
+                        <input type="text" id="np_cta_label" name="cta_label" class="form-control" maxlength="80" placeholder="contoh: Coba Trial 14 Hari (kosong = default Section Harga)">
+                    </div>
+                    <div class="form-group">
+                        <label for="np_cta_url">URL Tombol CTA (opsional)</label>
+                        <input type="text" id="np_cta_url" name="cta_url" class="form-control" maxlength="255" placeholder="kosong = otomatis ke Form Onboarding paket ini">
+                    </div>
+                </div>
                 <div class="form-group">
                     <label for="np_feat">Daftar Fitur (1 baris = 1 poin)</label>
                     <textarea id="np_feat" name="features_text" rows="3" class="form-control"></textarea>
@@ -123,6 +133,16 @@
                             <div class="form-group">
                                 <label>Maks. Guru (kosong = Unlimited)</label>
                                 <input type="number" name="max_teachers" class="form-control" min="1" value="<?= esc($pl['max_teachers'] ?? '') ?>">
+                            </div>
+                        </div>
+                        <div class="form-row">
+                            <div class="form-group">
+                                <label>Teks Tombol CTA Kartu Harga (opsional)</label>
+                                <input type="text" name="cta_label" class="form-control" maxlength="80" value="<?= esc($pl['cta_label'] ?? '') ?>" placeholder="<?= $pl['code'] === 'trial' ? 'Default: Mulai Trial Gratis' : 'Default: Coba Trial ' . esc($pl['name']) . ' / {trial_days} Hari' ?>">
+                            </div>
+                            <div class="form-group">
+                                <label>URL Tujuan Tombol CTA (opsional)</label>
+                                <input type="text" name="cta_url" class="form-control" maxlength="255" value="<?= esc($pl['cta_url'] ?? '') ?>" placeholder="Kosong = otomatis /daftar-sekolah?plan=<?= esc($pl['code']) ?>">
                             </div>
                         </div>
                         <div class="form-group">

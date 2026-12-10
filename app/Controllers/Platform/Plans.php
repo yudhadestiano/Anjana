@@ -36,6 +36,8 @@ class Plans extends BaseController
             'max_teachers'  => 'permit_empty|is_natural_no_zero',
             'sort_order'    => 'required|is_natural',
             'badge_label'   => 'permit_empty|max_length[40]',
+            'cta_label'     => 'permit_empty|max_length[80]',
+            'cta_url'       => 'permit_empty|max_length[255]',
         ];
 
         if (! $this->validate($rules)) {
@@ -55,6 +57,8 @@ class Plans extends BaseController
             'max_teachers'  => trim((string) $this->request->getPost('max_teachers')) !== '' ? (int) $this->request->getPost('max_teachers') : null,
             'features_text' => trim((string) ($this->request->getPost('features_text') ?? '')) ?: null,
             'badge_label'   => trim((string) ($this->request->getPost('badge_label') ?? '')) ?: null,
+            'cta_label'     => trim((string) ($this->request->getPost('cta_label') ?? '')) ?: null,
+            'cta_url'       => trim((string) ($this->request->getPost('cta_url') ?? '')) ?: null,
             'sort_order'    => (int) $this->request->getPost('sort_order'),
             'is_active'     => $this->request->getPost('is_active') === '1' ? 1 : 0,
             'is_public'     => $this->request->getPost('is_public') === '1' ? 1 : 0,
@@ -85,6 +89,8 @@ class Plans extends BaseController
             'max_teachers'  => 'permit_empty|is_natural_no_zero',
             'sort_order'    => 'required|is_natural',
             'badge_label'   => 'permit_empty|max_length[40]',
+            'cta_label'     => 'permit_empty|max_length[80]',
+            'cta_url'       => 'permit_empty|max_length[255]',
         ];
 
         if (! $this->validate($rules)) {
@@ -102,6 +108,8 @@ class Plans extends BaseController
             'max_teachers'  => trim((string) $this->request->getPost('max_teachers')) !== '' ? (int) $this->request->getPost('max_teachers') : null,
             'features_text' => trim((string) ($this->request->getPost('features_text') ?? '')) ?: null,
             'badge_label'   => trim((string) ($this->request->getPost('badge_label') ?? '')) ?: null,
+            'cta_label'     => trim((string) ($this->request->getPost('cta_label') ?? '')) ?: null,
+            'cta_url'       => trim((string) ($this->request->getPost('cta_url') ?? '')) ?: null,
             'sort_order'    => (int) $this->request->getPost('sort_order'),
             'is_active'     => $this->request->getPost('is_active') === '1' ? 1 : 0,
             'is_public'     => $this->request->getPost('is_public') === '1' ? 1 : 0,

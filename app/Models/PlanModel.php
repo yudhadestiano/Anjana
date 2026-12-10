@@ -26,6 +26,8 @@ class PlanModel extends Model
         'max_teachers',
         'features_text',
         'badge_label',
+        'cta_label',
+        'cta_url',
         'sort_order',
         'is_active',
         'is_public',

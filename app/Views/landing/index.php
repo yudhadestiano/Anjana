@@ -291,6 +291,30 @@ $harga      = $sections['harga'] ?? [];
                         $maxTeachers  = $plan['max_teachers'] !== null && $plan['max_teachers'] !== '' ? (int) $plan['max_teachers'] : null;
                         $features     = \App\Models\PlanModel::parseFeatures($plan['features_text'] ?? '');
                         $isPopular    = strtolower((string) ($plan['badge_label'] ?? '')) === 'paling populer' || $code === 'pro';
+                        $replaceVars  = [
+                            '{nama}'       => (string) ($plan['name'] ?? ''),
+                            '{trial_days}' => (string) $trialDays,
+                        ];
+                        $trialPillTpl = trim((string) ($harga['trial_pill_template'] ?? 'Trial {trial_days} Hari'));
+                        $trialPillTxt = strtr($trialPillTpl !== '' ? $trialPillTpl : 'Trial {trial_days} Hari', $replaceVars);
+
+                        $customCtaLbl = trim((string) ($plan['cta_label'] ?? ''));
+                        if ($customCtaLbl !== '') {
+                            $planCtaText = strtr($customCtaLbl, $replaceVars);
+                        } elseif ($code === 'trial') {
+                            $trialBtnTpl = trim((string) ($harga['cta_trial_label'] ?? 'Mulai Trial Gratis'));
+                            $planCtaText = strtr($trialBtnTpl !== '' ? $trialBtnTpl : 'Mulai Trial Gratis', $replaceVars);
+                        } else {
+                            $paidBtnTpl  = trim((string) ($harga['cta_paid_template'] ?? 'Coba Trial {trial_days} Hari'));
+                            $planCtaText = strtr($paidBtnTpl !== '' ? $paidBtnTpl : 'Coba Trial {trial_days} Hari', $replaceVars);
+                        }
+
+                        $customCtaUrl = trim((string) ($plan['cta_url'] ?? ''));
+                        $defaultHref  = site_url('daftar-sekolah?plan=' . urlencode($code));
+                        $planCtaHref  = $customCtaUrl !== ''
+                            ? \App\Libraries\AnjanaCms::resolveUrl($customCtaUrl, $defaultHref)
+                            : $defaultHref;
+                        $supportsCycle = ($customCtaUrl === '' || str_contains($planCtaHref, 'daftar-sekolah'));
                         ?>
                         <div class="<?= $colClass ?>">
                             <div class="pricing-item <?= $isPopular ? 'active' : '' ?>">
@@ -324,7 +348,7 @@ $harga      = $sections['harga'] ?? [];
                                         <div class="anjana-quota-pills">
                                             <span><?= $maxStudents !== null ? 'Maks. ' . number_format($maxStudents, 0, ',', '.') . ' Siswa' : 'Siswa Unlimited' ?></span>
                                             <span><?= $maxTeachers !== null ? 'Maks. ' . number_format($maxTeachers, 0, ',', '.') . ' Guru' : 'Guru Unlimited' ?></span>
-                                            <span>Trial <?= $trialDays ?> Hari</span>
+                                            <span><?= esc($trialPillTxt) ?></span>
                                         </div>
                                     </li>
 
@@ -337,9 +361,10 @@ $harga      = $sections['harga'] ?? [];
 
                                     <li class="footer">
                                         <a class="btn circle <?= $isPopular ? 'btn-theme orange effect' : 'btn-dark border' ?> btn-sm aj-plan-cta"
-                                           href="<?= site_url('daftar-sekolah?plan=' . urlencode($code)) ?>"
-                                           data-base-href="<?= esc(site_url('daftar-sekolah?plan=' . urlencode($code))) ?>">
-                                            <?= $code === 'trial' ? 'Mulai Trial Gratis' : 'Coba Trial ' . esc($plan['name']) ?>
+                                           href="<?= esc($planCtaHref) ?>"
+                                           data-base-href="<?= esc($planCtaHref) ?>"
+                                           data-supports-cycle="<?= $supportsCycle ? '1' : '0' ?>">
+                                            <?= esc($planCtaText) ?>
                                         </a>
                                     </li>
                                 </ul>
@@ -381,8 +406,13 @@ document.addEventListener('DOMContentLoaded', function () {
             });
 
             ctas.forEach(function (cta) {
-                var base = cta.getAttribute('data-base-href');
-                cta.setAttribute('href', base + '&cycle=' + encodeURIComponent(cycle));
+                var base = cta.getAttribute('data-base-href') || '#';
+                if (cta.getAttribute('data-supports-cycle') === '1') {
+                    var sep = base.indexOf('?') === -1 ? '?' : '&';
+                    cta.setAttribute('href', base + sep + 'cycle=' + encodeURIComponent(cycle));
+                } else {
+                    cta.setAttribute('href', base);
+                }
             });
         });
     });
