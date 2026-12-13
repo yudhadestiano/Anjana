@@ -35,10 +35,37 @@ class Siswa extends BaseAdminController
 
         $totalPages = max(1, (int) ceil($total / $limit));
 
+        // Ringkasan pembayaran per siswa (read-only) untuk visibilitas Admin
+        $paymentMap = [];
+        $siswaIds   = array_map(static fn ($r) => (int) $r['id'], $items);
+        if ($siswaIds !== []) {
+            $today   = date('Y-m-d');
+            $aggRows = $this->db->table('tagihan_siswa')
+                ->select('siswa_id, COUNT(*) as jml_tagihan, SUM(nominal_tagihan) as total_tagihan, SUM(total_terbayar) as total_terbayar')
+                ->select("SUM(CASE WHEN status_pembayaran IN ('belum_bayar','sebagian') AND jatuh_tempo IS NOT NULL AND jatuh_tempo < " . $this->db->escape($today) . " THEN 1 ELSE 0 END) as jml_overdue", false)
+                ->where('school_id', $this->schoolId)
+                ->where('status_pembayaran !=', 'dibatalkan')
+                ->whereIn('siswa_id', $siswaIds)
+                ->groupBy('siswa_id')
+                ->get()
+                ->getResultArray();
+
+            foreach ($aggRows as $ar) {
+                $paymentMap[(int) $ar['siswa_id']] = [
+                    'jml_tagihan'   => (int) $ar['jml_tagihan'],
+                    'total_tagihan' => (float) $ar['total_tagihan'],
+                    'total_terbayar'=> (float) $ar['total_terbayar'],
+                    'sisa'          => max(0.0, round((float) $ar['total_tagihan'] - (float) $ar['total_terbayar'], 2)),
+                    'jml_overdue'   => (int) $ar['jml_overdue'],
+                ];
+            }
+        }
+
         return view('admin/siswa/index', [
             'title'      => 'Master Siswa & Penempatan Kelas',
             'activeMenu' => 'siswa',
             'items'      => $items,
+            'paymentMap' => $paymentMap,
             'tahunAktif' => $tahunAktif,
             'kelasList'  => $kelasList,
             'q'          => $q,
@@ -100,12 +127,55 @@ class Siswa extends BaseAdminController
                 ->getResultArray();
         }
 
+        // Data tagihan & riwayat pembayaran siswa (read-only bagi Admin)
+        $tagihanRows = $this->db->table('tagihan_siswa t')
+            ->select('t.*, ta.nama as ta_nama')
+            ->join('tahun_ajaran ta', 'ta.id = t.tahun_ajaran_id', 'left')
+            ->where('t.school_id', $this->schoolId)
+            ->where('t.siswa_id', $id)
+            ->where('t.status_pembayaran !=', 'dibatalkan')
+            ->orderBy('t.jatuh_tempo', 'DESC')
+            ->orderBy('t.id', 'DESC')
+            ->get()
+            ->getResultArray();
+
+        $paySummary = ['total_tagihan' => 0.0, 'total_terbayar' => 0.0, 'total_sisa' => 0.0];
+        $today      = date('Y-m-d');
+        foreach ($tagihanRows as &$tr) {
+            $tr['lifecycle']             = \App\Libraries\FinanceBillingService::computeTagihanLifecycle($tr, $today);
+            $paySummary['total_tagihan']  += (float) $tr['nominal_tagihan'];
+            $paySummary['total_terbayar'] += (float) $tr['total_terbayar'];
+        }
+        unset($tr);
+        $paySummary['total_sisa'] = max(0.0, round($paySummary['total_tagihan'] - $paySummary['total_terbayar'], 2));
+
+        $penerimaanRows = $this->db->table('pembayaran_penerimaan pp')
+            ->select('pp.*, u.username as operator_username')
+            ->join('users u', 'u.id = pp.dibuat_oleh_user_id', 'left')
+            ->where('pp.school_id', $this->schoolId)
+            ->where('pp.siswa_id', $id)
+            ->orderBy('pp.tanggal_bayar', 'DESC')
+            ->orderBy('pp.id', 'DESC')
+            ->limit(15)
+            ->get()
+            ->getResultArray();
+
+        $depRow = $this->db->table('siswa_saldo_kredit')
+            ->where('school_id', $this->schoolId)
+            ->where('siswa_id', $id)
+            ->get()
+            ->getRowArray();
+
         return view('admin/siswa/edit', [
-            'title'      => 'Detail & Edit Biodata Siswa',
-            'activeMenu' => 'siswa',
-            'siswa'      => $siswa,
-            'tahunAktif' => $tahunAktif,
-            'kelasList'  => $kelasList,
+            'title'          => 'Detail & Edit Biodata Siswa',
+            'activeMenu'     => 'siswa',
+            'siswa'          => $siswa,
+            'tahunAktif'     => $tahunAktif,
+            'kelasList'      => $kelasList,
+            'tagihanRows'    => $tagihanRows,
+            'paySummary'     => $paySummary,
+            'penerimaanRows' => $penerimaanRows,
+            'depositSaldo'   => (float) ($depRow['saldo'] ?? 0),
         ]);
     }
 

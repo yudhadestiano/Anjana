@@ -147,8 +147,15 @@ $routes->group('finance', ['filter' => 'role:finance'], static function (RouteCo
     $routes->post('pembayaran/tarif/toggle/(:num)', 'Finance\Pembayaran::toggleTarif/$1');
     $routes->post('pembayaran/generate', 'Finance\Pembayaran::generateTagihan');
     $routes->get('pembayaran/detail/(:num)', 'Finance\Pembayaran::detail/$1');
+    $routes->get('pembayaran/siswa-tagihan/(:num)', 'Finance\Pembayaran::siswaTagihanJson/$1');
     $routes->post('pembayaran/bayar/(:num)', 'Finance\Pembayaran::bayar/$1');
+    $routes->post('pembayaran/bayar-multi', 'Finance\Pembayaran::bayarMulti');
     $routes->post('pembayaran/batal/(:num)', 'Finance\Pembayaran::batalTransaksi/$1');
+    $routes->post('pembayaran/penerimaan/verifikasi/(:num)', 'Finance\Pembayaran::verifikasiPenerimaan/$1');
+    $routes->post('pembayaran/penerimaan/batal/(:num)', 'Finance\Pembayaran::batalPenerimaan/$1');
+    $routes->post('pembayaran/diskon/(:num)', 'Finance\Pembayaran::applyDiskon/$1');
+    $routes->post('pembayaran/diskon/batal/(:num)', 'Finance\Pembayaran::batalDiskon/$1');
+    $routes->post('pembayaran/tagihan/batal/(:num)', 'Finance\Pembayaran::batalTagihan/$1');
 
     // Gaji Guru
     $routes->get('gaji', 'Finance\Gaji::index');
@@ -202,4 +209,49 @@ $routes->group('platform', ['filter' => 'platform'], static function (RouteColle
     $routes->post('cms/([a-z0-9_]+)/items/store', 'Platform\Cms::storeItem/$1');
     $routes->post('cms/([a-z0-9_]+)/items/update/(:num)', 'Platform\Cms::updateItem/$1/$2');
     $routes->post('cms/([a-z0-9_]+)/items/delete/(:num)', 'Platform\Cms::deleteItem/$1/$2');
+});
+
+// Divisi GTM / Tim Sales Anjana Routes (Terisolasi penuh — khusus gtm_users)
+$routes->get('gtm/login', 'Gtm\Auth::loginForm');
+$routes->post('gtm/login', 'Gtm\Auth::attemptLogin');
+$routes->post('gtm/logout', 'Gtm\Auth::logout');
+
+$routes->group('gtm', ['filter' => 'gtm'], static function (RouteCollection $routes) {
+    $routes->get('/', 'Gtm\Dashboard::index');
+    $routes->get('dashboard', 'Gtm\Dashboard::index');
+    $routes->post('leads/store', 'Gtm\Dashboard::store');
+    $routes->get('leads/(:num)', 'Gtm\Dashboard::show/$1');
+    $routes->post('leads/update/(:num)', 'Gtm\Dashboard::update/$1');
+    $routes->post('leads/log/(:num)', 'Gtm\Dashboard::addLog/$1');
+    $routes->post('leads/delete/(:num)', 'Gtm\Dashboard::delete/$1');
+    $routes->post('leads/import', 'Gtm\Dashboard::importCsv');
+    $routes->post('leads/recalculate', 'Gtm\Dashboard::recalculateScores');
+    $routes->get('leads/export', 'Gtm\Dashboard::exportCsv');
+
+    $routes->get('database', 'Gtm\Directory::index');
+    $routes->get('database/sd', 'Gtm\Directory::index/SD');
+    $routes->get('database/smp', 'Gtm\Directory::index/SMP');
+    $routes->get('database/sma', 'Gtm\Directory::index/SMA');
+    $routes->get('database/smk', 'Gtm\Directory::index/SMK');
+    $routes->post('database/pull', 'Gtm\Directory::pull');
+    $routes->post('database/pull-contacted', 'Gtm\Directory::pullContacted');
+    $routes->post('database/enrich', 'Gtm\Directory::enrich');
+    $routes->post('database/import-enrich', 'Gtm\Directory::importEnrich');
+
+    $routes->get('konten', 'Gtm\Content::index');
+    $routes->post('konten/generate', 'Gtm\Content::generate');
+
+    $routes->get('video', 'Gtm\Video::index');
+    $routes->post('video/store', 'Gtm\Video::store');
+    $routes->get('video/(:num)', 'Gtm\Video::show/$1');
+    $routes->post('video/update/(:num)', 'Gtm\Video::update/$1');
+    $routes->post('video/regenerate/(:num)', 'Gtm\Video::regenerateAi/$1');
+    $routes->post('video/render/(:num)', 'Gtm\Video::renderVideo/$1');
+    $routes->post('video/delete/(:num)', 'Gtm\Video::delete/$1');
+});
+
+$routes->group('gtm', ['filter' => 'gtm:gtm_lead'], static function (RouteCollection $routes) {
+    $routes->get('team', 'Gtm\Team::index');
+    $routes->post('team/store', 'Gtm\Team::store');
+    $routes->post('team/toggle/(:num)', 'Gtm\Team::toggle/$1');
 });

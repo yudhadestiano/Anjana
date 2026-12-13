@@ -28,6 +28,7 @@ $anjanaLogoUrl = \App\Libraries\AnjanaCms::getLogoUrl();
                         <span class="geex-sidebar__logo-sub">Platform Owner Panel</span>
                     </div>
                 </a>
+                <button type="button" class="anjana-sidebar-close" data-close-sidebar aria-label="Tutup menu">&times;</button>
             </div>
 
             <nav class="geex-sidebar__menu-wrapper">

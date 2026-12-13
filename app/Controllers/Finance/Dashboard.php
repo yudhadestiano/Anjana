@@ -18,8 +18,10 @@ class Dashboard extends BaseFinanceController
         $tahunKal   = (int) ($this->request->getGet('tahun') ?? date('Y'));
         $bulanIni   = (int) date('n');
 
-        // 1. Pemasukan SPP & Uang Masuk (sesuai tahun ajaran)
-        $payBuilder = $this->db->table('tagihan_siswa')->where('school_id', $this->schoolId);
+        // 1. Pemasukan SPP & Uang Masuk (sesuai tahun ajaran, kecualikan tagihan dibatalkan)
+        $payBuilder = $this->db->table('tagihan_siswa')
+            ->where('school_id', $this->schoolId)
+            ->where('status_pembayaran !=', 'dibatalkan');
         if ($selectedTa > 0) {
             $payBuilder->where('tahun_ajaran_id', $selectedTa);
         }
@@ -36,6 +38,7 @@ class Dashboard extends BaseFinanceController
         $statusBuilder = $this->db->table('tagihan_siswa')
             ->select('status_pembayaran, COUNT(*) as jml')
             ->where('school_id', $this->schoolId)
+            ->where('status_pembayaran !=', 'dibatalkan')
             ->groupBy('status_pembayaran');
         if ($selectedTa > 0) {
             $statusBuilder->where('tahun_ajaran_id', $selectedTa);

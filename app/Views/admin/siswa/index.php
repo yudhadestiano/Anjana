@@ -2,6 +2,8 @@
 
 <?= $this->section('content') ?>
 <?php
+$rp = static fn ($val): string => 'Rp ' . number_format((float) $val, 0, ',', '.');
+$paymentMap = $paymentMap ?? [];
 $statusBadge = static function (string $s): string {
     return match ($s) {
         'aktif'  => 'badge-success',
@@ -42,45 +44,41 @@ $statusBadge = static function (string $s): string {
         <table class="table">
             <thead>
                 <tr>
-                    <th>Foto</th>
-                    <th>NIS / NISN</th>
-                    <th>Nama Siswa</th>
-                    <th>L/P</th>
-                    <th>Kelas Aktif</th>
-                    <th>Orang Tua</th>
-                    <th>Akun</th>
-                    <th>Status</th>
+                    <th>Siswa</th>
+                    <th>Kelas &amp; Ortu</th>
+                    <th>Akun &amp; Status</th>
+                    <th>Pembayaran</th>
                     <th>Aksi</th>
                 </tr>
             </thead>
             <tbody>
                 <?php if ($items === []): ?>
                     <tr>
-                        <td colspan="9" class="empty-state">Tidak ada data siswa yang ditemukan.</td>
+                        <td colspan="5" class="empty-state">Tidak ada data siswa yang ditemukan.</td>
                     </tr>
                 <?php else: ?>
                     <?php foreach ($items as $row): ?>
+                        <?php
+                        $sid = (int) $row['id'];
+                        $pm  = $paymentMap[$sid] ?? null;
+                        ?>
                         <tr>
                             <td>
-                                <img
-                                    src="<?= site_url('media/siswa/' . (int) $row['id']) ?>?v=<?= esc(urlencode((string) ($row['updated_at'] ?? '1'))) ?>"
-                                    alt="Foto <?= esc($row['nama']) ?>"
-                                    style="width:40px; height:40px; object-fit:cover; border-radius:8px; border:1px solid var(--border); background:var(--surface-subtle);"
-                                >
+                                <div style="display:flex; align-items:center; gap:10px; min-width:170px;">
+                                    <img
+                                        src="<?= site_url('media/siswa/' . $sid) ?>?v=<?= esc(urlencode((string) ($row['updated_at'] ?? '1'))) ?>"
+                                        alt="Foto <?= esc($row['nama']) ?>"
+                                        style="width:38px; height:38px; object-fit:cover; border-radius:10px; border:1px solid var(--border); background:var(--surface-subtle); flex-shrink:0;"
+                                    >
+                                    <div style="line-height:1.3;">
+                                        <strong><?= esc($row['nama']) ?></strong> <small style="color:var(--text-muted);">(<?= esc($row['jenis_kelamin']) ?>)</small><br>
+                                        <small style="color:var(--text-muted);">NIS: <?= esc($row['nis']) ?></small>
+                                    </div>
+                                </div>
                             </td>
                             <td>
-                                <strong><?= esc($row['nis']) ?></strong><br>
-                                <small style="color:var(--text-muted);"><?= esc($row['nisn'] ?? '-') ?></small>
-                            </td>
-                            <td>
-                                <strong><?= esc($row['nama']) ?></strong><br>
-                                <small style="color:var(--text-muted);"><?= esc($row['tempat_lahir'] ?? '-') ?><?= ! empty($row['tanggal_lahir']) ? ', ' . esc($row['tanggal_lahir']) : '' ?></small>
-                            </td>
-                            <td><?= esc($row['jenis_kelamin']) ?></td>
-                            <td><?= esc($row['nama_kelas'] ?? 'Belum ditempatkan') ?></td>
-                            <td>
-                                <?= esc($row['nama_ortu'] ?? '-') ?><br>
-                                <small style="color:var(--text-muted);"><?= esc($row['no_hp_ortu'] ?? '-') ?></small>
+                                <strong><?= esc($row['nama_kelas'] ?? 'Belum ditempatkan') ?></strong><br>
+                                <small style="color:var(--text-muted);"><?= esc($row['nama_ortu'] ?? '-') ?> (<?= esc($row['no_hp_ortu'] ?? '-') ?>)</small>
                             </td>
                             <td>
                                 <?php if (! empty($row['username'])): ?>
@@ -88,47 +86,66 @@ $statusBadge = static function (string $s): string {
                                 <?php else: ?>
                                     <span class="badge badge-muted">Belum ada</span>
                                 <?php endif; ?>
+                                <div style="margin-top:4px;">
+                                    <span class="badge <?= $statusBadge((string) $row['status']) ?>">
+                                        <?= esc($row['status']) ?>
+                                    </span>
+                                </div>
                             </td>
                             <td>
-                                <span class="badge <?= $statusBadge((string) $row['status']) ?>">
-                                    <?= esc($row['status']) ?>
-                                </span>
+                                <?php if (! $pm || $pm['jml_tagihan'] === 0): ?>
+                                    <span class="badge badge-muted">Belum Ada Tagihan</span>
+                                <?php elseif ($pm['sisa'] <= 0): ?>
+                                    <span class="badge badge-success">Lunas</span><br>
+                                    <small style="color:var(--text-muted);">Terbayar: <?= esc($rp($pm['total_terbayar'])) ?></small>
+                                <?php elseif ($pm['jml_overdue'] > 0): ?>
+                                    <span class="badge badge-danger">OVERDUE (<?= (int) $pm['jml_overdue'] ?>)</span><br>
+                                    <small style="color:var(--danger); font-weight:600;">Sisa: <?= esc($rp($pm['sisa'])) ?></small>
+                                <?php else: ?>
+                                    <span class="badge badge-warning">Tunggakan</span><br>
+                                    <small style="color:var(--text-muted);">Sisa: <strong><?= esc($rp($pm['sisa'])) ?></strong></small>
+                                <?php endif; ?>
+                                <br><a href="<?= site_url('admin/siswa/edit/' . $sid . '#riwayat-pembayaran') ?>" style="font-size:12px; white-space:nowrap;">Rincian Tagihan &rarr;</a>
                             </td>
-                            <td class="actions-cell">
-                                <a href="<?= site_url('admin/siswa/edit/' . (int) $row['id']) ?>" class="btn btn-primary btn-sm">
-                                    Biodata &amp; Foto
-                                </a>
-                                <button
-                                    type="button"
-                                    class="btn btn-secondary btn-sm js-edit-siswa"
-                                    data-id="<?= (int) $row['id'] ?>"
-                                    data-nis="<?= esc($row['nis'], 'attr') ?>"
-                                    data-nisn="<?= esc((string) ($row['nisn'] ?? ''), 'attr') ?>"
-                                    data-nama="<?= esc($row['nama'], 'attr') ?>"
-                                    data-jk="<?= esc($row['jenis_kelamin'], 'attr') ?>"
-                                    data-ortu="<?= esc((string) ($row['nama_ortu'] ?? ''), 'attr') ?>"
-                                    data-hportu="<?= esc((string) ($row['no_hp_ortu'] ?? ''), 'attr') ?>"
-                                    data-status="<?= esc($row['status'], 'attr') ?>"
-                                    data-kelas="<?= esc((string) ($row['kelas_id'] ?? ''), 'attr') ?>"
-                                >
-                                    Edit
-                                </button>
-                                <button
-                                    type="button"
-                                    class="btn btn-secondary btn-sm js-akun-siswa"
-                                    data-id="<?= (int) $row['id'] ?>"
-                                    data-nama="<?= esc($row['nama'], 'attr') ?>"
-                                    data-username="<?= esc((string) ($row['username'] ?? ''), 'attr') ?>"
-                                    data-hasakun="<?= ! empty($row['user_id']) ? '1' : '0' ?>"
-                                >
-                                    <?= ! empty($row['user_id']) ? 'Atur Akun' : 'Buat Akun' ?>
-                                </button>
-                                <form method="post" action="<?= site_url('admin/siswa/toggle-status/' . (int) $row['id']) ?>" style="display:inline;">
-                                    <?= csrf_field() ?>
-                                    <button type="submit" class="btn btn-sm <?= $row['status'] === 'aktif' ? 'btn-outline-danger' : 'btn-success' ?>">
-                                        <?= $row['status'] === 'aktif' ? 'Nonaktifkan' : 'Aktifkan' ?>
+                            <td class="actions-cell" style="white-space:nowrap; vertical-align:middle;">
+                                <div style="display:inline-flex; align-items:center; flex-wrap:nowrap; gap:5px;">
+                                    <a href="<?= site_url('admin/siswa/edit/' . $sid) ?>" class="btn btn-primary btn-sm" style="padding:5px 9px; font-size:12px; line-height:1.2; white-space:nowrap;" title="Detail Biodata & Foto">
+                                        Biodata
+                                    </a>
+                                    <button
+                                        type="button"
+                                        class="btn btn-secondary btn-sm js-edit-siswa"
+                                        style="padding:5px 9px; font-size:12px; line-height:1.2; white-space:nowrap;"
+                                        data-id="<?= $sid ?>"
+                                        data-nis="<?= esc($row['nis'], 'attr') ?>"
+                                        data-nisn="<?= esc((string) ($row['nisn'] ?? ''), 'attr') ?>"
+                                        data-nama="<?= esc($row['nama'], 'attr') ?>"
+                                        data-jk="<?= esc($row['jenis_kelamin'], 'attr') ?>"
+                                        data-ortu="<?= esc((string) ($row['nama_ortu'] ?? ''), 'attr') ?>"
+                                        data-hportu="<?= esc((string) ($row['no_hp_ortu'] ?? ''), 'attr') ?>"
+                                        data-status="<?= esc($row['status'], 'attr') ?>"
+                                        data-kelas="<?= esc((string) ($row['kelas_id'] ?? ''), 'attr') ?>"
+                                    >
+                                        Edit
                                     </button>
-                                </form>
+                                    <button
+                                        type="button"
+                                        class="btn btn-secondary btn-sm js-akun-siswa"
+                                        style="padding:5px 9px; font-size:12px; line-height:1.2; white-space:nowrap;"
+                                        data-id="<?= $sid ?>"
+                                        data-nama="<?= esc($row['nama'], 'attr') ?>"
+                                        data-username="<?= esc((string) ($row['username'] ?? ''), 'attr') ?>"
+                                        data-hasakun="<?= ! empty($row['user_id']) ? '1' : '0' ?>"
+                                    >
+                                        <?= ! empty($row['user_id']) ? 'Akun' : 'Buat Akun' ?>
+                                    </button>
+                                    <form method="post" action="<?= site_url('admin/siswa/toggle-status/' . $sid) ?>" style="display:inline-flex; margin:0;">
+                                        <?= csrf_field() ?>
+                                        <button type="submit" class="btn btn-sm <?= $row['status'] === 'aktif' ? 'btn-outline-danger' : 'btn-success' ?>" style="padding:5px 9px; font-size:12px; line-height:1.2; white-space:nowrap;">
+                                            <?= $row['status'] === 'aktif' ? 'Nonaktif' : 'Aktifkan' ?>
+                                        </button>
+                                    </form>
+                                </div>
                             </td>
                         </tr>
                     <?php endforeach; ?>

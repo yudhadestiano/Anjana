@@ -115,9 +115,8 @@ $harga      = $sections['harga'] ?? [];
                             <div class="row">
                                 <div class="col-lg-12">
                                     <div class="form-group">
-                                        <input class="form-control" name="school_slug"
+                                        <input class="form-control anjana-portal-input" name="school_slug"
                                                placeholder="<?= esc($keunggulan['portal_placeholder'] ?? 'Masukkan Nama Sekolah (contoh: Anjana)') ?>"
-                                               style="border-right:none; border-radius:50px; padding-right:230px;"
                                                type="text" required>
                                     </div>
                                 </div>

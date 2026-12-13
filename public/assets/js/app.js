@@ -1,10 +1,31 @@
 document.addEventListener('DOMContentLoaded', () => {
-    // Sidebar mobile toggle
+    // Sidebar mobile toggle + backdrop + close button
     const sidebar = document.getElementById('sidebar');
     const menuToggle = document.getElementById('menuToggle');
     if (sidebar && menuToggle) {
+        let backdrop = document.querySelector('.anjana-sidebar-backdrop');
+        if (!backdrop) {
+            backdrop = document.createElement('div');
+            backdrop.className = 'anjana-sidebar-backdrop';
+            document.body.appendChild(backdrop);
+        }
+        const closeSidebar = () => {
+            sidebar.classList.remove('open', 'active');
+            backdrop.classList.remove('open');
+        };
         menuToggle.addEventListener('click', () => {
-            sidebar.classList.toggle('open');
+            const willOpen = !sidebar.classList.contains('open');
+            sidebar.classList.toggle('open', willOpen);
+            backdrop.classList.toggle('open', willOpen);
+        });
+        backdrop.addEventListener('click', closeSidebar);
+        document.querySelectorAll('[data-close-sidebar]').forEach((btn) => {
+            btn.addEventListener('click', closeSidebar);
+        });
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape' && sidebar.classList.contains('open')) {
+                closeSidebar();
+            }
         });
     }
 

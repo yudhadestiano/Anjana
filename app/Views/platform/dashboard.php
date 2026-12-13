@@ -98,7 +98,7 @@ $geexImg = base_url('assets/geex/img');
                     <td style="font-size:12.5px;">
                         Siswa: <strong><?= (int) $sc['_siswa_count'] ?></strong> / <?= $eval['max_students'] ?? 'Unl.' ?><br>
                         Guru: <strong><?= (int) $sc['_guru_count'] ?></strong> / <?= $eval['max_teachers'] ?? 'Unl.' ?><br>
-                        PPDB: <strong><?= (int) ($sc['_ppdb_count'] ?? 0) ?></strong> pendaftar &bull; <strong><?= (int) ($sc['_ppdb_admin_count'] ?? 0) ?></strong> <code>ppdb_admin</code>
+                        PPDB: <strong><?= (int) ($sc['_ppdb_count'] ?? 0) ?></strong> pendaftar &bull; <span style="white-space:nowrap;"><strong><?= (int) ($sc['_ppdb_admin_count'] ?? 0) ?></strong> <code>ppdb_admin</code></span>
                     </td>
                     <td>
                         <span class="badge <?= esc($eval['badge_class']) ?>"><?= esc($eval['plan_label']) ?> &bull; <?= esc($eval['status_label']) ?></span><br>
@@ -110,14 +110,14 @@ $geexImg = base_url('assets/geex/img');
                     <td>
                         <form method="post" action="<?= site_url('platform/schools/update/' . (int) $sc['id']) ?>" style="display:flex; flex-wrap:wrap; gap:6px; align-items:center;">
                             <?= csrf_field() ?>
-                            <select name="plan" class="form-control" style="width:125px; padding:5px 8px; font-size:12.5px;">
+                            <select name="plan" class="form-control" style="width:auto; min-width:120px; font-size:12.5px;">
                                 <?php foreach ($plans as $pl): ?>
                                     <option value="<?= esc($pl['code']) ?>" <?= ($sc['plan'] ?? 'trial') === $pl['code'] ? 'selected' : '' ?>>
                                         <?= esc($pl['name']) ?>
                                     </option>
                                 <?php endforeach; ?>
                             </select>
-                            <select name="subscription_status" class="form-control" style="width:110px; padding:5px 8px; font-size:12.5px;">
+                            <select name="subscription_status" class="form-control" style="width:auto; min-width:105px; font-size:12.5px;">
                                 <?php foreach (['trial', 'active', 'past_due', 'expired'] as $st): ?>
                                     <option value="<?= $st ?>" <?= ($sc['subscription_status'] ?? 'trial') === $st ? 'selected' : '' ?>><?= strtoupper($st) ?></option>
                                 <?php endforeach; ?>
@@ -126,10 +126,10 @@ $geexImg = base_url('assets/geex/img');
                                 type="datetime-local"
                                 name="current_period_end"
                                 class="form-control"
-                                style="width:175px; padding:5px 8px; font-size:12px;"
+                                style="width:175px; height:38px; padding:6px 8px; font-size:12px;"
                                 value="<?= ! empty($sc['current_period_end']) ? esc(date('Y-m-d\TH:i', strtotime((string) $sc['current_period_end']))) : '' ?>"
                             >
-                            <select name="status" class="form-control" style="width:105px; padding:5px 8px; font-size:12.5px;">
+                            <select name="status" class="form-control" style="width:auto; min-width:100px; font-size:12.5px;">
                                 <option value="aktif" <?= ($sc['status'] ?? 'aktif') === 'aktif' ? 'selected' : '' ?>>Aktif</option>
                                 <option value="suspended" <?= ($sc['status'] ?? '') === 'suspended' ? 'selected' : '' ?>>Suspended</option>
                             </select>

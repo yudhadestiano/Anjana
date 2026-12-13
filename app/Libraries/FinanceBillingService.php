@@ -1,0 +1,1031 @@
+<?php
+
+namespace App\Libraries;
+
+use CodeIgniter\Database\BaseConnection;
+
+/**
+ * Layanan terpusat siklus tagihan & pembayaran biaya pendidikan sekolah (multi-tenant).
+ * Menangani generate tagihan per periode/multi-bulan, diskon/beasiswa,
+ * pembayaran parsial & multi-bulan, status verifikasi (pending/verified/rejected/reversed),
+ * status tagihan UNPAID/PARTIAL/PAID/OVERDUE/VOID, serta jejak audit imutabel.
+ */
+class FinanceBillingService
+{
+    public const BULAN_NAMES = [
+        1 => 'Januari', 2 => 'Februari', 3 => 'Maret', 4 => 'April',
+        5 => 'Mei', 6 => 'Juni', 7 => 'Juli', 8 => 'Agustus',
+        9 => 'September', 10 => 'Oktober', 11 => 'November', 12 => 'Desember',
+    ];
+
+    public const JENIS_LABELS = [
+        'uang_masuk'   => 'Uang Masuk / Pangkal',
+        'spp'          => 'SPP Bulanan',
+        'kegiatan'     => 'Biaya Kegiatan',
+        'daftar_ulang' => 'Daftar Ulang',
+        'lainnya'      => 'Biaya Lainnya',
+    ];
+
+    private BaseConnection $db;
+
+    public function __construct(?BaseConnection $db = null)
+    {
+        $this->db = $db ?? \Config\Database::connect();
+    }
+
+    /**
+     * Hitung state siklus tagihan (UNPAID / PARTIAL / PAID / OVERDUE / VOID) secara konsisten.
+     *
+     * @param array<string, mixed> $row
+     * @return array{code:string,label:string,short_label:string,badge_class:string,sisa:float,is_overdue:bool,days_overdue:int}
+     */
+    public static function computeTagihanLifecycle(array $row, ?string $today = null): array
+    {
+        $today   = $today ?? date('Y-m-d');
+        $dbStat  = (string) ($row['status_pembayaran'] ?? 'belum_bayar');
+        $netto   = round((float) ($row['nominal_tagihan'] ?? 0), 2);
+        $paid    = round((float) ($row['total_terbayar'] ?? 0), 2);
+        $sisa    = max(0.0, round($netto - $paid, 2));
+        $due     = trim((string) ($row['jatuh_tempo'] ?? ''));
+
+        if ($dbStat === 'dibatalkan') {
+            return [
+                'code'         => 'VOID',
+                'label'        => 'VOID • Dibatalkan',
+                'short_label'  => 'Dibatalkan',
+                'badge_class'  => 'badge-muted',
+                'sisa'         => 0.0,
+                'is_overdue'   => false,
+                'days_overdue' => 0,
+            ];
+        }
+
+        if ($sisa <= 0.009 || $dbStat === 'lunas') {
+            return [
+                'code'         => 'PAID',
+                'label'        => 'PAID • Lunas',
+                'short_label'  => 'Lunas',
+                'badge_class'  => 'badge-success',
+                'sisa'         => 0.0,
+                'is_overdue'   => false,
+                'days_overdue' => 0,
+            ];
+        }
+
+        $isOverdue   = false;
+        $daysOverdue = 0;
+        if ($due !== '' && preg_match('/^\d{4}-\d{2}-\d{2}$/', $due) === 1 && $due < $today) {
+            $isOverdue   = true;
+            $daysOverdue = max(1, (int) floor((strtotime($today) - strtotime($due)) / 86400));
+        }
+
+        if ($isOverdue) {
+            return [
+                'code'         => 'OVERDUE',
+                'label'        => 'OVERDUE • Telat ' . $daysOverdue . ' hr',
+                'short_label'  => 'Jatuh Tempo',
+                'badge_class'  => 'badge-danger',
+                'sisa'         => $sisa,
+                'is_overdue'   => true,
+                'days_overdue' => $daysOverdue,
+            ];
+        }
+
+        if ($paid > 0.0) {
+            return [
+                'code'         => 'PARTIAL',
+                'label'        => 'PARTIAL • Sebagian',
+                'short_label'  => 'Sebagian',
+                'badge_class'  => 'badge-warning',
+                'sisa'         => $sisa,
+                'is_overdue'   => false,
+                'days_overdue' => 0,
+            ];
+        }
+
+        return [
+            'code'         => 'UNPAID',
+            'label'        => 'UNPAID • Belum Bayar',
+            'short_label'  => 'Belum Bayar',
+            'badge_class'  => 'badge-info',
+            'sisa'         => $sisa,
+            'is_overdue'   => false,
+            'days_overdue' => 0,
+        ];
+    }
+
+    /**
+     * Generate tagihan per periode (mendukung rentang multi-bulan untuk SPP).
+     *
+     * @return array{ok:bool,message:string,created:int,skipped:int}
+     */
+    public function generateTagihanPeriode(
+        int $schoolId,
+        int $tarifId,
+        string $targetType,
+        int $kelasId,
+        int $siswaId,
+        int $bulanDari,
+        int $bulanSampai,
+        int $tahun,
+        string $jatuhTempoManual,
+        int $actorUserId
+    ): array {
+        $tarif = $this->db->table('tarif_pembayaran')
+            ->where('id', $tarifId)
+            ->where('school_id', $schoolId)
+            ->where('is_aktif', 1)
+            ->get()
+            ->getRowArray();
+
+        if (! $tarif) {
+            return ['ok' => false, 'message' => 'Tarif pembayaran tidak ditemukan atau nonaktif.', 'created' => 0, 'skipped' => 0];
+        }
+
+        $taId  = (int) $tarif['tahun_ajaran_id'];
+        $jenis = (string) $tarif['jenis'];
+
+        $periodsToGenerate = [];
+        if ($jenis === 'spp') {
+            if ($bulanDari < 1 || $bulanDari > 12 || $bulanSampai < 1 || $bulanSampai > 12 || $tahun < 2020 || $tahun > 2100) {
+                return ['ok' => false, 'message' => 'Rentang bulan (1-12) dan tahun SPP wajib valid.', 'created' => 0, 'skipped' => 0];
+            }
+            if ($bulanSampai < $bulanDari) {
+                return ['ok' => false, 'message' => 'Bulan akhir tidak boleh lebih kecil dari bulan awal.', 'created' => 0, 'skipped' => 0];
+            }
+            for ($m = $bulanDari; $m <= $bulanSampai; $m++) {
+                $dueDate = $jatuhTempoManual !== ''
+                    ? $jatuhTempoManual
+                    : sprintf('%04d-%02d-10', $tahun, $m);
+                $periodsToGenerate[] = [
+                    'bulan'       => $m,
+                    'tahun'       => $tahun,
+                    'keterangan'  => 'SPP ' . (self::BULAN_NAMES[$m] ?? $m) . ' ' . $tahun,
+                    'jatuh_tempo' => $dueDate,
+                ];
+            }
+        } else {
+            $periodsToGenerate[] = [
+                'bulan'       => null,
+                'tahun'       => null,
+                'keterangan'  => (string) $tarif['nama_tarif'],
+                'jatuh_tempo' => $jatuhTempoManual !== '' ? $jatuhTempoManual : null,
+            ];
+        }
+
+        $siswaBuilder = $this->db->table('siswa s')
+            ->select('s.id')
+            ->where('s.school_id', $schoolId)
+            ->where('s.status', 'aktif');
+
+        if ($targetType === 'per_kelas') {
+            if ($kelasId <= 0) {
+                return ['ok' => false, 'message' => 'Pilih kelas target yang valid terlebih dahulu.', 'created' => 0, 'skipped' => 0];
+            }
+            $siswaBuilder->join('penempatan_kelas pk', 'pk.siswa_id = s.id AND pk.school_id = s.school_id AND pk.tahun_ajaran_id = ' . $taId, 'inner')
+                ->where('pk.kelas_id', $kelasId);
+        } elseif ($targetType === 'satu_siswa') {
+            if ($siswaId <= 0) {
+                return ['ok' => false, 'message' => 'Pilih siswa target terlebih dahulu.', 'created' => 0, 'skipped' => 0];
+            }
+            $siswaBuilder->where('s.id', $siswaId);
+        }
+
+        $targets = $siswaBuilder->get()->getResultArray();
+        if ($targets === []) {
+            return ['ok' => false, 'message' => 'Tidak ada siswa aktif yang cocok dengan target yang dipilih.', 'created' => 0, 'skipped' => 0];
+        }
+
+        $now     = date('Y-m-d H:i:s');
+        $created = 0;
+        $skipped = 0;
+        $nominal = round((float) $tarif['nominal'], 2);
+
+        $this->db->transBegin();
+
+        foreach ($targets as $t) {
+            $sid = (int) $t['id'];
+            foreach ($periodsToGenerate as $p) {
+                $dup = $this->db->table('tagihan_siswa')
+                    ->where('school_id', $schoolId)
+                    ->where('siswa_id', $sid)
+                    ->where('tahun_ajaran_id', $taId)
+                    ->where('jenis', $jenis)
+                    ->where('tarif_id', $tarifId)
+                    ->where('status_pembayaran !=', 'dibatalkan');
+
+                if ($jenis === 'spp') {
+                    $dup->where('bulan', $p['bulan'])->where('tahun', $p['tahun']);
+                }
+
+                if ($dup->countAllResults() > 0) {
+                    $skipped++;
+                    continue;
+                }
+
+                // Hapus/hindari tabrakan unique index jika pernah ada baris dibatalkan di slot yang sama
+                $voidCheck = $this->db->table('tagihan_siswa')
+                    ->where('school_id', $schoolId)
+                    ->where('siswa_id', $sid)
+                    ->where('tahun_ajaran_id', $taId)
+                    ->where('jenis', $jenis)
+                    ->where('tarif_id', $tarifId)
+                    ->where('status_pembayaran', 'dibatalkan');
+                if ($jenis === 'spp') {
+                    $voidCheck->where('bulan', $p['bulan'])->where('tahun', $p['tahun']);
+                }
+                $existingVoid = $voidCheck->get()->getRowArray();
+
+                if ($existingVoid) {
+                    $this->db->table('tagihan_siswa')
+                        ->where('id', (int) $existingVoid['id'])
+                        ->update([
+                            'keterangan'        => $p['keterangan'],
+                            'nominal_bruto'     => $nominal,
+                            'total_potongan'    => 0.00,
+                            'nominal_tagihan'   => $nominal,
+                            'total_terbayar'    => 0.00,
+                            'status_pembayaran' => 'belum_bayar',
+                            'jatuh_tempo'       => $p['jatuh_tempo'],
+                            'updated_at'        => $now,
+                        ]);
+                } else {
+                    $this->db->table('tagihan_siswa')->insert([
+                        'school_id'         => $schoolId,
+                        'siswa_id'          => $sid,
+                        'tahun_ajaran_id'   => $taId,
+                        'tarif_id'          => $tarifId,
+                        'jenis'             => $jenis,
+                        'bulan'             => $p['bulan'],
+                        'tahun'             => $p['tahun'],
+                        'keterangan'        => $p['keterangan'],
+                        'nominal_bruto'     => $nominal,
+                        'total_potongan'    => 0.00,
+                        'nominal_tagihan'   => $nominal,
+                        'total_terbayar'    => 0.00,
+                        'status_pembayaran' => 'belum_bayar',
+                        'jatuh_tempo'       => $p['jatuh_tempo'],
+                        'created_at'        => $now,
+                        'updated_at'        => $now,
+                    ]);
+                }
+                $created++;
+            }
+        }
+
+        if ($created > 0) {
+            $this->logAudit($schoolId, 'tagihan_batch', $tarifId, 'generate', 'Generate tagihan ' . $tarif['nama_tarif'], null, [
+                'created' => $created,
+                'skipped' => $skipped,
+                'target'  => $targetType,
+            ], $actorUserId);
+        }
+
+        if ($this->db->transStatus() === false) {
+            $this->db->transRollback();
+            return ['ok' => false, 'message' => 'Gagal menyimpan tagihan ke database.', 'created' => 0, 'skipped' => 0];
+        }
+
+        $this->db->transCommit();
+        return [
+            'ok'      => true,
+            'message' => "Berhasil membuat {$created} tagihan baru ({$skipped} dilewati karena sudah ada).",
+            'created' => $created,
+            'skipped' => $skipped,
+        ];
+    }
+
+    /**
+     * Terapkan potongan / beasiswa / keringanan pada satu tagihan dengan proteksi sisa belum dibayar.
+     *
+     * @return array{ok:bool,message:string}
+     */
+    public function applyDiscount(
+        int $schoolId,
+        int $tagihanId,
+        string $jenisKeringanan,
+        string $tipeNilai,
+        float $nilaiInput,
+        string $alasan,
+        int $actorUserId
+    ): array {
+        $alasan = trim($alasan);
+        if ($alasan === '') {
+            return ['ok' => false, 'message' => 'Alasan pemberian diskon/beasiswa wajib diisi untuk jejak audit.'];
+        }
+        if ($nilaiInput <= 0) {
+            return ['ok' => false, 'message' => 'Nilai potongan harus lebih besar dari 0.'];
+        }
+        if ($tipeNilai === 'persen' && $nilaiInput > 100) {
+            return ['ok' => false, 'message' => 'Persentase diskon tidak boleh melebihi 100%.'];
+        }
+
+        $this->db->transBegin();
+
+        $tagihan = $this->db->query(
+            'SELECT * FROM tagihan_siswa WHERE id = ? AND school_id = ? FOR UPDATE',
+            [$tagihanId, $schoolId]
+        )->getRowArray();
+
+        if (! $tagihan) {
+            $this->db->transRollback();
+            return ['ok' => false, 'message' => 'Tagihan tidak ditemukan.'];
+        }
+
+        if ((string) $tagihan['status_pembayaran'] === 'dibatalkan') {
+            $this->db->transRollback();
+            return ['ok' => false, 'message' => 'Tagihan yang sudah dibatalkan tidak dapat diberi potongan.'];
+        }
+
+        $bruto          = round((float) ($tagihan['nominal_bruto'] > 0 ? $tagihan['nominal_bruto'] : $tagihan['nominal_tagihan']), 2);
+        $totalPotongan  = round((float) ($tagihan['total_potongan'] ?? 0), 2);
+        $totalTerbayar  = round((float) ($tagihan['total_terbayar'] ?? 0), 2);
+        $maksTambahan   = max(0.0, round($bruto - $totalPotongan - $totalTerbayar, 2));
+
+        if ($maksTambahan <= 0) {
+            $this->db->transRollback();
+            return ['ok' => false, 'message' => 'Tagihan ini sudah lunas atau sisa tagihan Rp 0, sehingga tidak ada sisa yang dapat dipotong.'];
+        }
+
+        $nominalPotongan = $tipeNilai === 'persen'
+            ? round($bruto * ($nilaiInput / 100), 0)
+            : round($nilaiInput, 2);
+
+        if ($nominalPotongan <= 0) {
+            $this->db->transRollback();
+            return ['ok' => false, 'message' => 'Hasil perhitungan nominal potongan harus lebih dari Rp 0.'];
+        }
+
+        if ($nominalPotongan > $maksTambahan) {
+            $this->db->transRollback();
+            return [
+                'ok'      => false,
+                'message' => 'Nominal potongan (Rp ' . number_format($nominalPotongan, 0, ',', '.') . ') melebihi sisa tagihan yang belum terbayar (maks. Rp ' . number_format($maksTambahan, 0, ',', '.') . ').',
+            ];
+        }
+
+        $now = date('Y-m-d H:i:s');
+        $this->db->table('tagihan_potongan')->insert([
+            'school_id'           => $schoolId,
+            'tagihan_id'          => $tagihanId,
+            'siswa_id'            => (int) $tagihan['siswa_id'],
+            'jenis_keringanan'    => $jenisKeringanan,
+            'tipe_nilai'          => $tipeNilai,
+            'nilai_input'         => round($nilaiInput, 2),
+            'nominal_potongan'    => $nominalPotongan,
+            'alasan'              => $alasan,
+            'status'              => 'aktif',
+            'dibuat_oleh_user_id' => $actorUserId,
+            'created_at'          => $now,
+            'updated_at'          => $now,
+        ]);
+        $potonganId = (int) $this->db->insertID();
+
+        $after = $this->recalculateTagihanLocked($schoolId, $tagihanId);
+        $this->logAudit($schoolId, 'tagihan_siswa', $tagihanId, 'apply_discount', $alasan, [
+            'nominal_tagihan' => $tagihan['nominal_tagihan'],
+            'total_potongan'  => $tagihan['total_potongan'],
+        ], [
+            'potongan_id'     => $potonganId,
+            'nominal_tagihan' => $after['nominal_tagihan'],
+            'total_potongan'  => $after['total_potongan'],
+        ], $actorUserId);
+
+        if ($this->db->transStatus() === false) {
+            $this->db->transRollback();
+            return ['ok' => false, 'message' => 'Gagal menyimpan potongan tagihan.'];
+        }
+
+        $this->db->transCommit();
+        return ['ok' => true, 'message' => 'Potongan sebesar Rp ' . number_format($nominalPotongan, 0, ',', '.') . ' berhasil diterapkan.'];
+    }
+
+    /**
+     * Batalkan potongan/beasiswa aktif dan hitung ulang tagihan.
+     *
+     * @return array{ok:bool,message:string}
+     */
+    public function revokeDiscount(int $schoolId, int $potonganId, string $reason, int $actorUserId): array
+    {
+        $reason = trim($reason);
+        if ($reason === '') {
+            return ['ok' => false, 'message' => 'Alasan pembatalan potongan wajib diisi.'];
+        }
+
+        $this->db->transBegin();
+
+        $pot = $this->db->query(
+            'SELECT * FROM tagihan_potongan WHERE id = ? AND school_id = ? FOR UPDATE',
+            [$potonganId, $schoolId]
+        )->getRowArray();
+
+        if (! $pot || $pot['status'] !== 'aktif') {
+            $this->db->transRollback();
+            return ['ok' => false, 'message' => 'Data potongan aktif tidak ditemukan.'];
+        }
+
+        $tagihan = $this->db->query(
+            'SELECT * FROM tagihan_siswa WHERE id = ? AND school_id = ? FOR UPDATE',
+            [(int) $pot['tagihan_id'], $schoolId]
+        )->getRowArray();
+
+        if (! $tagihan || $tagihan['status_pembayaran'] === 'dibatalkan') {
+            $this->db->transRollback();
+            return ['ok' => false, 'message' => 'Tagihan induk tidak ditemukan atau sudah dibatalkan.'];
+        }
+
+        $now = date('Y-m-d H:i:s');
+        $this->db->table('tagihan_potongan')->where('id', $potonganId)->update([
+            'status'                  => 'dibatalkan',
+            'dibatalkan_oleh_user_id' => $actorUserId,
+            'updated_at'              => $now,
+        ]);
+
+        $after = $this->recalculateTagihanLocked($schoolId, (int) $pot['tagihan_id']);
+        $this->logAudit($schoolId, 'tagihan_potongan', $potonganId, 'revoke_discount', $reason, $pot, $after, $actorUserId);
+
+        if ($this->db->transStatus() === false) {
+            $this->db->transRollback();
+            return ['ok' => false, 'message' => 'Gagal membatalkan potongan.'];
+        }
+
+        $this->db->transCommit();
+        return ['ok' => true, 'message' => 'Potongan berhasil dibatalkan dan tagihan dihitung ulang.'];
+    }
+
+    /**
+     * Catat pembayaran tunggal, parsial, maupun multi-bulan (1 kuitansi -> N tagihan).
+     *
+     * @param list<int> $tagihanIds
+     * @return array{ok:bool,message:string,penerimaan_id?:int,kode_kuitansi?:string}
+     */
+    public function recordPayment(
+        int $schoolId,
+        int $siswaId,
+        array $tagihanIds,
+        float $jumlahBayar,
+        string $metode,
+        string $tanggalBayar,
+        string $verifikasiMode,
+        ?string $referensiEksternal,
+        ?string $catatan,
+        ?string $idempotencyKey,
+        bool $simpanKelebihanDeposit,
+        int $actorUserId
+    ): array {
+        $jumlahBayar = round($jumlahBayar, 2);
+        if ($jumlahBayar <= 0) {
+            return ['ok' => false, 'message' => 'Jumlah pembayaran harus lebih besar dari Rp 0.'];
+        }
+
+        $cleanIds = array_values(array_unique(array_filter(array_map('intval', $tagihanIds), static fn ($v) => $v > 0)));
+        if ($cleanIds === []) {
+            return ['ok' => false, 'message' => 'Pilih minimal satu tagihan yang akan dibayar.'];
+        }
+
+        if (! in_array($metode, ['tunai', 'transfer', 'qris', 'virtual_account'], true)) {
+            return ['ok' => false, 'message' => 'Metode pembayaran tidak valid.'];
+        }
+
+        $statusVerif = ($metode === 'tunai' || $verifikasiMode === 'verified')
+            ? 'verified'
+            : 'pending_verification';
+
+        $idemp = $idempotencyKey !== null && trim($idempotencyKey) !== '' ? substr(trim($idempotencyKey), 0, 80) : null;
+        $ref   = $referensiEksternal !== null && trim($referensiEksternal) !== '' ? substr(trim($referensiEksternal), 0, 100) : null;
+        $note  = $catatan !== null && trim($catatan) !== '' ? substr(trim($catatan), 0, 255) : null;
+
+        $this->db->transBegin();
+
+        // 1. Guard idempotency agar double-click tidak mencatat dua kali
+        if ($idemp !== null) {
+            $dupIdemp = $this->db->query(
+                'SELECT id, kode_kuitansi FROM pembayaran_penerimaan WHERE school_id = ? AND idempotency_key = ? FOR UPDATE',
+                [$schoolId, $idemp]
+            )->getRowArray();
+            if ($dupIdemp) {
+                $this->db->transRollback();
+                return ['ok' => false, 'message' => 'Permintaan pembayaran duplikat terdeteksi (kuitansi ' . $dupIdemp['kode_kuitansi'] . '). Tidak dicatat ulang.'];
+            }
+        }
+
+        // 2. Lock seluruh baris tagihan secara terurut (ID ASC) untuk menghindari deadlock
+        $lockIds = $cleanIds;
+        sort($lockIds, SORT_NUMERIC);
+        $placeholders = implode(',', array_fill(0, count($lockIds), '?'));
+        $params       = array_merge($lockIds, [$schoolId, $siswaId]);
+        $lockedRows   = $this->db->query(
+            "SELECT * FROM tagihan_siswa WHERE id IN ({$placeholders}) AND school_id = ? AND siswa_id = ? ORDER BY id ASC FOR UPDATE",
+            $params
+        )->getResultArray();
+
+        if (count($lockedRows) !== count($lockIds)) {
+            $this->db->transRollback();
+            return ['ok' => false, 'message' => 'Sebagian tagihan tidak ditemukan atau tidak dimiliki siswa tersebut.'];
+        }
+
+        $byId = [];
+        foreach ($lockedRows as $lr) {
+            if ((string) $lr['status_pembayaran'] === 'dibatalkan') {
+                $this->db->transRollback();
+                return ['ok' => false, 'message' => 'Tagihan "' . $lr['keterangan'] . '" sudah dibatalkan dan tidak bisa dibayar.'];
+            }
+            $byId[(int) $lr['id']] = $lr;
+        }
+
+        // 3. Alokasikan nominal sesuai urutan tagihan yang dipilih (FIFO / pilihan kasir)
+        $remainingCash   = $jumlahBayar;
+        $allocations     = [];
+        $totalSisaTagihan = 0.0;
+
+        foreach ($cleanIds as $tid) {
+            $row  = $byId[$tid];
+            $sisa = max(0.0, round((float) $row['nominal_tagihan'] - (float) $row['total_terbayar'], 2));
+            $totalSisaTagihan = round($totalSisaTagihan + $sisa, 2);
+
+            if ($sisa <= 0 || $remainingCash <= 0) {
+                continue;
+            }
+
+            $alloc = round(min($sisa, $remainingCash), 2);
+            if ($alloc > 0) {
+                $allocations[] = [
+                    'tagihan_id'      => $tid,
+                    'nominal_alokasi' => $alloc,
+                    'keterangan'      => (string) $row['keterangan'],
+                ];
+                $remainingCash = round($remainingCash - $alloc, 2);
+            }
+        }
+
+        if ($allocations === []) {
+            $this->db->transRollback();
+            return ['ok' => false, 'message' => 'Seluruh tagihan yang dipilih sudah berstatus lunas.'];
+        }
+
+        // 4. Penanganan edge case kelebihan bayar (overpayment)
+        $nominalKeDeposit = 0.0;
+        if ($remainingCash > 0) {
+            if (! $simpanKelebihanDeposit) {
+                $this->db->transRollback();
+                return [
+                    'ok'      => false,
+                    'message' => 'Jumlah bayar (Rp ' . number_format($jumlahBayar, 0, ',', '.') . ') melebihi sisa tagihan terpilih (Rp ' . number_format($totalSisaTagihan, 0, ',', '.') . '). Kurangi nominal atau centang opsi simpan kelebihan ke deposit siswa.',
+                ];
+            }
+            $nominalKeDeposit = $remainingCash;
+        }
+
+        $totalDialokasikan = round($jumlahBayar - $nominalKeDeposit, 2);
+        $now               = date('Y-m-d H:i:s');
+        $kodeKuitansi      = 'KWT-' . date('Ymd') . '-' . strtoupper(bin2hex(random_bytes(3)));
+
+        // 5. Simpan header penerimaan
+        $this->db->table('pembayaran_penerimaan')->insert([
+            'school_id'                 => $schoolId,
+            'siswa_id'                  => $siswaId,
+            'kode_kuitansi'             => $kodeKuitansi,
+            'idempotency_key'           => $idemp,
+            'tanggal_bayar'             => $tanggalBayar,
+            'metode_bayar'              => $metode,
+            'referensi_eksternal'       => $ref,
+            'total_diterima'            => $jumlahBayar,
+            'total_dialokasikan'        => $totalDialokasikan,
+            'nominal_ke_deposit'        => $nominalKeDeposit,
+            'status_verifikasi'         => $statusVerif,
+            'catatan'                   => $note,
+            'dibuat_oleh_user_id'       => $actorUserId,
+            'diverifikasi_oleh_user_id' => $statusVerif === 'verified' ? $actorUserId : null,
+            'verified_at'               => $statusVerif === 'verified' ? $now : null,
+            'created_at'                => $now,
+            'updated_at'                => $now,
+        ]);
+        $penerimaanId = (int) $this->db->insertID();
+
+        // 6. Simpan rincian alokasi & sinkronisasi ke pembayaran_transaksi (kompatibilitas modul Dashboard/Siswa)
+        $urutan = 1;
+        foreach ($allocations as $al) {
+            $this->db->table('pembayaran_alokasi')->insert([
+                'school_id'       => $schoolId,
+                'penerimaan_id'   => $penerimaanId,
+                'tagihan_id'      => $al['tagihan_id'],
+                'siswa_id'        => $siswaId,
+                'nominal_alokasi' => $al['nominal_alokasi'],
+                'urutan'          => $urutan++,
+                'status'          => 'aktif',
+                'created_at'      => $now,
+            ]);
+
+            $kodeTrx = 'TRX-' . date('Ymd') . '-' . strtoupper(bin2hex(random_bytes(3)));
+            $this->db->table('pembayaran_transaksi')->insert([
+                'school_id'           => $schoolId,
+                'penerimaan_id'       => $penerimaanId,
+                'kode_transaksi'      => $kodeTrx,
+                'tagihan_id'          => $al['tagihan_id'],
+                'siswa_id'            => $siswaId,
+                'tanggal_bayar'       => $tanggalBayar,
+                'jumlah_bayar'        => $al['nominal_alokasi'],
+                'metode_bayar'        => $metode,
+                'catatan'             => $note,
+                'dibuat_oleh_user_id' => $actorUserId,
+                'status'              => $statusVerif === 'verified' ? 'valid' : 'pending',
+                'created_at'          => $now,
+            ]);
+        }
+
+        // 7. Hanya jika sudah verified: perbarui total_terbayar & saldo deposit siswa
+        if ($statusVerif === 'verified') {
+            foreach ($allocations as $al) {
+                $this->recalculateTagihanLocked($schoolId, $al['tagihan_id']);
+            }
+            if ($nominalKeDeposit > 0) {
+                $this->adjustStudentDeposit($schoolId, $siswaId, $nominalKeDeposit);
+            }
+        }
+
+        $this->logAudit($schoolId, 'pembayaran_penerimaan', $penerimaanId, 'record_payment', $note, null, [
+            'kode_kuitansi'     => $kodeKuitansi,
+            'status_verifikasi' => $statusVerif,
+            'total_diterima'    => $jumlahBayar,
+            'alokasi'           => $allocations,
+            'deposit'           => $nominalKeDeposit,
+        ], $actorUserId);
+
+        if ($this->db->transStatus() === false) {
+            $this->db->transRollback();
+            return ['ok' => false, 'message' => 'Gagal mencatat transaksi pembayaran ke database.'];
+        }
+
+        $this->db->transCommit();
+        $msg = $statusVerif === 'verified'
+            ? "Pembayaran {$kodeKuitansi} sebesar Rp " . number_format($jumlahBayar, 0, ',', '.') . ' berhasil dicatat & terkonfirmasi.'
+            : "Pembayaran {$kodeKuitansi} sebesar Rp " . number_format($jumlahBayar, 0, ',', '.') . ' dicatat sebagai Menunggu Verifikasi Mutasi.';
+
+        return [
+            'ok'            => true,
+            'message'       => $msg,
+            'penerimaan_id' => $penerimaanId,
+            'kode_kuitansi' => $kodeKuitansi,
+        ];
+    }
+
+    /**
+     * Verifikasi penerimaan yang berstatus pending_verification (transfer/QRIS/VA).
+     *
+     * @return array{ok:bool,message:string}
+     */
+    public function verifyPayment(int $schoolId, int $penerimaanId, int $actorUserId, ?string $referensiEksternal = null): array
+    {
+        $this->db->transBegin();
+
+        $penerimaan = $this->db->query(
+            'SELECT * FROM pembayaran_penerimaan WHERE id = ? AND school_id = ? FOR UPDATE',
+            [$penerimaanId, $schoolId]
+        )->getRowArray();
+
+        if (! $penerimaan) {
+            $this->db->transRollback();
+            return ['ok' => false, 'message' => 'Data penerimaan pembayaran tidak ditemukan.'];
+        }
+
+        if ($penerimaan['status_verifikasi'] !== 'pending_verification') {
+            $this->db->transRollback();
+            return ['ok' => false, 'message' => 'Transaksi ini tidak berada dalam status menunggu verifikasi.'];
+        }
+
+        $allocs = $this->db->table('pembayaran_alokasi')
+            ->where('school_id', $schoolId)
+            ->where('penerimaan_id', $penerimaanId)
+            ->where('status', 'aktif')
+            ->orderBy('tagihan_id', 'ASC')
+            ->get()
+            ->getResultArray();
+
+        // Proteksi race condition: pastikan tagihan belum lunas oleh pembayaran lain selama status masih pending
+        foreach ($allocs as $al) {
+            $tagihan = $this->db->query(
+                'SELECT * FROM tagihan_siswa WHERE id = ? AND school_id = ? FOR UPDATE',
+                [(int) $al['tagihan_id'], $schoolId]
+            )->getRowArray();
+
+            if (! $tagihan || $tagihan['status_pembayaran'] === 'dibatalkan') {
+                $this->db->transRollback();
+                return ['ok' => false, 'message' => 'Salah satu tagihan target telah dibatalkan. Tolak verifikasi ini.'];
+            }
+
+            $sisa = max(0.0, round((float) $tagihan['nominal_tagihan'] - (float) $tagihan['total_terbayar'], 2));
+            if ((float) $al['nominal_alokasi'] > $sisa + 0.01) {
+                $this->db->transRollback();
+                return [
+                    'ok'      => false,
+                    'message' => 'Tagihan "' . $tagihan['keterangan'] . '" sudah terbayar oleh transaksi lain (sisa kini Rp ' . number_format($sisa, 0, ',', '.') . '). Tolak pengajuan ini dan input ulang sesuai sisa terbaru.',
+                ];
+            }
+        }
+
+        $now = date('Y-m-d H:i:s');
+        $upd = [
+            'status_verifikasi'         => 'verified',
+            'diverifikasi_oleh_user_id' => $actorUserId,
+            'verified_at'               => $now,
+            'updated_at'                => $now,
+        ];
+        if ($referensiEksternal !== null && trim($referensiEksternal) !== '') {
+            $upd['referensi_eksternal'] = substr(trim($referensiEksternal), 0, 100);
+        }
+
+        $this->db->table('pembayaran_penerimaan')->where('id', $penerimaanId)->update($upd);
+        $this->db->table('pembayaran_transaksi')
+            ->where('school_id', $schoolId)
+            ->where('penerimaan_id', $penerimaanId)
+            ->update(['status' => 'valid']);
+
+        foreach ($allocs as $al) {
+            $this->recalculateTagihanLocked($schoolId, (int) $al['tagihan_id']);
+        }
+
+        $dep = round((float) ($penerimaan['nominal_ke_deposit'] ?? 0), 2);
+        if ($dep > 0) {
+            $this->adjustStudentDeposit($schoolId, (int) $penerimaan['siswa_id'], $dep);
+        }
+
+        $this->logAudit($schoolId, 'pembayaran_penerimaan', $penerimaanId, 'verify_payment', 'Verifikasi mutasi pembayaran', [
+            'status_verifikasi' => 'pending_verification',
+        ], [
+            'status_verifikasi'   => 'verified',
+            'referensi_eksternal' => $upd['referensi_eksternal'] ?? $penerimaan['referensi_eksternal'],
+        ], $actorUserId);
+
+        if ($this->db->transStatus() === false) {
+            $this->db->transRollback();
+            return ['ok' => false, 'message' => 'Gagal memverifikasi pembayaran.'];
+        }
+
+        $this->db->transCommit();
+        return ['ok' => true, 'message' => 'Kuitansi ' . $penerimaan['kode_kuitansi'] . ' berhasil diverifikasi dan tagihan diperbarui.'];
+    }
+
+    /**
+     * Koreksi / batalkan / tolak transaksi pembayaran tanpa menghapus riwayat mentah (audit trail).
+     *
+     * @return array{ok:bool,message:string}
+     */
+    public function reverseOrRejectPayment(int $schoolId, int $penerimaanId, string $reason, int $actorUserId): array
+    {
+        $reason = trim($reason);
+        if ($reason === '') {
+            $reason = 'Dibatalkan oleh petugas Finance';
+        }
+
+        $this->db->transBegin();
+
+        $penerimaan = $this->db->query(
+            'SELECT * FROM pembayaran_penerimaan WHERE id = ? AND school_id = ? FOR UPDATE',
+            [$penerimaanId, $schoolId]
+        )->getRowArray();
+
+        if (! $penerimaan) {
+            $this->db->transRollback();
+            return ['ok' => false, 'message' => 'Transaksi pembayaran tidak ditemukan.'];
+        }
+
+        $oldStatus = (string) $penerimaan['status_verifikasi'];
+        if (in_array($oldStatus, ['reversed', 'rejected'], true)) {
+            $this->db->transRollback();
+            return ['ok' => false, 'message' => 'Transaksi ini sudah dibatalkan/ditolak sebelumnya.'];
+        }
+
+        $dep = round((float) ($penerimaan['nominal_ke_deposit'] ?? 0), 2);
+        if ($oldStatus === 'verified' && $dep > 0) {
+            $depRow = $this->db->query(
+                'SELECT saldo FROM siswa_saldo_kredit WHERE school_id = ? AND siswa_id = ? FOR UPDATE',
+                [$schoolId, (int) $penerimaan['siswa_id']]
+            )->getRowArray();
+            $saldoSaatIni = round((float) ($depRow['saldo'] ?? 0), 2);
+            if ($saldoSaatIni < $dep) {
+                $this->db->transRollback();
+                return ['ok' => false, 'message' => 'Tidak dapat membatalkan transaksi karena saldo deposit kelebihan bayar sudah terpakai sebagian.'];
+            }
+            $this->adjustStudentDeposit($schoolId, (int) $penerimaan['siswa_id'], -$dep);
+        }
+
+        $newStatus = $oldStatus === 'pending_verification' ? 'rejected' : 'reversed';
+        $now       = date('Y-m-d H:i:s');
+
+        $this->db->table('pembayaran_penerimaan')->where('id', $penerimaanId)->update([
+            'status_verifikasi'   => $newStatus,
+            'alasan_batal'        => substr($reason, 0, 255),
+            'reversed_by_user_id' => $actorUserId,
+            'reversed_at'         => $now,
+            'updated_at'          => $now,
+        ]);
+
+        $this->db->table('pembayaran_alokasi')
+            ->where('school_id', $schoolId)
+            ->where('penerimaan_id', $penerimaanId)
+            ->update(['status' => 'reversed']);
+
+        $this->db->table('pembayaran_transaksi')
+            ->where('school_id', $schoolId)
+            ->where('penerimaan_id', $penerimaanId)
+            ->update(['status' => 'batal']);
+
+        $allocs = $this->db->table('pembayaran_alokasi')
+            ->where('school_id', $schoolId)
+            ->where('penerimaan_id', $penerimaanId)
+            ->orderBy('tagihan_id', 'ASC')
+            ->get()
+            ->getResultArray();
+
+        foreach ($allocs as $al) {
+            $this->recalculateTagihanLocked($schoolId, (int) $al['tagihan_id']);
+        }
+
+        $this->logAudit($schoolId, 'pembayaran_penerimaan', $penerimaanId, $newStatus === 'rejected' ? 'reject_payment' : 'reverse_payment', $reason, [
+            'status_verifikasi' => $oldStatus,
+        ], [
+            'status_verifikasi' => $newStatus,
+            'alasan_batal'      => $reason,
+        ], $actorUserId);
+
+        if ($this->db->transStatus() === false) {
+            $this->db->transRollback();
+            return ['ok' => false, 'message' => 'Gagal membatalkan transaksi pembayaran.'];
+        }
+
+        $this->db->transCommit();
+        return [
+            'ok'      => true,
+            'message' => 'Kuitansi ' . $penerimaan['kode_kuitansi'] . ' berhasil ' . ($newStatus === 'rejected' ? 'ditolak' : 'dibatalkan (reversal)') . ' dan status tagihan dihitung ulang.',
+        ];
+    }
+
+    /**
+     * Batalkan tagihan yang belum terbayar & tidak memiliki transaksi pending.
+     *
+     * @return array{ok:bool,message:string}
+     */
+    public function cancelTagihan(int $schoolId, int $tagihanId, string $reason, int $actorUserId): array
+    {
+        $reason = trim($reason);
+        if ($reason === '') {
+            return ['ok' => false, 'message' => 'Alasan pembatalan tagihan wajib diisi.'];
+        }
+
+        $this->db->transBegin();
+
+        $tagihan = $this->db->query(
+            'SELECT * FROM tagihan_siswa WHERE id = ? AND school_id = ? FOR UPDATE',
+            [$tagihanId, $schoolId]
+        )->getRowArray();
+
+        if (! $tagihan) {
+            $this->db->transRollback();
+            return ['ok' => false, 'message' => 'Tagihan tidak ditemukan.'];
+        }
+        if ((string) $tagihan['status_pembayaran'] === 'dibatalkan') {
+            $this->db->transRollback();
+            return ['ok' => false, 'message' => 'Tagihan sudah berstatus dibatalkan.'];
+        }
+        if ((float) $tagihan['total_terbayar'] > 0) {
+            $this->db->transRollback();
+            return ['ok' => false, 'message' => 'Tagihan yang sudah memiliki pembayaran valid tidak boleh dibatalkan langsung. Lakukan reversal pembayaran terlebih dahulu.'];
+        }
+
+        $pendingCount = $this->db->table('pembayaran_alokasi pa')
+            ->join('pembayaran_penerimaan pp', 'pp.id = pa.penerimaan_id', 'inner')
+            ->where('pa.school_id', $schoolId)
+            ->where('pa.tagihan_id', $tagihanId)
+            ->where('pa.status', 'aktif')
+            ->where('pp.status_verifikasi', 'pending_verification')
+            ->countAllResults();
+
+        if ($pendingCount > 0) {
+            $this->db->transRollback();
+            return ['ok' => false, 'message' => 'Tagihan masih memiliki pembayaran berstatus Menunggu Verifikasi. Tolak transaksi tersebut terlebih dahulu.'];
+        }
+
+        $this->db->table('tagihan_siswa')->where('id', $tagihanId)->update([
+            'status_pembayaran' => 'dibatalkan',
+            'updated_at'        => date('Y-m-d H:i:s'),
+        ]);
+
+        $this->logAudit($schoolId, 'tagihan_siswa', $tagihanId, 'void_tagihan', $reason, $tagihan, ['status_pembayaran' => 'dibatalkan'], $actorUserId);
+
+        if ($this->db->transStatus() === false) {
+            $this->db->transRollback();
+            return ['ok' => false, 'message' => 'Gagal membatalkan tagihan.'];
+        }
+
+        $this->db->transCommit();
+        return ['ok' => true, 'message' => 'Tagihan berhasil dibatalkan (VOID).'];
+    }
+
+    /**
+     * Hitung ulang total_potongan, nominal_tagihan (netto), total_terbayar (verified), dan status_pembayaran.
+     * Harus dipanggil di dalam DB transaction setelah row tagihan dikunci FOR UPDATE.
+     *
+     * @return array<string, mixed>
+     */
+    public function recalculateTagihanLocked(int $schoolId, int $tagihanId): array
+    {
+        $tagihan = $this->db->table('tagihan_siswa')
+            ->where('id', $tagihanId)
+            ->where('school_id', $schoolId)
+            ->get()
+            ->getRowArray();
+
+        if (! $tagihan) {
+            return [];
+        }
+
+        $bruto = round((float) ($tagihan['nominal_bruto'] > 0 ? $tagihan['nominal_bruto'] : $tagihan['nominal_tagihan']), 2);
+
+        $potRow = $this->db->table('tagihan_potongan')
+            ->selectSum('nominal_potongan', 'total')
+            ->where('school_id', $schoolId)
+            ->where('tagihan_id', $tagihanId)
+            ->where('status', 'aktif')
+            ->get()
+            ->getRowArray();
+        $totalPotongan = round((float) ($potRow['total'] ?? 0), 2);
+        $nominalNetto  = max(0.0, round($bruto - $totalPotongan, 2));
+
+        $payRow = $this->db->table('pembayaran_alokasi pa')
+            ->selectSum('pa.nominal_alokasi', 'total')
+            ->join('pembayaran_penerimaan pp', 'pp.id = pa.penerimaan_id', 'inner')
+            ->where('pa.school_id', $schoolId)
+            ->where('pa.tagihan_id', $tagihanId)
+            ->where('pa.status', 'aktif')
+            ->where('pp.status_verifikasi', 'verified')
+            ->get()
+            ->getRowArray();
+        $totalTerbayar = round((float) ($payRow['total'] ?? 0), 2);
+
+        $statusBaru = (string) $tagihan['status_pembayaran'] === 'dibatalkan'
+            ? 'dibatalkan'
+            : ($totalTerbayar <= 0 && $nominalNetto > 0
+                ? 'belum_bayar'
+                : ($totalTerbayar >= $nominalNetto ? 'lunas' : 'sebagian'));
+
+        $payload = [
+            'nominal_bruto'     => $bruto,
+            'total_potongan'    => $totalPotongan,
+            'nominal_tagihan'   => $nominalNetto,
+            'total_terbayar'    => $totalTerbayar,
+            'status_pembayaran' => $statusBaru,
+            'updated_at'        => date('Y-m-d H:i:s'),
+        ];
+
+        $this->db->table('tagihan_siswa')->where('id', $tagihanId)->where('school_id', $schoolId)->update($payload);
+
+        return array_merge($tagihan, $payload);
+    }
+
+    private function adjustStudentDeposit(int $schoolId, int $siswaId, float $delta): void
+    {
+        $row = $this->db->query(
+            'SELECT id, saldo FROM siswa_saldo_kredit WHERE school_id = ? AND siswa_id = ? FOR UPDATE',
+            [$schoolId, $siswaId]
+        )->getRowArray();
+
+        $now = date('Y-m-d H:i:s');
+        if ($row) {
+            $newSaldo = max(0.0, round((float) $row['saldo'] + $delta, 2));
+            $this->db->table('siswa_saldo_kredit')->where('id', (int) $row['id'])->update([
+                'saldo'      => $newSaldo,
+                'updated_at' => $now,
+            ]);
+        } else {
+            $this->db->table('siswa_saldo_kredit')->insert([
+                'school_id'  => $schoolId,
+                'siswa_id'   => $siswaId,
+                'saldo'      => max(0.0, round($delta, 2)),
+                'updated_at' => $now,
+            ]);
+        }
+    }
+
+    private function logAudit(
+        int $schoolId,
+        string $entityType,
+        int $entityId,
+        string $action,
+        ?string $reason,
+        ?array $before,
+        ?array $after,
+        ?int $actorUserId
+    ): void {
+        $this->db->table('finance_audit_logs')->insert([
+            'school_id'     => $schoolId,
+            'entity_type'   => $entityType,
+            'entity_id'     => $entityId,
+            'action'        => $action,
+            'reason'        => $reason !== null ? substr($reason, 0, 255) : null,
+            'before_json'   => $before !== null ? json_encode($before, JSON_UNESCAPED_UNICODE) : null,
+            'after_json'    => $after !== null ? json_encode($after, JSON_UNESCAPED_UNICODE) : null,
+            'actor_user_id' => $actorUserId,
+            'created_at'    => date('Y-m-d H:i:s'),
+        ]);
+    }
+}

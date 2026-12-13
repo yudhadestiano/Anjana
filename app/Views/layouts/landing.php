@@ -245,6 +245,20 @@ $ctaUrl        = \App\Libraries\AnjanaCms::resolveUrl($tb['cta_url'] ?? $hf['top
             background: linear-gradient(90deg, #fe551f 0%, #f03900 100%) !important;
             color: #ffffff !important;
         }
+        .subscribe-area form input.anjana-portal-input,
+        .subscribe-area form input.anjana-portal-input:focus {
+            border-radius: 50px !important;
+            border-right: none !important;
+            padding: 0 235px 0 26px !important;
+        }
+        @media only screen and (max-width: 767px) {
+            .subscribe-area form input.anjana-portal-input,
+            .subscribe-area form input.anjana-portal-input:focus {
+                border-right: 1px solid #e7e7e7 !important;
+                padding: 15px 24px !important;
+                text-align: left !important;
+            }
+        }
         .subscribe-area .anjana-session-bar form,
         .anjana-session-bar form {
             display: inline-block !important;

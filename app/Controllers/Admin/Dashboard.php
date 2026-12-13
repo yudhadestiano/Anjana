@@ -73,8 +73,10 @@ class Dashboard extends BaseAdminController
                 ->getResultArray();
         }
 
-        // Statistik Pembayaran
-        $payBuilder = $this->db->table('tagihan_siswa')->where('school_id', $this->schoolId);
+        // Statistik Pembayaran (kecualikan tagihan dibatalkan)
+        $payBuilder = $this->db->table('tagihan_siswa')
+            ->where('school_id', $this->schoolId)
+            ->where('status_pembayaran !=', 'dibatalkan');
         if ($selectedTa > 0) {
             $payBuilder->where('tahun_ajaran_id', $selectedTa);
         }
@@ -94,6 +96,7 @@ class Dashboard extends BaseAdminController
         $statusBuilder = $this->db->table('tagihan_siswa')
             ->select('status_pembayaran, COUNT(*) as jumlah')
             ->where('school_id', $this->schoolId)
+            ->where('status_pembayaran !=', 'dibatalkan')
             ->groupBy('status_pembayaran');
         if ($selectedTa > 0) {
             $statusBuilder->where('tahun_ajaran_id', $selectedTa);

@@ -1,0 +1,31 @@
+{
+  "updated_at": "2026-12-13T13:29:52.129960+00:00",
+  "rules": [
+    {
+      "rule_id": "SPP_2026/2027_Kelas_7A",
+      "component": "SPP",
+      "academic_year": "2026/2027",
+      "grade_level": "SMP",
+      "class_name": "Kelas 7A",
+      "amount": 500000.0,
+      "billing_cycle": "MONTHLY",
+      "installments": 1,
+      "effective_from": "",
+      "effective_to": "",
+      "updated_at": "2026-12-13T13:29:51.977007+00:00"
+    },
+    {
+      "rule_id": "UANG_GEDUNG_2026/2027_SMP",
+      "component": "UANG_GEDUNG",
+      "academic_year": "2026/2027",
+      "grade_level": "SMP",
+      "class_name": "",
+      "amount": 6000000.0,
+      "billing_cycle": "INSTALLMENT",
+      "installments": 3,
+      "effective_from": "",
+      "effective_to": "",
+      "updated_at": "2026-12-13T13:29:52.129760+00:00"
+    }
+  ]
+}

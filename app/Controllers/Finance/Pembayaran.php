@@ -2,13 +2,16 @@
 
 namespace App\Controllers\Finance;
 
+use App\Libraries\FinanceBillingService;
+
 class Pembayaran extends BaseFinanceController
 {
-    private const BULAN_NAMES = [
-        1 => 'Januari', 2 => 'Februari', 3 => 'Maret', 4 => 'April',
-        5 => 'Mei', 6 => 'Juni', 7 => 'Juli', 8 => 'Agustus',
-        9 => 'September', 10 => 'Oktober', 11 => 'November', 12 => 'Desember',
-    ];
+    private FinanceBillingService $billing;
+
+    public function __construct()
+    {
+        $this->billing = new FinanceBillingService();
+    }
 
     public function index()
     {
@@ -28,15 +31,35 @@ class Pembayaran extends BaseFinanceController
         $builder = $this->buildTagihanQuery($taId, $q, $jenis, $status, $kelasId, $bulan, $siswaId);
         $total   = $builder->countAllResults(false);
         $items   = $builder
-            ->orderBy("FIELD(t.status_pembayaran, 'belum_bayar', 'sebagian', 'lunas')", '', false)
+            ->orderBy("FIELD(t.status_pembayaran, 'belum_bayar', 'sebagian', 'lunas', 'dibatalkan')", '', false)
+            ->orderBy('t.jatuh_tempo', 'ASC')
             ->orderBy('t.id', 'DESC')
             ->limit($limit, $offset)
             ->get()
             ->getResultArray();
 
+        $today = date('Y-m-d');
+        foreach ($items as &$row) {
+            $row['lifecycle'] = FinanceBillingService::computeTagihanLifecycle($row, $today);
+        }
+        unset($row);
+
         $summaryRow = $this->buildTagihanSummaryQuery($taId, $q, $jenis, $status, $kelasId, $bulan, $siswaId)
             ->get()
             ->getRowArray();
+
+        // Hitung metrik Overdue & Pending Verification untuk kartu ringkasan Finance
+        $overdueCount = (int) $this->db->table('tagihan_siswa')
+            ->where('school_id', $this->schoolId)
+            ->whereIn('status_pembayaran', ['belum_bayar', 'sebagian'])
+            ->where('jatuh_tempo IS NOT NULL', null, false)
+            ->where('jatuh_tempo <', $today)
+            ->countAllResults();
+
+        $pendingVerifCount = (int) $this->db->table('pembayaran_penerimaan')
+            ->where('school_id', $this->schoolId)
+            ->where('status_verifikasi', 'pending_verification')
+            ->countAllResults();
 
         $kelasList = $taId > 0
             ? $this->db->table('kelas')->where('school_id', $this->schoolId)->where('tahun_ajaran_id', $taId)->orderBy('nama_kelas', 'ASC')->get()->getResultArray()
@@ -63,24 +86,75 @@ class Pembayaran extends BaseFinanceController
         $totalPages = max(1, (int) ceil($total / $limit));
 
         return view('finance/pembayaran/index', [
-            'title'      => 'Pembayaran Uang Masuk & SPP',
-            'activeMenu' => 'pembayaran',
-            'tahunAktif' => $tahunAktif,
-            'items'      => $items,
-            'summary'    => $summaryRow ?: ['total_tagihan' => 0, 'total_terbayar' => 0],
-            'kelasList'  => $kelasList,
-            'tarifList'  => $tarifList,
-            'siswaAktif' => $siswaAktif,
-            'bulanNames' => self::BULAN_NAMES,
-            'q'          => $q,
-            'jenis'      => $jenis,
-            'status'     => $status,
-            'kelasId'    => $kelasId,
-            'bulan'      => $bulan,
-            'siswaId'    => $siswaId,
-            'page'       => $page,
-            'totalPages' => $totalPages,
-            'total'      => $total,
+            'title'             => 'Pembayaran Uang Masuk, SPP & Tagihan',
+            'activeMenu'        => 'pembayaran',
+            'tahunAktif'        => $tahunAktif,
+            'items'             => $items,
+            'summary'           => $summaryRow ?: ['total_tagihan' => 0, 'total_terbayar' => 0, 'total_potongan' => 0],
+            'overdueCount'      => $overdueCount,
+            'pendingVerifCount' => $pendingVerifCount,
+            'kelasList'         => $kelasList,
+            'tarifList'         => $tarifList,
+            'siswaAktif'        => $siswaAktif,
+            'bulanNames'        => FinanceBillingService::BULAN_NAMES,
+            'jenisLabels'       => FinanceBillingService::JENIS_LABELS,
+            'q'                 => $q,
+            'jenis'             => $jenis,
+            'status'            => $status,
+            'kelasId'           => $kelasId,
+            'bulan'             => $bulan,
+            'siswaId'           => $siswaId,
+            'page'              => $page,
+            'totalPages'        => $totalPages,
+            'total'             => $total,
+        ]);
+    }
+
+    public function siswaTagihanJson(int $siswaId)
+    {
+        $siswa = $this->findOwned('siswa', $siswaId);
+        if (! $siswa) {
+            return $this->response->setStatusCode(404)->setJSON(['ok' => false, 'items' => []]);
+        }
+
+        $rows = $this->db->table('tagihan_siswa')
+            ->where('school_id', $this->schoolId)
+            ->where('siswa_id', $siswaId)
+            ->whereIn('status_pembayaran', ['belum_bayar', 'sebagian'])
+            ->orderBy('jatuh_tempo', 'ASC')
+            ->orderBy('tahun', 'ASC')
+            ->orderBy('bulan', 'ASC')
+            ->orderBy('id', 'ASC')
+            ->get()
+            ->getResultArray();
+
+        $today = date('Y-m-d');
+        $out   = [];
+        foreach ($rows as $r) {
+            $lc    = FinanceBillingService::computeTagihanLifecycle($r, $today);
+            $out[] = [
+                'id'           => (int) $r['id'],
+                'keterangan'   => (string) $r['keterangan'],
+                'jenis'        => (string) $r['jenis'],
+                'jatuh_tempo'  => $r['jatuh_tempo'] ?: '-',
+                'nominal'      => (float) $r['nominal_tagihan'],
+                'terbayar'     => (float) $r['total_terbayar'],
+                'sisa'         => $lc['sisa'],
+                'status_code'  => $lc['code'],
+                'status_label' => $lc['label'],
+            ];
+        }
+
+        $depRow = $this->db->table('siswa_saldo_kredit')
+            ->where('school_id', $this->schoolId)
+            ->where('siswa_id', $siswaId)
+            ->get()
+            ->getRowArray();
+
+        return $this->response->setJSON([
+            'ok'      => true,
+            'deposit' => (float) ($depRow['saldo'] ?? 0),
+            'items'   => $out,
         ]);
     }
 
@@ -89,64 +163,87 @@ class Pembayaran extends BaseFinanceController
         $q      = trim((string) ($this->request->getGet('q') ?? ''));
         $metode = (string) ($this->request->getGet('metode') ?? 'semua');
         $status = (string) ($this->request->getGet('status') ?? 'semua');
-        $jenis  = (string) ($this->request->getGet('jenis') ?? 'semua');
         $page   = max(1, (int) ($this->request->getGet('page') ?? 1));
         $limit  = 20;
         $offset = ($page - 1) * $limit;
 
-        $builder = $this->db->table('pembayaran_transaksi p')
-            ->select('p.*, t.keterangan, t.jenis, s.nis, s.nama as nama_siswa, u.username as operator_username')
-            ->join('tagihan_siswa t', 't.id = p.tagihan_id', 'inner')
-            ->join('siswa s', 's.id = p.siswa_id', 'inner')
-            ->join('users u', 'u.id = p.dibuat_oleh_user_id', 'left')
-            ->where('p.school_id', $this->schoolId);
+        $builder = $this->db->table('pembayaran_penerimaan pp')
+            ->select('pp.*, s.nis, s.nama as nama_siswa, u1.username as operator_username, u2.username as verifier_username')
+            ->join('siswa s', 's.id = pp.siswa_id', 'inner')
+            ->join('users u1', 'u1.id = pp.dibuat_oleh_user_id', 'left')
+            ->join('users u2', 'u2.id = pp.diverifikasi_oleh_user_id', 'left')
+            ->where('pp.school_id', $this->schoolId);
 
-        if (in_array($metode, ['tunai', 'transfer', 'qris'], true)) {
-            $builder->where('p.metode_bayar', $metode);
+        if (in_array($metode, ['tunai', 'transfer', 'qris', 'virtual_account'], true)) {
+            $builder->where('pp.metode_bayar', $metode);
         }
-        if (in_array($status, ['valid', 'batal'], true)) {
-            $builder->where('p.status', $status);
-        }
-        if (in_array($jenis, ['uang_masuk', 'spp'], true)) {
-            $builder->where('t.jenis', $jenis);
+        if (in_array($status, ['pending_verification', 'verified', 'rejected', 'reversed'], true)) {
+            $builder->where('pp.status_verifikasi', $status);
         }
         if ($q !== '') {
             $builder->groupStart()
-                ->like('p.kode_transaksi', $q)
+                ->like('pp.kode_kuitansi', $q)
+                ->orLike('pp.referensi_eksternal', $q)
                 ->orLike('s.nis', $q)
                 ->orLike('s.nama', $q)
-                ->orLike('t.keterangan', $q)
                 ->groupEnd();
         }
 
         $total = $builder->countAllResults(false);
-        $items = $builder->orderBy('p.tanggal_bayar', 'DESC')
-            ->orderBy('p.id', 'DESC')
+        $items = $builder->orderBy("FIELD(pp.status_verifikasi, 'pending_verification', 'verified', 'rejected', 'reversed')", '', false)
+            ->orderBy('pp.tanggal_bayar', 'DESC')
+            ->orderBy('pp.id', 'DESC')
             ->limit($limit, $offset)
             ->get()
             ->getResultArray();
 
-        $totalValid = (float) ($this->db->table('pembayaran_transaksi')
-            ->selectSum('jumlah_bayar', 'total')
+        // Ambil rincian tagihan yang dialokasikan untuk kuitansi di halaman ini
+        $penerimaanIds = array_map(static fn ($r) => (int) $r['id'], $items);
+        $allocMap      = [];
+        if ($penerimaanIds !== []) {
+            $allocRows = $this->db->table('pembayaran_alokasi pa')
+                ->select('pa.*, t.keterangan, t.jenis')
+                ->join('tagihan_siswa t', 't.id = pa.tagihan_id', 'inner')
+                ->where('pa.school_id', $this->schoolId)
+                ->whereIn('pa.penerimaan_id', $penerimaanIds)
+                ->orderBy('pa.urutan', 'ASC')
+                ->get()
+                ->getResultArray();
+
+            foreach ($allocRows as $ar) {
+                $allocMap[(int) $ar['penerimaan_id']][] = $ar;
+            }
+        }
+
+        $totalVerified = (float) ($this->db->table('pembayaran_penerimaan')
+            ->selectSum('total_diterima', 'total')
             ->where('school_id', $this->schoolId)
-            ->where('status', 'valid')
+            ->where('status_verifikasi', 'verified')
+            ->get()
+            ->getRowArray()['total'] ?? 0);
+
+        $totalPending = (float) ($this->db->table('pembayaran_penerimaan')
+            ->selectSum('total_diterima', 'total')
+            ->where('school_id', $this->schoolId)
+            ->where('status_verifikasi', 'pending_verification')
             ->get()
             ->getRowArray()['total'] ?? 0);
 
         $totalPages = max(1, (int) ceil($total / $limit));
 
         return view('finance/pembayaran/aktivitas', [
-            'title'      => 'Aktivitas Pembayaran SPP & Uang Masuk',
-            'activeMenu' => 'aktivitas',
-            'items'      => $items,
-            'totalValid' => $totalValid,
-            'q'          => $q,
-            'metode'     => $metode,
-            'status'     => $status,
-            'jenis'      => $jenis,
-            'page'       => $page,
-            'totalPages' => $totalPages,
-            'total'      => $total,
+            'title'         => 'Aktivitas Penerimaan & Verifikasi Pembayaran',
+            'activeMenu'    => 'aktivitas',
+            'items'         => $items,
+            'allocMap'      => $allocMap,
+            'totalVerified' => $totalVerified,
+            'totalPending'  => $totalPending,
+            'q'             => $q,
+            'metode'        => $metode,
+            'status'        => $status,
+            'page'          => $page,
+            'totalPages'    => $totalPages,
+            'total'         => $total,
         ]);
     }
 
@@ -170,10 +267,11 @@ class Pembayaran extends BaseFinanceController
             ->getResultArray();
 
         return view('finance/pembayaran/tarif', [
-            'title'           => 'Master Tarif Uang Masuk & SPP',
+            'title'           => 'Master Tarif Biaya Pendidikan',
             'activeMenu'      => 'pembayaran',
             'items'           => $items,
             'tahunAjaranList' => $tahunAjaranList,
+            'jenisLabels'     => FinanceBillingService::JENIS_LABELS,
         ]);
     }
 
@@ -181,7 +279,7 @@ class Pembayaran extends BaseFinanceController
     {
         $rules = [
             'tahun_ajaran_id' => 'required|is_natural_no_zero',
-            'jenis'           => 'required|in_list[uang_masuk,spp]',
+            'jenis'           => 'required|in_list[uang_masuk,spp,kegiatan,daftar_ulang,lainnya]',
             'nama_tarif'      => 'required|max_length[100]',
             'nominal'         => 'required|numeric|greater_than[0]',
         ];
@@ -284,109 +382,32 @@ class Pembayaran extends BaseFinanceController
         $kelasId    = (int) $this->request->getPost('kelas_id');
         $siswaId    = (int) $this->request->getPost('siswa_id');
         $jatuhTempo = trim((string) $this->request->getPost('jatuh_tempo'));
+        $bulanDari  = (int) ($this->request->getPost('bulan_dari') ?? $this->request->getPost('bulan') ?? 0);
+        $bulanSampai = (int) ($this->request->getPost('bulan_sampai') ?? $bulanDari);
+        $tahun      = (int) ($this->request->getPost('tahun') ?? date('Y'));
 
-        $tarif = $this->db->table('tarif_pembayaran')
-            ->where('id', $tarifId)
-            ->where('school_id', $this->schoolId)
-            ->where('is_aktif', 1)
-            ->get()
-            ->getRowArray();
-
-        if (! $tarif) {
-            return redirect()->back()->with('error', 'Tarif pembayaran tidak ditemukan atau nonaktif.');
+        if ($targetType === 'per_kelas' && ! $this->existsOwned('kelas', $kelasId)) {
+            return redirect()->back()->with('error', 'Pilih kelas target yang valid terlebih dahulu.');
+        }
+        if ($targetType === 'satu_siswa' && ! $this->existsOwned('siswa', $siswaId)) {
+            return redirect()->back()->with('error', 'Pilih siswa target yang valid terlebih dahulu.');
         }
 
-        $taId  = (int) $tarif['tahun_ajaran_id'];
-        $jenis = (string) $tarif['jenis'];
-
-        $bulan = null;
-        $tahun = null;
-        if ($jenis === 'spp') {
-            $bulan = (int) $this->request->getPost('bulan');
-            $tahun = (int) $this->request->getPost('tahun');
-            if ($bulan < 1 || $bulan > 12 || $tahun < 2020 || $tahun > 2100) {
-                return redirect()->back()->with('error', 'Untuk tagihan SPP bulanan, bulan (1-12) dan tahun wajib valid.');
-            }
-            $keterangan = 'SPP ' . (self::BULAN_NAMES[$bulan] ?? $bulan) . ' ' . $tahun;
-        } else {
-            $keterangan = (string) $tarif['nama_tarif'];
-        }
-
-        $siswaBuilder = $this->db->table('siswa s')
-            ->select('s.id')
-            ->where('s.school_id', $this->schoolId)
-            ->where('s.status', 'aktif');
-        if ($targetType === 'per_kelas') {
-            if ($kelasId <= 0 || ! $this->existsOwned('kelas', $kelasId)) {
-                return redirect()->back()->with('error', 'Pilih kelas target yang valid terlebih dahulu.');
-            }
-            $siswaBuilder->join('penempatan_kelas pk', 'pk.siswa_id = s.id AND pk.school_id = s.school_id AND pk.tahun_ajaran_id = ' . (int) $taId, 'inner')
-                ->where('pk.kelas_id', $kelasId);
-        } elseif ($targetType === 'satu_siswa') {
-            if ($siswaId <= 0) {
-                return redirect()->back()->with('error', 'Pilih siswa target terlebih dahulu.');
-            }
-            $siswaBuilder->where('s.id', $siswaId);
-        }
-
-        $targets = $siswaBuilder->get()->getResultArray();
-        if ($targets === []) {
-            return redirect()->back()->with('error', 'Tidak ada siswa aktif yang cocok dengan target yang dipilih.');
-        }
-
-        $now     = date('Y-m-d H:i:s');
-        $created = 0;
-        $skipped = 0;
-
-        $this->db->transBegin();
-
-        foreach ($targets as $t) {
-            $sid = (int) $t['id'];
-
-            $dupBuilder = $this->db->table('tagihan_siswa')
-                ->where('school_id', $this->schoolId)
-                ->where('siswa_id', $sid)
-                ->where('tahun_ajaran_id', $taId)
-                ->where('jenis', $jenis);
-
-            if ($jenis === 'spp') {
-                $dupBuilder->where('bulan', $bulan)->where('tahun', $tahun);
-            }
-
-            if ($dupBuilder->countAllResults() > 0) {
-                $skipped++;
-                continue;
-            }
-
-            $this->db->table('tagihan_siswa')->insert([
-                'school_id'         => $this->schoolId,
-                'siswa_id'          => $sid,
-                'tahun_ajaran_id'   => $taId,
-                'tarif_id'          => $tarifId,
-                'jenis'             => $jenis,
-                'bulan'             => $bulan,
-                'tahun'             => $tahun,
-                'keterangan'        => $keterangan,
-                'nominal_tagihan'   => $tarif['nominal'],
-                'total_terbayar'    => 0.00,
-                'status_pembayaran' => 'belum_bayar',
-                'jatuh_tempo'       => $jatuhTempo !== '' ? $jatuhTempo : null,
-                'created_at'        => $now,
-                'updated_at'        => $now,
-            ]);
-            $created++;
-        }
-
-        if ($this->db->transStatus() === false) {
-            $this->db->transRollback();
-
-            return redirect()->back()->with('error', 'Gagal membuat tagihan.');
-        }
-
-        $this->db->transCommit();
+        $res = $this->billing->generateTagihanPeriode(
+            $this->schoolId,
+            $tarifId,
+            $targetType,
+            $kelasId,
+            $siswaId,
+            $bulanDari,
+            $bulanSampai,
+            $tahun,
+            $jatuhTempo,
+            (int) session()->get('user_id')
+        );
 
         return redirect()->to(site_url('finance/pembayaran'))
-            ->with('success', "Berhasil membuat $created tagihan baru ($skipped dilewati karena sudah ada).");
+            ->with($res['ok'] ? 'success' : 'error', $res['message']);
     }
 
     public function detail(int $tagihanId)
@@ -406,20 +427,66 @@ class Pembayaran extends BaseFinanceController
             return redirect()->to(site_url('finance/pembayaran'))->with('error', 'Tagihan tidak ditemukan.');
         }
 
-        $transaksi = $this->db->table('pembayaran_transaksi p')
-            ->select('p.*, u.username as operator_username')
-            ->join('users u', 'u.id = p.dibuat_oleh_user_id', 'left')
-            ->where('p.tagihan_id', $tagihanId)
-            ->where('p.school_id', $this->schoolId)
-            ->orderBy('p.id', 'DESC')
+        $lifecycle = FinanceBillingService::computeTagihanLifecycle($tagihan);
+
+        $potongan = $this->db->table('tagihan_potongan tp')
+            ->select('tp.*, u1.username as creator_username, u2.username as revoker_username')
+            ->join('users u1', 'u1.id = tp.dibuat_oleh_user_id', 'left')
+            ->join('users u2', 'u2.id = tp.dibatalkan_oleh_user_id', 'left')
+            ->where('tp.school_id', $this->schoolId)
+            ->where('tp.tagihan_id', $tagihanId)
+            ->orderBy('tp.id', 'DESC')
+            ->get()
+            ->getResultArray();
+
+        $penerimaanList = $this->db->table('pembayaran_alokasi pa')
+            ->select('pa.nominal_alokasi, pa.status as alokasi_status, pp.*, u1.username as operator_username, u2.username as verifier_username')
+            ->join('pembayaran_penerimaan pp', 'pp.id = pa.penerimaan_id', 'inner')
+            ->join('users u1', 'u1.id = pp.dibuat_oleh_user_id', 'left')
+            ->join('users u2', 'u2.id = pp.diverifikasi_oleh_user_id', 'left')
+            ->where('pa.school_id', $this->schoolId)
+            ->where('pa.tagihan_id', $tagihanId)
+            ->orderBy('pp.id', 'DESC')
+            ->get()
+            ->getResultArray();
+
+        $depRow = $this->db->table('siswa_saldo_kredit')
+            ->where('school_id', $this->schoolId)
+            ->where('siswa_id', (int) $tagihan['siswa_id'])
+            ->get()
+            ->getRowArray();
+
+        $penerimaanIds = array_map(static fn ($r) => (int) $r['id'], $penerimaanList);
+        $auditBuilder  = $this->db->table('finance_audit_logs fl')
+            ->select('fl.*, u.username as actor_username')
+            ->join('users u', 'u.id = fl.actor_user_id', 'left')
+            ->where('fl.school_id', $this->schoolId)
+            ->groupStart()
+                ->groupStart()
+                    ->where('fl.entity_type', 'tagihan_siswa')
+                    ->where('fl.entity_id', $tagihanId)
+                ->groupEnd();
+        if ($penerimaanIds !== []) {
+            $auditBuilder->orGroupStart()
+                ->where('fl.entity_type', 'pembayaran_penerimaan')
+                ->whereIn('fl.entity_id', $penerimaanIds)
+                ->groupEnd();
+        }
+        $auditLogs = $auditBuilder->groupEnd()
+            ->orderBy('fl.id', 'DESC')
+            ->limit(25)
             ->get()
             ->getResultArray();
 
         return view('finance/pembayaran/detail', [
-            'title'      => 'Detail Tagihan & Kuitansi Pembayaran',
-            'activeMenu' => 'pembayaran',
-            'tagihan'    => $tagihan,
-            'transaksi'  => $transaksi,
+            'title'          => 'Detail Tagihan & Kuitansi Pembayaran',
+            'activeMenu'     => 'pembayaran',
+            'tagihan'        => $tagihan,
+            'lifecycle'      => $lifecycle,
+            'potongan'       => $potongan,
+            'penerimaanList' => $penerimaanList,
+            'depositSaldo'   => (float) ($depRow['saldo'] ?? 0),
+            'auditLogs'      => $auditLogs,
         ]);
     }
 
@@ -427,7 +494,7 @@ class Pembayaran extends BaseFinanceController
     {
         $rules = [
             'jumlah_bayar' => 'required|numeric|greater_than[0]',
-            'metode_bayar' => 'required|in_list[tunai,transfer,qris]',
+            'metode_bayar' => 'required|in_list[tunai,transfer,qris,virtual_account]',
             'catatan'      => 'permit_empty|max_length[255]',
         ];
 
@@ -435,126 +502,190 @@ class Pembayaran extends BaseFinanceController
             return redirect()->back()->with('errors', $this->validator->getErrors());
         }
 
-        $jumlahBayar = round((float) $this->request->getPost('jumlah_bayar'), 2);
-        $metode      = (string) $this->request->getPost('metode_bayar');
-        $catatan     = trim((string) $this->request->getPost('catatan'));
-        $tglRaw      = trim((string) $this->request->getPost('tanggal_bayar'));
-        $tanggal     = $tglRaw !== '' ? date('Y-m-d H:i:s', strtotime($tglRaw)) : date('Y-m-d H:i:s');
-
-        $this->db->transBegin();
-
-        $tagihan = $this->db->query('SELECT * FROM tagihan_siswa WHERE id = ? AND school_id = ? FOR UPDATE', [$tagihanId, $this->schoolId])->getRowArray();
+        $tagihan = $this->findOwned('tagihan_siswa', $tagihanId);
         if (! $tagihan) {
-            $this->db->transRollback();
-
             return redirect()->to(site_url('finance/pembayaran'))->with('error', 'Tagihan tidak ditemukan.');
         }
 
-        $sisa = round((float) $tagihan['nominal_tagihan'] - (float) $tagihan['total_terbayar'], 2);
-        if ($sisa <= 0) {
-            $this->db->transRollback();
+        $jumlahBayar = round((float) $this->request->getPost('jumlah_bayar'), 2);
+        $metode      = (string) $this->request->getPost('metode_bayar');
+        $verifMode   = (string) ($this->request->getPost('verifikasi_mode') ?? 'verified');
+        $ref         = trim((string) ($this->request->getPost('referensi_eksternal') ?? ''));
+        $catatan     = trim((string) ($this->request->getPost('catatan') ?? ''));
+        $tglRaw      = trim((string) ($this->request->getPost('tanggal_bayar') ?? ''));
+        $tanggal     = $tglRaw !== '' ? date('Y-m-d H:i:s', strtotime($tglRaw)) : date('Y-m-d H:i:s');
+        $idemp       = trim((string) ($this->request->getPost('idempotency_key') ?? ''));
+        $allowDep    = $this->request->getPost('simpan_kelebihan_deposit') === '1';
 
-            return redirect()->back()->with('error', 'Tagihan ini sudah berstatus lunas.');
-        }
-
-        if ($jumlahBayar <= 0 || $jumlahBayar > $sisa) {
-            $this->db->transRollback();
-
-            return redirect()->back()->with('error', 'Jumlah bayar harus lebih dari 0 dan tidak melebihi sisa tagihan (Rp ' . number_format($sisa, 0, ',', '.') . ').');
-        }
-
-        $kode = 'TRX-' . date('Ymd') . '-' . strtoupper(bin2hex(random_bytes(3)));
-        $now  = date('Y-m-d H:i:s');
-
-        $this->db->table('pembayaran_transaksi')->insert([
-            'school_id'           => $this->schoolId,
-            'kode_transaksi'      => $kode,
-            'tagihan_id'          => $tagihanId,
-            'siswa_id'            => (int) $tagihan['siswa_id'],
-            'tanggal_bayar'       => $tanggal,
-            'jumlah_bayar'        => $jumlahBayar,
-            'metode_bayar'        => $metode,
-            'catatan'             => $catatan !== '' ? $catatan : null,
-            'dibuat_oleh_user_id' => (int) session()->get('user_id'),
-            'status'              => 'valid',
-            'created_at'          => $now,
-        ]);
-
-        $this->recalculateTagihan($tagihanId, (float) $tagihan['nominal_tagihan']);
-
-        if ($this->db->transStatus() === false) {
-            $this->db->transRollback();
-
-            return redirect()->back()->with('error', 'Gagal mencatat pembayaran.');
-        }
-
-        $this->db->transCommit();
+        $res = $this->billing->recordPayment(
+            $this->schoolId,
+            (int) $tagihan['siswa_id'],
+            [$tagihanId],
+            $jumlahBayar,
+            $metode,
+            $tanggal,
+            $verifMode,
+            $ref !== '' ? $ref : null,
+            $catatan !== '' ? $catatan : null,
+            $idemp !== '' ? $idemp : null,
+            $allowDep,
+            (int) session()->get('user_id')
+        );
 
         $redirectTo = $this->request->getPost('redirect_to') === 'detail'
             ? site_url('finance/pembayaran/detail/' . $tagihanId)
             : site_url('finance/pembayaran');
 
         return redirect()->to($redirectTo)
-            ->with('success', "Pembayaran $kode sebesar Rp " . number_format($jumlahBayar, 0, ',', '.') . ' berhasil dicatat.');
+            ->with($res['ok'] ? 'success' : 'error', $res['message']);
+    }
+
+    public function bayarMulti()
+    {
+        $rules = [
+            'siswa_id'     => 'required|is_natural_no_zero',
+            'jumlah_bayar' => 'required|numeric|greater_than[0]',
+            'metode_bayar' => 'required|in_list[tunai,transfer,qris,virtual_account]',
+        ];
+
+        if (! $this->validate($rules)) {
+            return redirect()->back()->with('errors', $this->validator->getErrors());
+        }
+
+        $siswaId     = (int) $this->request->getPost('siswa_id');
+        $tagihanIds  = (array) ($this->request->getPost('tagihan_ids') ?? []);
+        $jumlahBayar = round((float) $this->request->getPost('jumlah_bayar'), 2);
+        $metode      = (string) $this->request->getPost('metode_bayar');
+        $verifMode   = (string) ($this->request->getPost('verifikasi_mode') ?? 'verified');
+        $ref         = trim((string) ($this->request->getPost('referensi_eksternal') ?? ''));
+        $catatan     = trim((string) ($this->request->getPost('catatan') ?? ''));
+        $tglRaw      = trim((string) ($this->request->getPost('tanggal_bayar') ?? ''));
+        $tanggal     = $tglRaw !== '' ? date('Y-m-d H:i:s', strtotime($tglRaw)) : date('Y-m-d H:i:s');
+        $idemp       = trim((string) ($this->request->getPost('idempotency_key') ?? ''));
+        $allowDep    = $this->request->getPost('simpan_kelebihan_deposit') === '1';
+
+        $res = $this->billing->recordPayment(
+            $this->schoolId,
+            $siswaId,
+            $tagihanIds,
+            $jumlahBayar,
+            $metode,
+            $tanggal,
+            $verifMode,
+            $ref !== '' ? $ref : null,
+            $catatan !== '' ? $catatan : null,
+            $idemp !== '' ? $idemp : null,
+            $allowDep,
+            (int) session()->get('user_id')
+        );
+
+        return redirect()->to(site_url('finance/pembayaran/aktivitas'))
+            ->with($res['ok'] ? 'success' : 'error', $res['message']);
+    }
+
+    public function verifikasiPenerimaan(int $penerimaanId)
+    {
+        $ref = trim((string) ($this->request->getPost('referensi_eksternal') ?? ''));
+        $res = $this->billing->verifyPayment(
+            $this->schoolId,
+            $penerimaanId,
+            (int) session()->get('user_id'),
+            $ref !== '' ? $ref : null
+        );
+
+        return redirect()->back()->with($res['ok'] ? 'success' : 'error', $res['message']);
+    }
+
+    public function batalPenerimaan(int $penerimaanId)
+    {
+        $reason = trim((string) ($this->request->getPost('alasan_batal') ?? ''));
+        $res    = $this->billing->reverseOrRejectPayment(
+            $this->schoolId,
+            $penerimaanId,
+            $reason,
+            (int) session()->get('user_id')
+        );
+
+        return redirect()->back()->with($res['ok'] ? 'success' : 'error', $res['message']);
     }
 
     public function batalTransaksi(int $trxId)
     {
-        $this->db->transBegin();
-
-        $trx = $this->db->query('SELECT * FROM pembayaran_transaksi WHERE id = ? AND school_id = ? FOR UPDATE', [$trxId, $this->schoolId])->getRowArray();
+        $trx = $this->findOwned('pembayaran_transaksi', $trxId);
         if (! $trx) {
-            $this->db->transRollback();
-
             return redirect()->to(site_url('finance/pembayaran'))->with('error', 'Transaksi tidak ditemukan.');
         }
 
-        if ($trx['status'] === 'batal') {
-            $this->db->transRollback();
-
+        $penerimaanId = (int) ($trx['penerimaan_id'] ?? 0);
+        if ($penerimaanId <= 0) {
             return redirect()->to(site_url('finance/pembayaran/detail/' . (int) $trx['tagihan_id']))
-                ->with('error', 'Transaksi ini sudah dibatalkan sebelumnya.');
+                ->with('error', 'Referensi kuitansi penerimaan tidak ditemukan.');
         }
 
-        $this->db->table('pembayaran_transaksi')->where('id', $trxId)->where('school_id', $this->schoolId)->update(['status' => 'batal']);
-
-        $tagihan = $this->db->table('tagihan_siswa')->where('id', (int) $trx['tagihan_id'])->where('school_id', $this->schoolId)->get()->getRowArray();
-        if ($tagihan) {
-            $this->recalculateTagihan((int) $tagihan['id'], (float) $tagihan['nominal_tagihan']);
-        }
-
-        if ($this->db->transStatus() === false) {
-            $this->db->transRollback();
-
-            return redirect()->back()->with('error', 'Gagal membatalkan transaksi.');
-        }
-
-        $this->db->transCommit();
+        $reason = trim((string) ($this->request->getPost('alasan_batal') ?? 'Dibatalkan dari detail tagihan'));
+        $res    = $this->billing->reverseOrRejectPayment(
+            $this->schoolId,
+            $penerimaanId,
+            $reason,
+            (int) session()->get('user_id')
+        );
 
         return redirect()->to(site_url('finance/pembayaran/detail/' . (int) $trx['tagihan_id']))
-            ->with('success', 'Transaksi ' . $trx['kode_transaksi'] . ' berhasil dibatalkan dan status tagihan diperbarui.');
+            ->with($res['ok'] ? 'success' : 'error', $res['message']);
     }
 
-    private function recalculateTagihan(int $tagihanId, float $nominalTagihan): void
+    public function applyDiskon(int $tagihanId)
     {
-        $sumRow = $this->db->table('pembayaran_transaksi')
-            ->selectSum('jumlah_bayar', 'total')
-            ->where('school_id', $this->schoolId)
-            ->where('tagihan_id', $tagihanId)
-            ->where('status', 'valid')
-            ->get()
-            ->getRowArray();
+        $rules = [
+            'jenis_keringanan' => 'required|in_list[beasiswa,keringanan,diskon_lunas,koreksi]',
+            'tipe_nilai'       => 'required|in_list[nominal,persen]',
+            'nilai_input'      => 'required|numeric|greater_than[0]',
+            'alasan'           => 'required|max_length[255]',
+        ];
 
-        $totalTerbayar = round((float) ($sumRow['total'] ?? 0), 2);
-        $statusBaru    = $totalTerbayar <= 0
-            ? 'belum_bayar'
-            : ($totalTerbayar >= $nominalTagihan ? 'lunas' : 'sebagian');
+        if (! $this->validate($rules)) {
+            return redirect()->back()->with('errors', $this->validator->getErrors());
+        }
 
-        $this->db->table('tagihan_siswa')->where('id', $tagihanId)->where('school_id', $this->schoolId)->update([
-            'total_terbayar'    => $totalTerbayar,
-            'status_pembayaran' => $statusBaru,
-            'updated_at'        => date('Y-m-d H:i:s'),
-        ]);
+        $res = $this->billing->applyDiscount(
+            $this->schoolId,
+            $tagihanId,
+            (string) $this->request->getPost('jenis_keringanan'),
+            (string) $this->request->getPost('tipe_nilai'),
+            (float) $this->request->getPost('nilai_input'),
+            (string) $this->request->getPost('alasan'),
+            (int) session()->get('user_id')
+        );
+
+        return redirect()->to(site_url('finance/pembayaran/detail/' . $tagihanId))
+            ->with($res['ok'] ? 'success' : 'error', $res['message']);
+    }
+
+    public function batalDiskon(int $potonganId)
+    {
+        $reason = trim((string) ($this->request->getPost('alasan') ?? 'Pembatalan potongan tagihan'));
+        $res    = $this->billing->revokeDiscount(
+            $this->schoolId,
+            $potonganId,
+            $reason,
+            (int) session()->get('user_id')
+        );
+
+        return redirect()->back()->with($res['ok'] ? 'success' : 'error', $res['message']);
+    }
+
+    public function batalTagihan(int $tagihanId)
+    {
+        $reason = trim((string) ($this->request->getPost('alasan') ?? ''));
+        $res    = $this->billing->cancelTagihan(
+            $this->schoolId,
+            $tagihanId,
+            $reason,
+            (int) session()->get('user_id')
+        );
+
+        return redirect()->to(site_url('finance/pembayaran/detail/' . $tagihanId))
+            ->with($res['ok'] ? 'success' : 'error', $res['message']);
     }
 
     private function buildTagihanQuery(int $taId, string $q, string $jenis, string $status, int $kelasId, int $bulan, int $siswaId)
@@ -576,6 +707,7 @@ class Pembayaran extends BaseFinanceController
         $builder = $this->db->table('tagihan_siswa t')
             ->selectSum('t.nominal_tagihan', 'total_tagihan')
             ->selectSum('t.total_terbayar', 'total_terbayar')
+            ->selectSum('t.total_potongan', 'total_potongan')
             ->join('siswa s', 's.id = t.siswa_id', 'inner')
             ->join('penempatan_kelas pk', 'pk.siswa_id = s.id AND pk.school_id = t.school_id AND pk.tahun_ajaran_id = t.tahun_ajaran_id', 'left')
             ->where('t.school_id', $this->schoolId);
@@ -591,11 +723,18 @@ class Pembayaran extends BaseFinanceController
             $builder->where('t.tahun_ajaran_id', $taId);
         }
 
-        if (in_array($jenis, ['uang_masuk', 'spp'], true)) {
+        if (in_array($jenis, ['uang_masuk', 'spp', 'kegiatan', 'daftar_ulang', 'lainnya'], true)) {
             $builder->where('t.jenis', $jenis);
         }
 
-        if (in_array($status, ['belum_bayar', 'sebagian', 'lunas'], true)) {
+        $today = date('Y-m-d');
+        if ($status === 'overdue') {
+            $builder->whereIn('t.status_pembayaran', ['belum_bayar', 'sebagian'])
+                ->where('t.jatuh_tempo IS NOT NULL', null, false)
+                ->where('t.jatuh_tempo <', $today);
+        } elseif ($status === 'semua') {
+            $builder->where('t.status_pembayaran !=', 'dibatalkan');
+        } elseif (in_array($status, ['belum_bayar', 'sebagian', 'lunas', 'dibatalkan'], true)) {
             $builder->where('t.status_pembayaran', $status);
         }
 

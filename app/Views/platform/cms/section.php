@@ -55,7 +55,7 @@
                 </div>
             <?php endif; ?>
 
-            <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap:16px;">
+            <div class="anjana-cms-fields-grid">
                 <?php foreach ($schema['fields'] as $fKey => $meta): ?>
                     <?php $val = (string) ($sectionData[$fKey] ?? $meta['default']); ?>
                     <div class="form-group" style="<?= in_array($meta['type'], ['textarea', 'image', 'image_png'], true) ? 'grid-column: 1 / -1;' : '' ?>">
@@ -79,14 +79,14 @@
                                         </div>
                                     <?php endif; ?>
                                 </div>
-                                <div style="flex:1; min-width:220px;">
+                                <div style="flex:1 1 230px; min-width:0;">
                                     <label style="font-size:12px; color:var(--text-muted); display:block; margin-bottom:4px;">Path Aset / URL <?= $isPngOnly ? 'Logo PNG' : 'Gambar' ?></label>
                                     <input type="text" id="cms_<?= esc($fKey) ?>" name="<?= esc($fKey) ?>" class="form-control" value="<?= esc($val) ?>" style="margin-bottom:8px;">
                                     <label style="font-size:12px; color:var(--text-muted); display:block; margin-bottom:4px;">
                                         <?= $isPngOnly ? 'Upload Logo Baru (Wajib format PNG / .png transparan, maks. 2 MB)' : 'Atau Upload Gambar Baru (JPG/PNG/WEBP maks. 2 MB)' ?>
                                     </label>
                                     <div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center;">
-                                        <input type="file" name="upload_<?= esc($fKey) ?>" accept="<?= $isPngOnly ? '.png,image/png' : '.jpg,.jpeg,.png,.webp' ?>" class="form-control" style="flex:1; min-width:220px;">
+                                        <input type="file" name="upload_<?= esc($fKey) ?>" accept="<?= $isPngOnly ? '.png,image/png' : '.jpg,.jpeg,.png,.webp' ?>" class="form-control" style="flex:1; min-width:0; width:100%;">
                                         <?php if ($val !== $meta['default']): ?>
                                             <button type="submit"
                                                     name="reset_image_field"
@@ -149,7 +149,7 @@
                 <input type="hidden" name="group_key" value="<?= esc($groupKey) ?>">
                 <strong style="display:block; margin-bottom:10px; font-size:13.5px;">+ Tambah Item Baru (<?= esc($gMeta['label']) ?>)</strong>
 
-                <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap:10px;">
+                <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr)); gap:10px;">
                     <div class="form-group" style="margin-bottom:0;">
                         <label><?= esc($gMeta['title_label']) ?> *</label>
                         <input type="text" name="title" class="form-control" required>

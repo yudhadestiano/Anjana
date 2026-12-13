@@ -1,0 +1,6 @@
+student_id,student_name,grade_level,class_name,status
+SMP001,Nadia Putri,SMP,Kelas 7A,ACTIVE
+SMP002,Rafi Pratama,SMP,Kelas 7A,ACTIVE
+SMP003,Salsa Kirana,SMP,Kelas 7A,ACTIVE
+SMP004,Dimas Saputra,SMP,Kelas 7B,ACTIVE
+SMP005,Aldi Wijaya,SMP,Kelas 7A,INACTIVE

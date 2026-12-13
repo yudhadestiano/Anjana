@@ -119,3 +119,8 @@ php_errors.log
 
 # Visual Studio Code
 .vscode/
+
+# Python bytecode
+__pycache__/
+*.pyc
+

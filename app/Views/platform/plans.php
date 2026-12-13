@@ -1,9 +1,9 @@
 <?= $this->extend('layouts/platform') ?>
 
 <?= $this->section('content') ?>
-<div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap:20px; align-items:start;">
+<div class="anjana-plans-grid">
     <!-- Form Tambah Paket Baru -->
-    <div class="card">
+    <div class="card" style="min-width:0;">
         <div class="card-header"><h3>Tambah Master Paket Baru</h3></div>
         <form method="post" action="<?= site_url('platform/plans/store') ?>">
             <?= csrf_field() ?>
@@ -80,7 +80,7 @@
     </div>
 
     <!-- Daftar & Edit Master Paket Eksisting (Adjustable) -->
-    <div style="grid-column: span 2; display:flex; flex-direction:column; gap:16px;">
+    <div style="display:flex; flex-direction:column; gap:16px; min-width:0;">
         <?php foreach ($plans as $pl): ?>
             <div class="card">
                 <div class="card-header" style="display:flex; justify-content:space-between; align-items:center;">
@@ -107,7 +107,7 @@
                             <label>Tagline</label>
                             <input type="text" name="tagline" class="form-control" value="<?= esc($pl['tagline'] ?? '') ?>">
                         </div>
-                        <div class="form-row">
+                        <div class="anjana-form-row-4">
                             <div class="form-group">
                                 <label>Harga Bulanan (Rp)</label>
                                 <input type="number" name="price_monthly" class="form-control" min="0" step="1000" value="<?= (float) $pl['price_monthly'] ?>" required>

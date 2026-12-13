@@ -26,6 +26,7 @@ class Pembayaran extends BaseController
                 ->join('tahun_ajaran ta', 'ta.id = t.tahun_ajaran_id', 'inner')
                 ->where('t.school_id', $schoolId)
                 ->where('t.siswa_id', $siswaId)
+                ->where('t.status_pembayaran !=', 'dibatalkan')
                 ->orderBy("FIELD(t.status_pembayaran, 'belum_bayar', 'sebagian', 'lunas')", '', false)
                 ->orderBy('t.id', 'DESC')
                 ->get()

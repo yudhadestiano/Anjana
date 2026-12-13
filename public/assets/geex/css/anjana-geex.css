@@ -83,6 +83,38 @@ a {
     padding: 0 8px 18px !important;
     margin-bottom: 12px;
     border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.anjana-sidebar-close {
+    display: none;
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
+    border: 1px solid var(--border);
+    background: #F8F7FC;
+    color: #464255;
+    font-size: 20px;
+    line-height: 1;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    flex-shrink: 0;
+}
+
+.anjana-sidebar-backdrop {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(15, 23, 42, 0.45);
+    z-index: 998;
+}
+
+.anjana-sidebar-backdrop.open {
+    display: block;
 }
 
 .geex-sidebar__logo-brand {
@@ -521,7 +553,19 @@ a {
     border-radius: 12px !important;
     font-weight: 600 !important;
     font-size: 13.5px;
-    padding: 9px 16px;
+    line-height: 1.35 !important;
+    padding: 9px 16px !important;
+    min-height: 38px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    text-align: center;
+}
+
+.btn-block {
+    display: flex !important;
+    width: 100% !important;
 }
 
 .btn-primary {
@@ -549,24 +593,83 @@ a {
 .btn-sm {
     padding: 6px 12px !important;
     font-size: 12.5px !important;
+    line-height: 1.3 !important;
+    min-height: 34px;
     border-radius: 10px !important;
 }
 
 .form-control {
     border: 1px solid #E2DFEC !important;
     border-radius: 12px !important;
-    padding: 9px 13px !important;
+    padding: 8px 12px !important;
     font-size: 13.5px !important;
+    line-height: 1.4 !important;
     color: #17161E !important;
     background: #ffffff;
 }
 
 select.form-control {
-    appearance: auto !important;
-    -webkit-appearance: menulist !important;
-    line-height: 1.4 !important;
-    height: auto !important;
-    min-height: 38px;
+    display: inline-block !important;
+    appearance: none !important;
+    -webkit-appearance: none !important;
+    -moz-appearance: none !important;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%2364748b' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E") !important;
+    background-repeat: no-repeat !important;
+    background-position: right 10px center !important;
+    background-size: 13px !important;
+    line-height: 1.35 !important;
+    height: 38px !important;
+    min-height: 38px !important;
+    padding: 6px 28px 6px 10px !important;
+    white-space: nowrap;
+    overflow: hidden !important;
+}
+
+select.form-control::picker-icon {
+    display: none !important;
+}
+
+.form-row {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr));
+    gap: 12px;
+}
+
+.anjana-plans-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 20px;
+    align-items: start;
+}
+
+.anjana-cms-fields-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+}
+
+.anjana-form-row-4 {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+}
+
+@media (min-width: 768px) {
+    .anjana-cms-fields-grid {
+        grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+    }
+}
+
+@media (min-width: 992px) {
+    .anjana-form-row-4 {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+}
+
+@media (min-width: 1080px) {
+    .anjana-plans-grid {
+        grid-template-columns: minmax(320px, 1fr) minmax(0, 2fr);
+    }
 }
 
 /* Fix Bootstrap 5 .modal / .modal-backdrop collision for all App custom modals */
@@ -674,12 +777,16 @@ select.form-control {
     .geex-toggle-btn {
         display: inline-flex;
     }
+    .anjana-sidebar-close {
+        display: inline-flex;
+    }
     .geex-sidebar {
         position: fixed !important;
         left: -290px !important;
         inset-inline-start: -290px !important;
         top: 0 !important;
         height: 100vh !important;
+        z-index: 999 !important;
         display: flex !important;
         border-radius: 0 24px 24px 0 !important;
         transition: left 0.22s ease;
@@ -703,5 +810,14 @@ select.form-control {
 @media (max-width: 600px) {
     .geex-content__summary__count {
         grid-template-columns: 1fr !important;
+    }
+    .card-header {
+        padding: 14px 16px !important;
+    }
+    .card-body {
+        padding: 16px 16px !important;
+    }
+    .anjana-form-row-4 {
+        grid-template-columns: minmax(0, 1fr);
     }
 }

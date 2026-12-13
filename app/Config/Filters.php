@@ -2,6 +2,7 @@
 
 namespace Config;
 
+use App\Filters\GtmAuthFilter;
 use App\Filters\PlatformAuthFilter;
 use App\Filters\RoleFilter;
 use CodeIgniter\Config\Filters as BaseFilters;
@@ -38,6 +39,7 @@ class Filters extends BaseFilters
         'performance'   => PerformanceMetrics::class,
         'role'          => RoleFilter::class,
         'platform'      => PlatformAuthFilter::class,
+        'gtm'           => GtmAuthFilter::class,
     ];
 
     /**

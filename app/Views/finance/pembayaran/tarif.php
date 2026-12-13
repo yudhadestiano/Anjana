@@ -1,13 +1,16 @@
 <?= $this->extend('layouts/main') ?>
 
 <?= $this->section('content') ?>
+<?php
+$jenisLabels = $jenisLabels ?? \App\Libraries\FinanceBillingService::JENIS_LABELS;
+?>
 <div style="margin-bottom:16px;">
     <a href="<?= site_url('finance/pembayaran') ?>" class="btn btn-secondary">&larr; Kembali ke Daftar Tagihan</a>
 </div>
 
 <div class="card">
     <div class="card-header">
-        <h3>Daftar Master Tarif Pembayaran</h3>
+        <h3>Daftar Master Tarif Biaya Pendidikan</h3>
         <button type="button" class="btn btn-primary" data-open-modal="modalTambahTarif">+ Tambah Tarif</button>
     </div>
 
@@ -34,7 +37,7 @@
                             <td><?= esc($row['ta_nama'] . ' (' . ucfirst($row['ta_semester']) . ')') ?></td>
                             <td>
                                 <span class="badge <?= $row['jenis'] === 'uang_masuk' ? 'badge-info' : 'badge-muted' ?>">
-                                    <?= $row['jenis'] === 'uang_masuk' ? 'Uang Masuk' : 'SPP Bulanan' ?>
+                                    <?= esc($jenisLabels[$row['jenis']] ?? $row['jenis']) ?>
                                 </span>
                             </td>
                             <td><strong><?= esc($row['nama_tarif']) ?></strong></td>
@@ -90,10 +93,11 @@
                     </select>
                 </div>
                 <div class="form-group">
-                    <label for="tf_jenis">Jenis Pembayaran</label>
+                    <label for="tf_jenis">Jenis Biaya Pendidikan</label>
                     <select id="tf_jenis" name="jenis" class="form-control" required>
-                        <option value="uang_masuk">Uang Masuk / Pangkal</option>
-                        <option value="spp">SPP Bulanan</option>
+                        <?php foreach ($jenisLabels as $jKey => $jLabel): ?>
+                            <option value="<?= esc($jKey) ?>"><?= esc($jLabel) ?></option>
+                        <?php endforeach; ?>
                     </select>
                 </div>
                 <div class="form-group">
@@ -150,9 +154,9 @@ document.querySelectorAll('.js-edit-tarif').forEach((btn) => {
         const d = btn.dataset;
         document.getElementById('formEditTarif').action = '<?= site_url('finance/pembayaran/tarif/update') ?>/' + d.id;
         document.getElementById('edit_tf_nama').value = d.nama || '';
-        const nomDisplay = document.getElementById('edit_tf_nominal_display');
-        nomDisplay.value = String(Math.round(parseFloat(d.nominal || '0')));
-        window.syncRupiahInput(nomDisplay);
+        const editNominal = document.getElementById('edit_tf_nominal_display');
+        editNominal.value = String(Math.round(parseFloat(d.nominal || '0')));
+        window.syncRupiahInput(editNominal);
         window.openModal('modalEditTarif');
     });
 });
