@@ -136,6 +136,7 @@ jobs:
                 '${REMOTE_PATH}writable/logs' \
                 '${REMOTE_PATH}writable/session' \
                 '${REMOTE_PATH}writable/debugbar' \
+                '${REMOTE_PATH}writable/gtm' \
                 '${REMOTE_PATH}writable/uploads/guru/foto' \
                 '${REMOTE_PATH}writable/uploads/guru/cv' \
                 '${REMOTE_PATH}writable/uploads/guru/ttd' \
@@ -194,6 +195,7 @@ jobs:
             --exclude='writable/logs/' \
             --exclude='writable/session/' \
             --exclude='writable/debugbar/' \
+            --exclude='writable/gtm/' \
             --exclude='writable/uploads/' \
             --exclude='public/uploads/' \
             --exclude='public/assets/anjana_uploads/' \

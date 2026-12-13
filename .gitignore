@@ -71,6 +71,9 @@ $RECYCLE.BIN/
 /writable/debugbar/*
 !/writable/debugbar/index.html
 
+/writable/gtm/*
+!/writable/gtm/index.html
+
 /public/null/
 /public/uploads/*
 !/public/uploads/index.html
