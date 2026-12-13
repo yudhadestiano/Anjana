@@ -139,6 +139,10 @@ if (form && genBtn) {
         genBtn.disabled = true;
         genBtn.textContent = 'Sedang menyusun dengan Gemini...';
     });
+    window.addEventListener('pageshow', function () {
+        genBtn.disabled = false;
+        genBtn.textContent = 'Generate dengan Gemini AI';
+    });
 }
 </script>
 <?= $this->endSection() ?>

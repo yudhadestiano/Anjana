@@ -214,6 +214,7 @@ class Video extends BaseController
             'durationOptions'  => self::DURATION_OPTIONS,
             'geminiConfigured' => $gemini->isConfigured(),
             'geminiModel'      => $gemini->getModel(),
+            'canAutoRender'    => GtmVideoGeneratorService::isServerRendererAvailable(),
         ]);
     }
 

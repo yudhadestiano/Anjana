@@ -9,6 +9,10 @@ class GtmVideoGeneratorService
 {
     public static function isServerRendererAvailable(): bool
     {
+        if (! self::isFunctionUsable('proc_open') && ! self::isFunctionUsable('exec')) {
+            return false;
+        }
+
         return self::resolvePythonBinary() !== null && self::resolveFfmpegBinary() !== null;
     }
 
@@ -28,10 +32,23 @@ class GtmVideoGeneratorService
      */
     public static function generateDirectShortVideo(array $project): array
     {
-        @set_time_limit(120);
+        if (self::isFunctionUsable('set_time_limit')) {
+            @set_time_limit(120);
+        }
         $id = (int) ($project['id'] ?? 0);
         if ($id <= 0) {
             return ['ok' => false, 'video_url' => null, 'voiceover_url' => null, 'duration_sec' => 0.0, 'audio_source' => 'none', 'error' => 'ID proyek video tidak valid.'];
+        }
+
+        if (! self::isFunctionUsable('proc_open') && ! self::isFunctionUsable('exec')) {
+            return [
+                'ok'            => false,
+                'video_url'     => null,
+                'voiceover_url' => null,
+                'duration_sec'  => 0.0,
+                'audio_source'  => 'none',
+                'error'         => 'Render MP4 otomatis tidak tersedia di hosting ini karena fungsi proses server (proc_open/exec) dinonaktifkan PHP. Gunakan Generate Ide, Script & Narasi AI lalu unggah video final secara manual.',
+            ];
         }
 
         $pythonBin = self::resolvePythonBinary();
@@ -202,6 +219,10 @@ class GtmVideoGeneratorService
 
     private static function resolvePythonBinary(): ?string
     {
+        if (! self::isFunctionUsable('proc_open') && ! self::isFunctionUsable('exec')) {
+            return null;
+        }
+
         $envPy = trim((string) (getenv('PYTHON_PATH') ?: ($_ENV['PYTHON_PATH'] ?? '')));
         if ($envPy !== '' && is_file($envPy)) {
             return $envPy;
@@ -229,6 +250,10 @@ class GtmVideoGeneratorService
 
     private static function resolveFfmpegBinary(): ?string
     {
+        if (! self::isFunctionUsable('proc_open') && ! self::isFunctionUsable('exec')) {
+            return null;
+        }
+
         $envFf = trim((string) (getenv('FFMPEG_PATH') ?: ($_ENV['FFMPEG_PATH'] ?? '')));
         if ($envFf !== '' && is_file($envFf)) {
             return $envFf;
@@ -272,27 +297,58 @@ class GtmVideoGeneratorService
         return $code === 0 && is_file($targetWav) && filesize($targetWav) > 1000;
     }
 
+    private static function isFunctionUsable(string $func): bool
+    {
+        if (! function_exists($func)) {
+            return false;
+        }
+
+        $rawDisabled = (string) ini_get('disable_functions');
+        if ($rawDisabled === '') {
+            return true;
+        }
+
+        $disabled = array_map(
+            static fn (string $item): string => strtolower(trim($item)),
+            explode(',', $rawDisabled)
+        );
+
+        return ! in_array(strtolower($func), $disabled, true);
+    }
+
     /**
      * @return array{0: int, 1: string, 2: string}
      */
     private static function runProcess(string $command): array
     {
-        $descriptors = [
-            0 => ['pipe', 'r'],
-            1 => ['pipe', 'w'],
-            2 => ['pipe', 'w'],
-        ];
-        $proc = @proc_open($command, $descriptors, $pipes);
-        if (! is_resource($proc)) {
-            return [1, '', 'Gagal menjalankan proses sistem.'];
-        }
-        fclose($pipes[0]);
-        $stdout = (string) stream_get_contents($pipes[1]);
-        $stderr = (string) stream_get_contents($pipes[2]);
-        fclose($pipes[1]);
-        fclose($pipes[2]);
-        $exit = proc_close($proc);
+        if (self::isFunctionUsable('proc_open')) {
+            $descriptors = [
+                0 => ['pipe', 'r'],
+                1 => ['pipe', 'w'],
+                2 => ['pipe', 'w'],
+            ];
+            $proc = @proc_open($command, $descriptors, $pipes);
+            if (! is_resource($proc)) {
+                return [1, '', 'Gagal menjalankan proses sistem.'];
+            }
+            fclose($pipes[0]);
+            $stdout = (string) stream_get_contents($pipes[1]);
+            $stderr = (string) stream_get_contents($pipes[2]);
+            fclose($pipes[1]);
+            fclose($pipes[2]);
+            $exit = self::isFunctionUsable('proc_close') ? proc_close($proc) : 0;
 
-        return [$exit, $stdout, $stderr];
+            return [$exit, $stdout, $stderr];
+        }
+
+        if (self::isFunctionUsable('exec')) {
+            $lines    = [];
+            $exitCode = 1;
+            @exec($command . ' 2>&1', $lines, $exitCode);
+
+            return [$exitCode, implode("\n", $lines), ''];
+        }
+
+        return [1, '', 'Fungsi eksekusi proses server (proc_open/exec) dinonaktifkan oleh konfigurasi PHP server.'];
     }
 }

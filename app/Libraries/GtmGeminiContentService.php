@@ -40,16 +40,16 @@ class GtmGeminiContentService
 
     public function __construct(?string $apiKey = null, ?string $model = null, ?callable $transport = null)
     {
-        $rawKey = trim((string) ($apiKey ?? self::readEnv('GEMINI_API_KEY')));
+        $rawKey = trim((string) ($apiKey ?? self::readEnv('GEMINI_API_KEY')), " \t\n\r\0\x0B'\"");
         if ($rawKey === '') {
-            $rawKey = trim(self::readEnv('GOOGLE_API_KEY'));
+            $rawKey = trim(self::readEnv('GOOGLE_API_KEY'), " \t\n\r\0\x0B'\"");
         }
         $upper = strtoupper($rawKey);
         if ($rawKey === '' || str_contains($upper, 'ISI_API_KEY') || str_contains($upper, 'YOUR_API_KEY')) {
             $rawKey = '';
         }
 
-        $rawModel = trim((string) ($model ?? self::readEnv('GEMINI_MODEL')));
+        $rawModel = trim((string) ($model ?? self::readEnv('GEMINI_MODEL')), " \t\n\r\0\x0B'\"");
         if ($rawModel === '' || preg_match('/^[A-Za-z0-9._-]+$/', $rawModel) !== 1) {
             $rawModel = self::DEFAULT_MODEL;
         }
@@ -476,16 +476,24 @@ class GtmGeminiContentService
             ];
         }
 
-        if (! function_exists('curl_init')) {
+        if (! function_exists('curl_init') || ! function_exists('curl_exec')) {
             return [0, '', 'Ekstensi PHP cURL tidak tersedia di server.'];
+        }
+
+        $disabled = array_map(
+            static fn (string $item): string => strtolower(trim($item)),
+            explode(',', (string) ini_get('disable_functions'))
+        );
+        if (function_exists('set_time_limit') && ! in_array('set_time_limit', $disabled, true)) {
+            @set_time_limit(90);
         }
 
         $ch = curl_init($url);
         curl_setopt_array($ch, [
             CURLOPT_POST           => true,
             CURLOPT_RETURNTRANSFER => true,
-            CURLOPT_TIMEOUT        => $timeoutSeconds,
-            CURLOPT_CONNECTTIMEOUT => 8,
+            CURLOPT_TIMEOUT        => min(60, max(15, $timeoutSeconds)),
+            CURLOPT_CONNECTTIMEOUT => 10,
             CURLOPT_HTTPHEADER     => [
                 'Content-Type: application/json',
                 'x-goog-api-key: ' . $this->apiKey,

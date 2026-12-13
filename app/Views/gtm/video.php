@@ -149,9 +149,15 @@
                 <input id="vidNotes" type="text" name="notes" class="form-control" placeholder="Contoh: Tampilkan halaman status PPDB bertoken & role Finance terpisah">
             </div>
             <div style="display:flex; flex-wrap:wrap; gap:10px; align-items:center;">
-                <button type="submit" name="generate_ai" value="render_video" class="btn btn-primary btn-sm" style="background:#EA580C !important; border-color:#EA580C !important; color:#ffffff !important;">
-                    &#9658; Buat Langsung Video 30&ndash;45 Detik (MP4 + Suara AI)
-                </button>
+                <?php if (! empty($canAutoRender)): ?>
+                    <button type="submit" name="generate_ai" value="render_video" class="btn btn-primary btn-sm" style="background:#EA580C !important; border-color:#EA580C !important; color:#ffffff !important;">
+                        &#9658; Buat Langsung Video 30&ndash;45 Detik (MP4 + Suara AI)
+                    </button>
+                <?php else: ?>
+                    <button type="button" class="btn btn-secondary btn-sm" disabled title="Auto-render MP4 membutuhkan Python, FFmpeg, dan fungsi proc_open aktif di server" style="opacity:0.65; cursor:not-allowed;">
+                        &#9658; Render MP4 Otomatis (Tidak Tersedia di Hosting Ini)
+                    </button>
+                <?php endif; ?>
                 <button type="submit" name="generate_ai" value="1" class="btn btn-primary btn-sm">
                     Buat + Generate Ide, Script &amp; Narasi (Gemini AI)
                 </button>
@@ -159,6 +165,11 @@
                     Simpan Draft Manual (Mulai dari Ide)
                 </button>
             </div>
+            <?php if (empty($canAutoRender)): ?>
+                <div style="margin-top:10px; padding:9px 12px; border-radius:8px; background:#FFFBEB; border:1px solid #FDE68A; font-size:12px; color:#92400E;">
+                    <strong>Catatan Server Hosting:</strong> Render MP4 otomatis di server belum aktif karena hosting menonaktifkan eksekusi proses sistem (<code>proc_open</code>/<code>exec</code>) atau Python+FFmpeg belum terpasang. Anda tetap bisa menekan <strong>Buat + Generate Ide, Script &amp; Narasi (Gemini AI)</strong> lalu mengunggah video final MP4 di Workspace Video.
+                </div>
+            <?php endif; ?>
             <div id="vidRenderHint" style="display:none; margin-top:10px; font-size:12.5px; color:#1D4ED8; font-weight:600;">
                 Sedang menyusun naskah, membuat suara narasi AI, dan merender file MP4 30&ndash;45 detik (sekitar 15&ndash;30 detik)...
             </div>

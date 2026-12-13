@@ -25,12 +25,18 @@ $videoSrc = $resolveSrc($videoVal);
         <span style="padding:6px 12px; border-radius:999px; font-size:12px; font-weight:700; background:#EFF6FF; color:#1D4ED8; border:1px solid #BFDBFE;">
             Tahap Aktif: <?= esc($statusLabels[$st] ?? $st) ?>
         </span>
-        <form method="post" action="<?= site_url('gtm/video/render/' . (int) $project['id']) ?>" onsubmit="var b=this.querySelector('button'); if(b){b.disabled=true; b.textContent='Merender MP4 30-45 detik...';}">
-            <?= csrf_field() ?>
-            <button type="submit" class="btn btn-primary btn-sm" style="background:#EA580C !important; border-color:#EA580C !important; color:#ffffff !important;">
-                &#9658; Buat Langsung Video 30&ndash;45 Detik (MP4)
-            </button>
-        </form>
+        <?php if (! empty($canAutoRender)): ?>
+            <form method="post" action="<?= site_url('gtm/video/render/' . (int) $project['id']) ?>" onsubmit="var b=this.querySelector('button'); if(b){b.disabled=true; b.textContent='Merender MP4 30-45 detik...';}">
+                <?= csrf_field() ?>
+                <button type="submit" class="btn btn-primary btn-sm" style="background:#EA580C !important; border-color:#EA580C !important; color:#ffffff !important;">
+                    &#9658; Buat Langsung Video 30&ndash;45 Detik (MP4)
+                </button>
+            </form>
+        <?php else: ?>
+            <span style="padding:6px 12px; border-radius:999px; font-size:12px; font-weight:600; background:#FFFBEB; color:#B45309; border:1px solid #FDE68A;" title="Render MP4 otomatis membutuhkan Python, FFmpeg, dan proc_open di server">
+                Auto-Render MP4: Nonaktif di Hosting Ini
+            </span>
+        <?php endif; ?>
         <form method="post" action="<?= site_url('gtm/video/regenerate/' . (int) $project['id']) ?>" onsubmit="return confirm('Susun ulang Ide, Script Copywriter, Naskah Narator & Checklist menggunakan AI? Isi saat ini akan ditimpa.');">
             <?= csrf_field() ?>
             <button type="submit" class="btn btn-outline-primary btn-sm">
