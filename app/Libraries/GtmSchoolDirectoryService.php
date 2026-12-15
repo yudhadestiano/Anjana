@@ -28,6 +28,8 @@ class GtmSchoolDirectoryService
         }
 
         $candidates[] = WRITEPATH . 'gtm' . DIRECTORY_SEPARATOR . 'sekolah_indonesia.db';
+        $candidates[] = WRITEPATH . 'gtm' . DIRECTORY_SEPARATOR . 'sekolah_indonesia_db' . DIRECTORY_SEPARATOR . 'sekolah_indonesia.db';
+        $candidates[] = WRITEPATH . 'gtm' . DIRECTORY_SEPARATOR . 'sekolah_indonesia' . DIRECTORY_SEPARATOR . 'sekolah_indonesia.db';
         $candidates[] = 'C:\\Users\\yudha\\.gemini\\antigravity\\scratch\\Divisi Go To Market Anjana\\database\\sekolah_indonesia.db';
 
         foreach ($candidates as $path) {
