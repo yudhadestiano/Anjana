@@ -34,7 +34,7 @@ $routes->get('daftar-sekolah/check-availability', 'Onboarding::checkAvailability
 $routes->get('daftar-sekolah/menunggu-verifikasi', 'Onboarding::pendingVerification');
 $routes->post('daftar-sekolah/kirim-ulang-verifikasi', 'Onboarding::resendVerification');
 $routes->get('auth/verify', 'Auth::verify');
-$routes->post('logout', 'Auth::logout');
+$routes->match(['get', 'post'], 'logout', 'Auth::logout');
 
 // Media Foto & Berkas Aman (anti-IDOR di Controller)
 $routes->get('media/sekolah/logo', 'Media::sekolahLogo');
@@ -219,7 +219,7 @@ $routes->group('siswa', ['filter' => 'role:siswa'], static function (RouteCollec
 // Platform Owner Anjana Routes (Terisolasi dari tenant sekolah)
 $routes->get('platform/login', 'Platform\Auth::loginForm');
 $routes->post('platform/login', 'Platform\Auth::attemptLogin');
-$routes->post('platform/logout', 'Platform\Auth::logout');
+$routes->match(['get', 'post'], 'platform/logout', 'Platform\Auth::logout');
 
 $routes->group('platform', ['filter' => 'platform'], static function (RouteCollection $routes) {
     $routes->get('/', 'Platform\Dashboard::index');
@@ -240,7 +240,7 @@ $routes->group('platform', ['filter' => 'platform'], static function (RouteColle
 // Divisi GTM / Tim Sales Anjana Routes (Terisolasi penuh — khusus gtm_users)
 $routes->get('gtm/login', 'Gtm\Auth::loginForm');
 $routes->post('gtm/login', 'Gtm\Auth::attemptLogin');
-$routes->post('gtm/logout', 'Gtm\Auth::logout');
+$routes->match(['get', 'post'], 'gtm/logout', 'Gtm\Auth::logout');
 
 $routes->group('gtm', ['filter' => 'gtm'], static function (RouteCollection $routes) {
     $routes->get('/', 'Gtm\Dashboard::index');
