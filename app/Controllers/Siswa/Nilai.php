@@ -3,12 +3,14 @@
 namespace App\Controllers\Siswa;
 
 use App\Controllers\BaseController;
+use App\Libraries\PenilaianService;
 
 class Nilai extends BaseController
 {
     public function index()
     {
         $db       = \Config\Database::connect();
+        $svc      = new PenilaianService($db);
         $userId   = (int) session()->get('user_id');
         $schoolId = $this->currentSchoolId();
 
@@ -31,48 +33,28 @@ class Nilai extends BaseController
 
         $selectedTa = (int) ($this->request->getGet('tahun_ajaran_id') ?? ($tahunAktif['id'] ?? ($tahunAjaranList[0]['id'] ?? 0)));
 
-        $items       = [];
-        $kelasAktif  = null;
-        $rataRata    = null;
-        $tertinggi   = null;
-        $jumlahMapel = 0;
+        $items        = [];
+        $kelasAktif   = null;
+        $rataRata     = null;
+        $tertinggi    = null;
+        $jumlahMapel  = 0;
+        $rapor        = null;
 
         if ($siswa && $selectedTa > 0) {
-            $siswaId = (int) $siswa['id'];
+            $rapor = $svc->buildRaporPayload($schoolId, (int) $siswa['id'], $selectedTa);
+            if ($rapor) {
+                $items       = $rapor['nilai_mapel'];
+                $kelasAktif  = $rapor['kelas'];
+                $jumlahMapel = (int) ($rapor['ringkasan']['jumlah_dinilai'] ?? 0);
+                $rataRata    = $rapor['ringkasan']['rata_rata'];
 
-            $kelasAktif = $db->table('penempatan_kelas pk')
-                ->select('k.nama_kelas, g.nama as wali_kelas')
-                ->join('kelas k', 'k.id = pk.kelas_id', 'inner')
-                ->join('guru g', 'g.id = k.wali_kelas_guru_id', 'left')
-                ->where('pk.school_id', $schoolId)
-                ->where('pk.siswa_id', $siswaId)
-                ->where('pk.tahun_ajaran_id', $selectedTa)
-                ->get()
-                ->getRowArray();
-
-            // Anti-IDOR & Anti-Cross-Tenant: hanya ambil nilai milik siswa & school_id yang sedang login
-            $items = $db->table('nilai_siswa n')
-                ->select('n.*, m.kode_mapel, m.nama_mapel, g.nama as nama_guru, k.nama_kelas')
-                ->join('mata_pelajaran m', 'm.id = n.mapel_id', 'inner')
-                ->join('kelas k', 'k.id = n.kelas_id', 'inner')
-                ->join('guru g', 'g.id = n.guru_id', 'left')
-                ->where('n.school_id', $schoolId)
-                ->where('n.siswa_id', $siswaId)
-                ->where('n.tahun_ajaran_id', $selectedTa)
-                ->orderBy('m.nama_mapel', 'ASC')
-                ->get()
-                ->getResultArray();
-
-            $nilaiAkhirs = [];
-            foreach ($items as $row) {
-                if ($row['nilai_akhir'] !== null) {
-                    $nilaiAkhirs[] = (float) $row['nilai_akhir'];
+                $vals = [];
+                foreach ($items as $row) {
+                    if ($row['nilai_akhir'] !== null) {
+                        $vals[] = (float) $row['nilai_akhir'];
+                    }
                 }
-            }
-            $jumlahMapel = count($nilaiAkhirs);
-            if ($jumlahMapel > 0) {
-                $rataRata  = round(array_sum($nilaiAkhirs) / $jumlahMapel, 2);
-                $tertinggi = max($nilaiAkhirs);
+                $tertinggi = $vals !== [] ? max($vals) : null;
             }
         }
 
@@ -87,6 +69,7 @@ class Nilai extends BaseController
             'rataRata'        => $rataRata,
             'tertinggi'       => $tertinggi,
             'jumlahMapel'     => $jumlahMapel,
+            'rapor'           => $rapor,
         ]);
     }
 }

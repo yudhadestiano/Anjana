@@ -128,7 +128,12 @@ $routes->group('admin', ['filter' => 'role:admin'], static function (RouteCollec
     $routes->post('jadwal/delete/(:num)', 'Admin\Jadwal::delete/$1');
     $routes->get('nilai', 'Admin\Nilai::index');
     $routes->post('nilai/kkm', 'Admin\Nilai::updateKkm');
+    $routes->post('nilai/konfigurasi', 'Admin\Nilai::saveConfig');
+    $routes->post('nilai/periode-status', 'Admin\Nilai::updatePeriodStatus');
+    $routes->get('nilai/sikap-absensi', 'Admin\Nilai::sikapAbsensi');
+    $routes->post('nilai/sikap-absensi/simpan', 'Admin\Nilai::saveSikapAbsensi');
     $routes->get('nilai/siswa/(:num)', 'Admin\Nilai::detail/$1');
+    $routes->post('nilai/siswa/(:num)/recap', 'Admin\Nilai::saveSiswaRecap/$1');
     $routes->get('nilai/siswa/(:num)/cetak', 'Admin\Nilai::cetak/$1');
 });
 
@@ -196,6 +201,10 @@ $routes->group('guru', ['filter' => 'role:guru'], static function (RouteCollecti
     $routes->post('ttd/hapus', 'Guru\Dashboard::deleteTtd');
     $routes->get('nilai', 'Guru\Nilai::index');
     $routes->post('nilai/simpan', 'Guru\Nilai::simpan');
+    $routes->get('nilai/template', 'Guru\Nilai::downloadTemplate');
+    $routes->post('nilai/import', 'Guru\Nilai::importScores');
+    $routes->get('nilai/wali-kelas', 'Guru\Nilai::waliKelas');
+    $routes->post('nilai/wali-kelas/simpan', 'Guru\Nilai::saveWaliKelas');
     $routes->get('nilai/cetak/(:num)', 'Guru\Nilai::cetakSiswa/$1');
 });
 

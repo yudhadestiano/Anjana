@@ -1,0 +1,1058 @@
+<?php
+
+namespace App\Libraries;
+
+use CodeIgniter\Database\BaseConnection;
+
+/**
+ * Domain service modul Penilaian Siswa multi-tenant Anjana.
+ * Menjamin isolasi `school_id` pada konfigurasi bobot, kalkulasi nilai,
+ * predikat berbasis KKTP/KKM, deskripsi capaian, rekap sikap/kehadiran/ekskul,
+ * penguncian periode (draft/final), serta payload Rapor A4 & JSON.
+ */
+class PenilaianService
+{
+    public const DEFAULT_CONFIG = [
+        'bobot_formatif' => 40,
+        'bobot_sumatif'  => 40,
+        'bobot_proyek'   => 20,
+        'kkm'            => 75,
+        'pembulatan'     => 'bulat',
+        'gaya_predikat'  => 'keduanya',
+    ];
+
+    public const ROUNDING_MODES = [
+        'bulat'        => 'Bulat Terdekat (0 desimal)',
+        'satu_desimal' => '1 Desimal',
+        'dua_desimal'  => '2 Desimal',
+        'atas'         => 'Pembulatan ke Atas',
+        'bawah'        => 'Pembulatan ke Bawah',
+    ];
+
+    public const PREDICATE_STYLES = [
+        'keduanya'  => 'Huruf & Predikat (cth: A - Sangat Baik)',
+        'huruf'     => 'Huruf Saja (A / B / C / D)',
+        'deskripsi' => 'Predikat Saja (Sangat Baik / Baik / Cukup / Perlu Bimbingan)',
+    ];
+
+    private BaseConnection $db;
+
+    public function __construct(?BaseConnection $db = null)
+    {
+        $this->db = $db ?? \Config\Database::connect();
+    }
+
+    public function getSchoolDefaultConfig(int $schoolId): array
+    {
+        $row = $this->db->table('penilaian_konfigurasi')
+            ->where('school_id', $schoolId)
+            ->where('scope_key', 'SCHOOL')
+            ->get()
+            ->getRowArray();
+
+        if (! $row) {
+            return array_merge(self::DEFAULT_CONFIG, [
+                'id'        => null,
+                'school_id' => $schoolId,
+                'mapel_id'  => null,
+                'scope_key' => 'SCHOOL',
+                'source'    => 'system_default',
+            ]);
+        }
+
+        return $this->normalizeConfigRow($row, 'school');
+    }
+
+    /**
+     * Ambil seluruh baris konfigurasi per sekolah (terindeks scope_key) untuk menghindari query N+1.
+     */
+    public function getAllConfigsIndexed(int $schoolId): array
+    {
+        $rows = $this->db->table('penilaian_konfigurasi')
+            ->where('school_id', $schoolId)
+            ->get()
+            ->getResultArray();
+
+        $indexed = [];
+        foreach ($rows as $row) {
+            $indexed[(string) $row['scope_key']] = $this->normalizeConfigRow(
+                $row,
+                $row['scope_key'] === 'SCHOOL' ? 'school' : 'mapel'
+            );
+        }
+
+        return $indexed;
+    }
+
+    /**
+     * Ambil konfigurasi efektif untuk suatu mapel pada school_id tertentu.
+     * Prioritas: override mapel di `penilaian_konfigurasi` -> default sekolah -> bawaan sistem,
+     * dengan tetap menghormati nilai KKM khusus pada tabel `mata_pelajaran` jika belum ada override bobot mapel.
+     */
+    public function getEffectiveConfig(int $schoolId, ?int $mapelId = null, ?array $preloadedConfigs = null, ?int $mapelTableKkm = null): array
+    {
+        $configs = $preloadedConfigs ?? $this->getAllConfigsIndexed($schoolId);
+
+        $schoolCfg = $configs['SCHOOL'] ?? array_merge(self::DEFAULT_CONFIG, [
+            'id'        => null,
+            'school_id' => $schoolId,
+            'mapel_id'  => null,
+            'scope_key' => 'SCHOOL',
+            'source'    => 'system_default',
+        ]);
+
+        if ($mapelId !== null && $mapelId > 0) {
+            $mapelKey = 'MAPEL_' . $mapelId;
+            if (isset($configs[$mapelKey])) {
+                return $configs[$mapelKey];
+            }
+
+            if ($mapelTableKkm === null) {
+                $mpl = $this->db->table('mata_pelajaran')
+                    ->select('kkm')
+                    ->where('id', $mapelId)
+                    ->where('school_id', $schoolId)
+                    ->get()
+                    ->getRowArray();
+                if ($mpl && $mpl['kkm'] !== null) {
+                    $mapelTableKkm = (int) $mpl['kkm'];
+                }
+            }
+
+            if ($mapelTableKkm !== null) {
+                $schoolCfg['kkm'] = $mapelTableKkm;
+            }
+        }
+
+        return $schoolCfg;
+    }
+
+    /**
+     * @return array{ok: bool, error?: string}
+     */
+    public function saveConfig(
+        int $schoolId,
+        ?int $mapelId,
+        int $bobotFormatif,
+        int $bobotSumatif,
+        int $bobotProyek,
+        int $kkm,
+        string $pembulatan,
+        string $gayaPredikat
+    ): array {
+        if ($bobotFormatif < 0 || $bobotSumatif < 0 || $bobotProyek < 0) {
+            return ['ok' => false, 'error' => 'Bobot komponen tidak boleh bernilai negatif.'];
+        }
+        if (($bobotFormatif + $bobotSumatif + $bobotProyek) !== 100) {
+            return ['ok' => false, 'error' => 'Total bobot Formatif + Sumatif + Proyek wajib tepat 100%.'];
+        }
+        if ($kkm < 0 || $kkm > 100) {
+            return ['ok' => false, 'error' => 'Batas KKTP/KKM harus antara 0 hingga 100.'];
+        }
+        if (! array_key_exists($pembulatan, self::ROUNDING_MODES)) {
+            return ['ok' => false, 'error' => 'Mode pembulatan tidak valid.'];
+        }
+        if (! array_key_exists($gayaPredikat, self::PREDICATE_STYLES)) {
+            return ['ok' => false, 'error' => 'Format predikat tidak valid.'];
+        }
+
+        $scopeKey = 'SCHOOL';
+        $targetMapelId = null;
+
+        if ($mapelId !== null && $mapelId > 0) {
+            $ownedMapel = $this->db->table('mata_pelajaran')
+                ->where('id', $mapelId)
+                ->where('school_id', $schoolId)
+                ->get()
+                ->getRowArray();
+            if (! $ownedMapel) {
+                return ['ok' => false, 'error' => 'Mata pelajaran tidak ditemukan di sekolah Anda.'];
+            }
+            $scopeKey      = 'MAPEL_' . $mapelId;
+            $targetMapelId = $mapelId;
+        }
+
+        $now     = date('Y-m-d H:i:s');
+        $payload = [
+            'school_id'      => $schoolId,
+            'mapel_id'       => $targetMapelId,
+            'scope_key'      => $scopeKey,
+            'bobot_formatif' => $bobotFormatif,
+            'bobot_sumatif'  => $bobotSumatif,
+            'bobot_proyek'   => $bobotProyek,
+            'kkm'            => $kkm,
+            'pembulatan'     => $pembulatan,
+            'gaya_predikat'  => $gayaPredikat,
+            'updated_at'     => $now,
+        ];
+
+        $existing = $this->db->table('penilaian_konfigurasi')
+            ->where('school_id', $schoolId)
+            ->where('scope_key', $scopeKey)
+            ->get()
+            ->getRowArray();
+
+        $this->db->transBegin();
+        if ($existing) {
+            $this->db->table('penilaian_konfigurasi')
+                ->where('id', (int) $existing['id'])
+                ->where('school_id', $schoolId)
+                ->update($payload);
+        } else {
+            $payload['created_at'] = $now;
+            $this->db->table('penilaian_konfigurasi')->insert($payload);
+        }
+
+        if ($targetMapelId !== null) {
+            $this->db->table('mata_pelajaran')
+                ->where('id', $targetMapelId)
+                ->where('school_id', $schoolId)
+                ->update(['kkm' => $kkm]);
+        }
+
+        if ($this->db->transStatus() === false) {
+            $this->db->transRollback();
+
+            return ['ok' => false, 'error' => 'Gagal menyimpan konfigurasi penilaian.'];
+        }
+        $this->db->transCommit();
+
+        return ['ok' => true];
+    }
+
+    public function deleteMapelOverride(int $schoolId, int $mapelId): bool
+    {
+        if ($mapelId <= 0) {
+            return false;
+        }
+
+        return (bool) $this->db->table('penilaian_konfigurasi')
+            ->where('school_id', $schoolId)
+            ->where('scope_key', 'MAPEL_' . $mapelId)
+            ->delete();
+    }
+
+    /**
+     * @return float|false|null false jika format tidak valid / di luar 0-100, null jika kosong
+     */
+    public function parseScore(mixed $raw): float|false|null
+    {
+        if ($raw === null) {
+            return null;
+        }
+        $str = trim(str_replace(',', '.', (string) $raw));
+        if ($str === '' || $str === '-') {
+            return null;
+        }
+        if (! is_numeric($str)) {
+            return false;
+        }
+        $val = round((float) $str, 2);
+        if ($val < 0.0 || $val > 100.0) {
+            return false;
+        }
+
+        return $val;
+    }
+
+    public function applyRounding(float $val, string $mode): float
+    {
+        return match ($mode) {
+            'bulat'        => round($val, 0),
+            'satu_desimal' => round($val, 1),
+            'dua_desimal'  => round($val, 2),
+            'atas'         => (float) ceil($val),
+            'bawah'        => (float) floor($val),
+            default        => round($val, 0),
+        };
+    }
+
+    /**
+     * Menentukan predikat (A/B/C/D & label deskriptif) berbasis KKTP/KKM.
+     * Rentang tuntas [KKM..100] dibagi menjadi 3 interval setara (C, B, A); nilai < KKM = D (Perlu Bimbingan).
+     *
+     * @return array{huruf: ?string, label: ?string, tuntas: ?bool}
+     */
+    public function determinePredicate(?float $score, int $kkm = 75): array
+    {
+        if ($score === null) {
+            return ['huruf' => null, 'label' => null, 'tuntas' => null];
+        }
+
+        $kkm = max(0, min(100, $kkm));
+        if ($score < (float) $kkm) {
+            return ['huruf' => 'D', 'label' => 'Perlu Bimbingan', 'tuntas' => false];
+        }
+
+        if ($kkm >= 100) {
+            return ['huruf' => 'A', 'label' => 'Sangat Baik', 'tuntas' => true];
+        }
+
+        $step = (100 - $kkm) / 3;
+        $bMin = round($kkm + $step);
+        $aMin = round($kkm + ($step * 2));
+
+        if ($score >= $aMin) {
+            return ['huruf' => 'A', 'label' => 'Sangat Baik', 'tuntas' => true];
+        }
+        if ($score >= $bMin) {
+            return ['huruf' => 'B', 'label' => 'Baik', 'tuntas' => true];
+        }
+
+        return ['huruf' => 'C', 'label' => 'Cukup', 'tuntas' => true];
+    }
+
+    public function formatPredicateDisplay(?string $huruf, ?string $label, string $gaya = 'keduanya'): string
+    {
+        if ($huruf === null && $label === null) {
+            return '-';
+        }
+        $hurufStr = $huruf ?? '-';
+        $labelStr = $label ?? match ($hurufStr) {
+            'A'     => 'Sangat Baik',
+            'B'     => 'Baik',
+            'C'     => 'Cukup',
+            'D'     => 'Perlu Bimbingan',
+            default => '-',
+        };
+
+        return match ($gaya) {
+            'huruf'     => $hurufStr,
+            'deskripsi' => $labelStr,
+            default     => $hurufStr . ' — ' . $labelStr,
+        };
+    }
+
+    /**
+     * Menghitung nilai akhir berbobot dengan penanganan komponen kosong secara transparan.
+     * Komponen bernilai bobot > 0 wajib terisi agar `is_lengkap = true`.
+     * Jika baru sebagian terisi, nilai akhir dihitung proporsional atas bobot komponen yang terisi
+     * dengan status `sebagian` agar nilai kosong tidak dianggap 0.
+     *
+     * @return array{
+     *     nilai_akhir: ?float,
+     *     predikat: ?string,
+     *     predikat_label: ?string,
+     *     tuntas: ?bool,
+     *     is_lengkap: bool,
+     *     status_kelengkapan: string,
+     *     missing_components: list<string>,
+     *     kkm: int,
+     *     pembulatan: string
+     * }
+     */
+    public function calculateFinalScore(?float $formatif, ?float $sumatif, ?float $proyek, array $config): array
+    {
+        $wF   = max(0, (int) ($config['bobot_formatif'] ?? 40));
+        $wS   = max(0, (int) ($config['bobot_sumatif'] ?? 40));
+        $wP   = max(0, (int) ($config['bobot_proyek'] ?? 20));
+        $kkm  = (int) ($config['kkm'] ?? 75);
+        $mode = (string) ($config['pembulatan'] ?? 'bulat');
+
+        $components = [
+            ['label' => 'Formatif', 'val' => $formatif, 'weight' => $wF],
+            ['label' => 'Sumatif', 'val' => $sumatif, 'weight' => $wS],
+            ['label' => 'Proyek', 'val' => $proyek, 'weight' => $wP],
+        ];
+
+        $missing        = [];
+        $weightedSum    = 0.0;
+        $filledWeight   = 0;
+        $fallbackFilled = [];
+
+        foreach ($components as $comp) {
+            if ($comp['val'] !== null) {
+                $fallbackFilled[] = $comp['val'];
+            }
+            if ($comp['weight'] <= 0) {
+                continue;
+            }
+            if ($comp['val'] === null) {
+                $missing[] = $comp['label'];
+            } else {
+                $weightedSum  += $comp['val'] * $comp['weight'];
+                $filledWeight += $comp['weight'];
+            }
+        }
+
+        if ($filledWeight === 0 && $fallbackFilled === []) {
+            return [
+                'nilai_akhir'        => null,
+                'predikat'           => null,
+                'predikat_label'     => null,
+                'tuntas'             => null,
+                'is_lengkap'         => false,
+                'status_kelengkapan' => 'kosong',
+                'missing_components' => $missing,
+                'kkm'                => $kkm,
+                'pembulatan'         => $mode,
+            ];
+        }
+
+        if ($filledWeight > 0) {
+            $rawFinal = $weightedSum / $filledWeight;
+        } else {
+            $rawFinal = array_sum($fallbackFilled) / count($fallbackFilled);
+        }
+
+        $finalScore = $this->applyRounding($rawFinal, $mode);
+        $predInfo   = $this->determinePredicate($finalScore, $kkm);
+        $isComplete = ($missing === []);
+
+        return [
+            'nilai_akhir'        => $finalScore,
+            'predikat'           => $predInfo['huruf'],
+            'predikat_label'     => $predInfo['label'],
+            'tuntas'             => $predInfo['tuntas'],
+            'is_lengkap'         => $isComplete,
+            'status_kelengkapan' => $isComplete ? 'lengkap' : 'sebagian',
+            'missing_components' => $missing,
+            'kkm'                => $kkm,
+            'pembulatan'         => $mode,
+        ];
+    }
+
+    /**
+     * Sinkronkan nilai komponen legacy (tugas/uts/uas) dan modern (formatif/sumatif/proyek).
+     *
+     * @return array{
+     *     formatif: ?float,
+     *     sumatif: ?float,
+     *     proyek: ?float,
+     *     tugas: ?float,
+     *     uts: ?float,
+     *     uas: ?float
+     * }
+     */
+    public function normalizeIncomingComponents(array $input, bool $hasLegacyInputs = false): array
+    {
+        $formatif = $this->parseScore($input['formatif'] ?? null);
+        $sumatif  = $this->parseScore($input['sumatif'] ?? null);
+        $proyek   = $this->parseScore($input['proyek'] ?? null);
+
+        $tugas = $this->parseScore($input['tugas'] ?? null);
+        $uts   = $this->parseScore($input['uts'] ?? null);
+        $uas   = $this->parseScore($input['uas'] ?? null);
+
+        if ($hasLegacyInputs) {
+            if ($formatif === null && $tugas !== null && $tugas !== false) {
+                $formatif = $tugas;
+            }
+            if ($sumatif === null && ($uts !== null || $uas !== null) && $uts !== false && $uas !== false) {
+                if ($uts !== null && $uas !== null) {
+                    $sumatif = round(($uts + $uas) / 2, 2);
+                } else {
+                    $sumatif = $uas ?? $uts;
+                }
+            }
+        }
+
+        if ($tugas === null && $formatif !== null && $formatif !== false) {
+            $tugas = $formatif;
+        }
+        if ($uts === null && $uas === null && $sumatif !== null && $sumatif !== false) {
+            $uts = $sumatif;
+            $uas = $sumatif;
+        }
+
+        return [
+            'formatif' => $formatif,
+            'sumatif'  => $sumatif,
+            'proyek'   => $proyek,
+            'tugas'    => $tugas,
+            'uts'      => $uts,
+            'uas'      => $uas,
+        ];
+    }
+
+    public function buildCombinedCatatan(?string $keunggulan, ?string $peningkatan, ?string $manual = null): ?string
+    {
+        $keunggulan  = trim((string) $keunggulan);
+        $peningkatan = trim((string) $peningkatan);
+        $manual      = trim((string) $manual);
+
+        if ($manual !== '') {
+            return mb_substr($manual, 0, 255);
+        }
+
+        $parts = [];
+        if ($keunggulan !== '') {
+            $parts[] = $keunggulan;
+        }
+        if ($peningkatan !== '') {
+            $parts[] = $peningkatan;
+        }
+        if ($parts === []) {
+            return null;
+        }
+
+        return mb_substr(implode(' ', $parts), 0, 255);
+    }
+
+    /**
+     * Template bantuan kalimat deskripsi capaian kompetensi berdasarkan predikat (A/B/C/D).
+     *
+     * @return array<string, array{keunggulan: list<string>, peningkatan: list<string>}>
+     */
+    public function getDescriptionTemplates(): array
+    {
+        return [
+            'A' => [
+                'keunggulan' => [
+                    'Menunjukkan penguasaan sangat baik dan mendalam pada seluruh kompetensi dasar {mapel}, mampu menyelesaikan proyek/evaluasi secara mandiri serta kreatif.',
+                    'Sangat menonjol dalam pemahaman konsep {mapel}, aktif berdiskusi di kelas, dan konsisten memperoleh hasil di atas KKTP.',
+                ],
+                'peningkatan' => [
+                    'Pertahankan semangat belajar serta terus eksplorasi soal pengayaan dan studi kasus lanjutan pada mata pelajaran {mapel}.',
+                    'Terus kembangkan kemampuan analisis kritis dan berbagi pemahaman bersama teman sebaya.',
+                ],
+            ],
+            'B' => [
+                'keunggulan' => [
+                    'Menunjukkan penguasaan yang baik pada sebagian besar materi inti {mapel} dan tertib menyelesaikan tugas formatif.',
+                    'Mampu memahami konsep utama {mapel} dengan baik serta berpartisipasi aktif dalam aktivitas praktik/kelas.',
+                ],
+                'peningkatan' => [
+                    'Tingkatkan ketelitian saat mengerjakan evaluasi sumatif agar seluruh materi {mapel} dapat dikuasai secara maksimal.',
+                    'Perbanyak latihan soal aplikasi pada bab {mapel} yang memerlukan penalaran bertahap.',
+                ],
+            ],
+            'C' => [
+                'keunggulan' => [
+                    'Cukup baik dalam memahami konsep dasar mata pelajaran {mapel} dan menyelesaikan latihan terstruktur dengan arahan guru.',
+                    'Menunjukkan kemajuan pada kompetensi dasar {mapel} terutama pada tugas harian dan aktivitas kelas.',
+                ],
+                'peningkatan' => [
+                    'Perlu lebih konsisten mengulang materi {mapel} secara mandiri dan menanyakan bagian yang belum dipahami sebelum evaluasi sumatif.',
+                    'Disarankan meningkatkan fokus dalam penyelesaian tugas proyek dan latihan pemecahan masalah.',
+                ],
+            ],
+            'D' => [
+                'keunggulan' => [
+                    'Mulai mengenali konsep awal pada mata pelajaran {mapel} dengan pendampingan langsung selama pembelajaran di kelas.',
+                ],
+                'peningkatan' => [
+                    'Membutuhkan bimbingan intensif dan program remedial pada kompetensi fundamental {mapel} agar mencapai batas ketuntasan KKTP.',
+                    'Perlu kedisiplinan dalam mengumpulkan tugas formatif tepat waktu serta latihan bertahap bersama guru dan orang tua.',
+                ],
+            ],
+        ];
+    }
+
+    public function getPeriodStatus(int $schoolId, int $taId): array
+    {
+        $row = null;
+        if ($taId > 0) {
+            $row = $this->db->table('penilaian_periode_status ps')
+                ->select('ps.*, u.username as locked_by_name')
+                ->join('users u', 'u.id = ps.locked_by_user_id', 'left')
+                ->where('ps.school_id', $schoolId)
+                ->where('ps.tahun_ajaran_id', $taId)
+                ->get()
+                ->getRowArray();
+        }
+
+        $status = $row['status'] ?? 'draft';
+
+        return [
+            'status'         => $status,
+            'is_locked'      => $status === 'final',
+            'locked_at'      => $row['locked_at'] ?? null,
+            'locked_by_name' => $row['locked_by_name'] ?? null,
+            'unlocked_at'    => $row['unlocked_at'] ?? null,
+            'catatan_kunci'  => $row['catatan_kunci'] ?? null,
+        ];
+    }
+
+    /**
+     * @return array{ok: bool, error?: string, incomplete_count?: int}
+     */
+    public function setPeriodStatus(
+        int $schoolId,
+        int $taId,
+        string $status,
+        int $userId,
+        ?string $catatan = null,
+        bool $allowWithIncomplete = true
+    ): array {
+        if (! in_array($status, ['draft', 'final'], true)) {
+            return ['ok' => false, 'error' => 'Status periode penilaian tidak valid.'];
+        }
+
+        $ta = $this->db->table('tahun_ajaran')
+            ->where('id', $taId)
+            ->where('school_id', $schoolId)
+            ->get()
+            ->getRowArray();
+        if (! $ta) {
+            return ['ok' => false, 'error' => 'Tahun ajaran tidak ditemukan pada sekolah ini.'];
+        }
+
+        $incompleteCount = (int) $this->db->table('nilai_siswa')
+            ->where('school_id', $schoolId)
+            ->where('tahun_ajaran_id', $taId)
+            ->where('is_lengkap', 0)
+            ->countAllResults();
+
+        if ($status === 'final' && ! $allowWithIncomplete && $incompleteCount > 0) {
+            return [
+                'ok'               => false,
+                'incomplete_count' => $incompleteCount,
+                'error'            => "Masih terdapat {$incompleteCount} baris nilai yang komponennya belum lengkap.",
+            ];
+        }
+
+        $now     = date('Y-m-d H:i:s');
+        $note    = trim((string) $catatan) !== '' ? mb_substr(trim((string) $catatan), 0, 255) : null;
+        $existing = $this->db->table('penilaian_periode_status')
+            ->where('school_id', $schoolId)
+            ->where('tahun_ajaran_id', $taId)
+            ->get()
+            ->getRowArray();
+
+        $data = [
+            'school_id'       => $schoolId,
+            'tahun_ajaran_id' => $taId,
+            'status'          => $status,
+            'catatan_kunci'   => $note,
+            'updated_at'      => $now,
+        ];
+
+        if ($status === 'final') {
+            $data['locked_at']         = $now;
+            $data['locked_by_user_id'] = $userId;
+        } else {
+            $data['unlocked_at']         = $now;
+            $data['unlocked_by_user_id'] = $userId;
+        }
+
+        $this->db->transBegin();
+        if ($existing) {
+            $this->db->table('penilaian_periode_status')
+                ->where('id', (int) $existing['id'])
+                ->where('school_id', $schoolId)
+                ->update($data);
+        } else {
+            $data['created_at'] = $now;
+            $this->db->table('penilaian_periode_status')->insert($data);
+        }
+
+        $this->db->table('nilai_siswa')
+            ->where('school_id', $schoolId)
+            ->where('tahun_ajaran_id', $taId)
+            ->update(['status_nilai' => $status, 'updated_at' => $now]);
+
+        if ($this->db->transStatus() === false) {
+            $this->db->transRollback();
+
+            return ['ok' => false, 'error' => 'Gagal memperbarui status periode penilaian.'];
+        }
+        $this->db->transCommit();
+
+        return ['ok' => true, 'incomplete_count' => $incompleteCount];
+    }
+
+    public function getSiswaPeriodeRecap(int $schoolId, int $siswaId, int $taId): array
+    {
+        $recap = $this->db->table('nilai_periode_siswa')
+            ->where('school_id', $schoolId)
+            ->where('siswa_id', $siswaId)
+            ->where('tahun_ajaran_id', $taId)
+            ->get()
+            ->getRowArray();
+
+        $ekskul = $this->db->table('nilai_ekstrakurikuler')
+            ->where('school_id', $schoolId)
+            ->where('siswa_id', $siswaId)
+            ->where('tahun_ajaran_id', $taId)
+            ->orderBy('id', 'ASC')
+            ->get()
+            ->getResultArray();
+
+        return [
+            'sakit'              => (int) ($recap['sakit'] ?? 0),
+            'izin'               => (int) ($recap['izin'] ?? 0),
+            'tanpa_keterangan'   => (int) ($recap['tanpa_keterangan'] ?? 0),
+            'sikap_spiritual'    => (string) ($recap['sikap_spiritual'] ?? 'Baik'),
+            'sikap_sosial'       => (string) ($recap['sikap_sosial'] ?? 'Baik'),
+            'catatan_sikap'      => (string) ($recap['catatan_sikap'] ?? ''),
+            'catatan_wali_kelas' => (string) ($recap['catatan_wali_kelas'] ?? ''),
+            'keputusan_periode'  => (string) ($recap['keputusan_periode'] ?? ''),
+            'ekstrakurikuler'    => $ekskul,
+        ];
+    }
+
+    public function getKelasPeriodeRecaps(int $schoolId, int $taId, array $siswaIds): array
+    {
+        if ($siswaIds === [] || $taId <= 0) {
+            return [];
+        }
+
+        $recapRows = $this->db->table('nilai_periode_siswa')
+            ->where('school_id', $schoolId)
+            ->where('tahun_ajaran_id', $taId)
+            ->whereIn('siswa_id', $siswaIds)
+            ->get()
+            ->getResultArray();
+
+        $ekskulRows = $this->db->table('nilai_ekstrakurikuler')
+            ->where('school_id', $schoolId)
+            ->where('tahun_ajaran_id', $taId)
+            ->whereIn('siswa_id', $siswaIds)
+            ->orderBy('id', 'ASC')
+            ->get()
+            ->getResultArray();
+
+        $map = [];
+        foreach ($siswaIds as $sid) {
+            $map[(int) $sid] = [
+                'sakit'              => 0,
+                'izin'               => 0,
+                'tanpa_keterangan'   => 0,
+                'sikap_spiritual'    => 'Baik',
+                'sikap_sosial'       => 'Baik',
+                'catatan_sikap'      => '',
+                'catatan_wali_kelas' => '',
+                'keputusan_periode'  => '',
+                'ekstrakurikuler'    => [],
+            ];
+        }
+
+        foreach ($recapRows as $row) {
+            $sid = (int) $row['siswa_id'];
+            if (! isset($map[$sid])) {
+                continue;
+            }
+            $map[$sid]['sakit']              = (int) $row['sakit'];
+            $map[$sid]['izin']               = (int) $row['izin'];
+            $map[$sid]['tanpa_keterangan']   = (int) $row['tanpa_keterangan'];
+            $map[$sid]['sikap_spiritual']    = (string) ($row['sikap_spiritual'] ?? 'Baik');
+            $map[$sid]['sikap_sosial']       = (string) ($row['sikap_sosial'] ?? 'Baik');
+            $map[$sid]['catatan_sikap']      = (string) ($row['catatan_sikap'] ?? '');
+            $map[$sid]['catatan_wali_kelas'] = (string) ($row['catatan_wali_kelas'] ?? '');
+            $map[$sid]['keputusan_periode']  = (string) ($row['keputusan_periode'] ?? '');
+        }
+
+        foreach ($ekskulRows as $ek) {
+            $sid = (int) $ek['siswa_id'];
+            if (isset($map[$sid])) {
+                $map[$sid]['ekstrakurikuler'][] = $ek;
+            }
+        }
+
+        return $map;
+    }
+
+    /**
+     * @return array{ok: bool, error?: string}
+     */
+    public function saveSiswaPeriodeRecap(
+        int $schoolId,
+        int $taId,
+        int $siswaId,
+        ?int $kelasId,
+        array $data,
+        int $userId
+    ): array {
+        $siswa = $this->db->table('siswa')
+            ->select('id')
+            ->where('id', $siswaId)
+            ->where('school_id', $schoolId)
+            ->get()
+            ->getRowArray();
+        if (! $siswa) {
+            return ['ok' => false, 'error' => 'Siswa tidak ditemukan pada sekolah ini.'];
+        }
+
+        $ta = $this->db->table('tahun_ajaran')
+            ->select('id')
+            ->where('id', $taId)
+            ->where('school_id', $schoolId)
+            ->get()
+            ->getRowArray();
+        if (! $ta) {
+            return ['ok' => false, 'error' => 'Tahun ajaran tidak ditemukan pada sekolah ini.'];
+        }
+
+        $sakit = max(0, (int) ($data['sakit'] ?? 0));
+        $izin  = max(0, (int) ($data['izin'] ?? 0));
+        $alpa  = max(0, (int) ($data['tanpa_keterangan'] ?? 0));
+
+        $sikapSpiritual = mb_substr(trim((string) ($data['sikap_spiritual'] ?? '')), 0, 50) ?: null;
+        $sikapSosial    = mb_substr(trim((string) ($data['sikap_sosial'] ?? '')), 0, 50) ?: null;
+        $catatanSikap   = trim((string) ($data['catatan_sikap'] ?? '')) ?: null;
+        $catatanWali    = trim((string) ($data['catatan_wali_kelas'] ?? '')) ?: null;
+        $keputusan      = mb_substr(trim((string) ($data['keputusan_periode'] ?? '')), 0, 100) ?: null;
+
+        $now      = date('Y-m-d H:i:s');
+        $existing = $this->db->table('nilai_periode_siswa')
+            ->where('school_id', $schoolId)
+            ->where('siswa_id', $siswaId)
+            ->where('tahun_ajaran_id', $taId)
+            ->get()
+            ->getRowArray();
+
+        $row = [
+            'school_id'          => $schoolId,
+            'tahun_ajaran_id'    => $taId,
+            'kelas_id'           => $kelasId,
+            'siswa_id'           => $siswaId,
+            'sakit'              => $sakit,
+            'izin'               => $izin,
+            'tanpa_keterangan'   => $alpa,
+            'sikap_spiritual'    => $sikapSpiritual,
+            'sikap_sosial'       => $sikapSosial,
+            'catatan_sikap'      => $catatanSikap,
+            'catatan_wali_kelas' => $catatanWali,
+            'keputusan_periode'  => $keputusan,
+            'updated_by_user_id' => $userId,
+            'updated_at'         => $now,
+        ];
+
+        $this->db->transBegin();
+        if ($existing) {
+            $this->db->table('nilai_periode_siswa')
+                ->where('id', (int) $existing['id'])
+                ->where('school_id', $schoolId)
+                ->update($row);
+        } else {
+            $row['created_at'] = $now;
+            $this->db->table('nilai_periode_siswa')->insert($row);
+        }
+
+        if (array_key_exists('ekstrakurikuler', $data) && is_array($data['ekstrakurikuler'])) {
+            $this->db->table('nilai_ekstrakurikuler')
+                ->where('school_id', $schoolId)
+                ->where('siswa_id', $siswaId)
+                ->where('tahun_ajaran_id', $taId)
+                ->delete();
+
+            foreach ($data['ekstrakurikuler'] as $item) {
+                if (! is_array($item)) {
+                    continue;
+                }
+                $nama = mb_substr(trim((string) ($item['nama_ekskul'] ?? '')), 0, 100);
+                if ($nama === '') {
+                    continue;
+                }
+                $pred = mb_substr(trim((string) ($item['predikat'] ?? 'Baik')), 0, 40) ?: 'Baik';
+                $ket  = mb_substr(trim((string) ($item['keterangan'] ?? '')), 0, 255) ?: null;
+
+                $this->db->table('nilai_ekstrakurikuler')->insert([
+                    'school_id'       => $schoolId,
+                    'tahun_ajaran_id' => $taId,
+                    'siswa_id'        => $siswaId,
+                    'nama_ekskul'     => $nama,
+                    'predikat'        => $pred,
+                    'keterangan'      => $ket,
+                    'created_at'      => $now,
+                    'updated_at'      => $now,
+                ]);
+            }
+        }
+
+        if ($this->db->transStatus() === false) {
+            $this->db->transRollback();
+
+            return ['ok' => false, 'error' => 'Gagal menyimpan rekap kehadiran, sikap, & ekstrakurikuler siswa.'];
+        }
+        $this->db->transCommit();
+
+        return ['ok' => true];
+    }
+
+    /**
+     * Bangun payload lengkap Rapor Siswa (akademik, deskripsi capaian, kehadiran, sikap, ekskul, catatan wali, status kunci)
+     * untuk dikonsumsi oleh cetak Rapor PDF A4 maupun endpoint JSON.
+     */
+    public function buildRaporPayload(int $schoolId, int $siswaId, int $taId): ?array
+    {
+        $siswa = $this->db->table('siswa')
+            ->where('id', $siswaId)
+            ->where('school_id', $schoolId)
+            ->get()
+            ->getRowArray();
+        if (! $siswa) {
+            return null;
+        }
+
+        $school = $this->db->table('schools')
+            ->select('id, nama_sekolah, kode_sekolah, alamat_sekolah, no_telp, email_sekolah')
+            ->where('id', $schoolId)
+            ->get()
+            ->getRowArray();
+
+        $tahunCetak = $taId > 0
+            ? $this->db->table('tahun_ajaran')->where('id', $taId)->where('school_id', $schoolId)->get()->getRowArray()
+            : $this->db->table('tahun_ajaran')->where('school_id', $schoolId)->where('is_aktif', 1)->get()->getRowArray();
+
+        $effectiveTaId = (int) ($tahunCetak['id'] ?? $taId);
+
+        $kelasAktif = null;
+        if ($effectiveTaId > 0) {
+            $kelasAktif = $this->db->table('penempatan_kelas pk')
+                ->select('pk.kelas_id, k.nama_kelas, g.id as wali_guru_id, g.nama as wali_kelas, g.nip as wali_nip, g.ttd_digital as wali_ttd, g.updated_at as wali_updated_at')
+                ->join('kelas k', 'k.id = pk.kelas_id AND k.school_id = pk.school_id', 'inner')
+                ->join('guru g', 'g.id = k.wali_kelas_guru_id AND g.school_id = pk.school_id', 'left')
+                ->where('pk.school_id', $schoolId)
+                ->where('pk.siswa_id', $siswaId)
+                ->where('pk.tahun_ajaran_id', $effectiveTaId)
+                ->get()
+                ->getRowArray();
+        }
+
+        $nilaiBuilder = $this->db->table('nilai_siswa n')
+            ->select('n.*, m.kode_mapel, m.nama_mapel, m.kkm, g.nama as nama_guru')
+            ->join('mata_pelajaran m', 'm.id = n.mapel_id AND m.school_id = n.school_id', 'inner')
+            ->join('guru g', 'g.id = n.guru_id AND g.school_id = n.school_id', 'left')
+            ->where('n.school_id', $schoolId)
+            ->where('n.siswa_id', $siswaId)
+            ->orderBy('m.nama_mapel', 'ASC');
+
+        if ($effectiveTaId > 0) {
+            $nilaiBuilder->where('n.tahun_ajaran_id', $effectiveTaId);
+        }
+
+        $rawNilai   = $nilaiBuilder->get()->getResultArray();
+        $allConfigs = $this->getAllConfigsIndexed($schoolId);
+
+        $nilaiList        = [];
+        $totalNilai       = 0.0;
+        $countNilai       = 0;
+        $incompleteCount  = 0;
+
+        foreach ($rawNilai as $row) {
+            $mapelId = (int) $row['mapel_id'];
+            $cfg     = $this->getEffectiveConfig($schoolId, $mapelId, $allConfigs, $row['kkm'] !== null ? (int) $row['kkm'] : null);
+
+            $formatif = $row['nilai_formatif'] !== null ? (float) $row['nilai_formatif'] : ($row['nilai_tugas'] !== null ? (float) $row['nilai_tugas'] : null);
+            $sumatif  = $row['nilai_sumatif'] !== null ? (float) $row['nilai_sumatif'] : ($row['nilai_uas'] !== null ? (float) $row['nilai_uas'] : ($row['nilai_uts'] !== null ? (float) $row['nilai_uts'] : null));
+            $proyek   = $row['nilai_proyek'] !== null ? (float) $row['nilai_proyek'] : null;
+
+            $calc = $this->calculateFinalScore($formatif, $sumatif, $proyek, $cfg);
+
+            $nilaiAkhir = $row['nilai_akhir'] !== null ? (float) $row['nilai_akhir'] : $calc['nilai_akhir'];
+            $dynPred    = $this->determinePredicate($nilaiAkhir, (int) $cfg['kkm']);
+            $predHuruf  = $dynPred['huruf'] ?? ($row['predikat'] ?: $calc['predikat']);
+            $predLabel  = $dynPred['label'] ?? ($row['predikat_label'] ?: $calc['predikat_label']);
+            $isLengkap  = ($calc['missing_components'] === []) && (! isset($row['is_lengkap']) || (int) $row['is_lengkap'] === 1);
+
+            if (! $isLengkap) {
+                $incompleteCount++;
+            }
+            if ($nilaiAkhir !== null) {
+                $totalNilai += $nilaiAkhir;
+                $countNilai++;
+            }
+
+            $keunggulan  = trim((string) ($row['deskripsi_keunggulan'] ?? ''));
+            $peningkatan = trim((string) ($row['deskripsi_peningkatan'] ?? ''));
+            $catatan     = trim((string) ($row['catatan'] ?? ''));
+
+            $row['kkm_efektif']           = (int) $cfg['kkm'];
+            $row['bobot_efektif']         = [
+                'formatif' => (int) $cfg['bobot_formatif'],
+                'sumatif'  => (int) $cfg['bobot_sumatif'],
+                'proyek'   => (int) $cfg['bobot_proyek'],
+            ];
+            $row['nilai_formatif']        = $formatif;
+            $row['nilai_sumatif']         = $sumatif;
+            $row['nilai_proyek']          = $proyek;
+            $row['nilai_akhir']           = $nilaiAkhir;
+            $row['predikat']              = $predHuruf;
+            $row['predikat_label']        = $predLabel;
+            $row['predikat_tampil']       = $this->formatPredicateDisplay($predHuruf, $predLabel, (string) $cfg['gaya_predikat']);
+            $row['is_lengkap']            = $isLengkap ? 1 : 0;
+            $row['missing_components']    = $calc['missing_components'];
+            $row['deskripsi_keunggulan']  = $keunggulan;
+            $row['deskripsi_peningkatan'] = $peningkatan;
+            $row['deskripsi_rapor']       = $this->buildRaporDescription($keunggulan, $peningkatan, $catatan);
+
+            $nilaiList[] = $row;
+        }
+
+        $rataRata     = $countNilai > 0 ? round($totalNilai / $countNilai, 2) : null;
+        $schoolDefCfg = $this->getSchoolDefaultConfig($schoolId);
+        $avgPred      = $this->determinePredicate($rataRata, (int) $schoolDefCfg['kkm']);
+        $periodeStat  = $this->getPeriodStatus($schoolId, $effectiveTaId);
+        $recap        = $effectiveTaId > 0
+            ? $this->getSiswaPeriodeRecap($schoolId, $siswaId, $effectiveTaId)
+            : [
+                'sakit'              => 0,
+                'izin'               => 0,
+                'tanpa_keterangan'   => 0,
+                'sikap_spiritual'    => 'Baik',
+                'sikap_sosial'       => 'Baik',
+                'catatan_sikap'      => '',
+                'catatan_wali_kelas' => '',
+                'keputusan_periode'  => '',
+                'ekstrakurikuler'    => [],
+            ];
+
+        return [
+            'school'         => $school,
+            'siswa'          => $siswa,
+            'tahun_ajaran'   => $tahunCetak,
+            'kelas'          => $kelasAktif,
+            'periode_status' => $periodeStat,
+            'konfigurasi'    => $schoolDefCfg,
+            'nilai_mapel'    => $nilaiList,
+            'ringkasan'      => [
+                'jumlah_mapel'         => count($nilaiList),
+                'jumlah_dinilai'       => $countNilai,
+                'jumlah_belum_lengkap' => $incompleteCount,
+                'total_nilai'          => round($totalNilai, 2),
+                'rata_rata'            => $rataRata,
+                'predikat_rata'        => $avgPred['huruf'],
+                'predikat_rata_label'  => $avgPred['label'],
+            ],
+            'kehadiran' => [
+                'sakit'            => $recap['sakit'],
+                'izin'             => $recap['izin'],
+                'tanpa_keterangan' => $recap['tanpa_keterangan'],
+            ],
+            'sikap' => [
+                'spiritual' => $recap['sikap_spiritual'],
+                'sosial'    => $recap['sikap_sosial'],
+                'catatan'   => $recap['catatan_sikap'],
+            ],
+            'ekstrakurikuler'    => $recap['ekstrakurikuler'],
+            'catatan_wali_kelas' => $recap['catatan_wali_kelas'],
+            'keputusan_periode'  => $recap['keputusan_periode'],
+            'generated_at'       => date('c'),
+        ];
+    }
+
+    private function normalizeConfigRow(array $row, string $source): array
+    {
+        return [
+            'id'             => (int) $row['id'],
+            'school_id'      => (int) $row['school_id'],
+            'mapel_id'       => $row['mapel_id'] !== null ? (int) $row['mapel_id'] : null,
+            'scope_key'      => (string) $row['scope_key'],
+            'bobot_formatif' => (int) $row['bobot_formatif'],
+            'bobot_sumatif'  => (int) $row['bobot_sumatif'],
+            'bobot_proyek'   => (int) $row['bobot_proyek'],
+            'kkm'            => (int) $row['kkm'],
+            'pembulatan'     => (string) $row['pembulatan'],
+            'gaya_predikat'  => (string) $row['gaya_predikat'],
+            'source'         => $source,
+        ];
+    }
+
+    private function buildRaporDescription(string $keunggulan, string $peningkatan, string $catatan): string
+    {
+        $parts = [];
+        if ($keunggulan !== '') {
+            $parts[] = 'Capaian Unggul: ' . $keunggulan;
+        }
+        if ($peningkatan !== '') {
+            $parts[] = 'Perlu Ditingkatkan: ' . $peningkatan;
+        }
+        if ($parts !== []) {
+            return implode("\n", $parts);
+        }
+
+        return $catatan !== '' ? $catatan : '-';
+    }
+}
