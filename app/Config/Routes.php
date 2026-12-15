@@ -80,6 +80,11 @@ $routes->group('admin', ['filter' => 'role:admin'], static function (RouteCollec
     // Guru
     $routes->get('guru', 'Admin\Guru::index');
     $routes->get('guru/search', 'Admin\Guru::search');
+    $routes->get('guru/import', 'Admin\Guru::importForm');
+    $routes->get('guru/import/template', 'Admin\Guru::downloadImportTemplate');
+    $routes->get('guru/import/export-gagal', 'Admin\Guru::exportFailedImport');
+    $routes->post('guru/import/preview', 'Admin\Guru::importPreview');
+    $routes->post('guru/import/commit', 'Admin\Guru::importCommit');
     $routes->get('guru/preview-nip', 'Admin\Guru::previewNip');
     $routes->get('guru/check-nip', 'Admin\Guru::checkNip');
     $routes->get('guru/edit/(:num)', 'Admin\Guru::edit/$1');
@@ -102,6 +107,7 @@ $routes->group('admin', ['filter' => 'role:admin'], static function (RouteCollec
     $routes->get('siswa/search', 'Admin\Siswa::search');
     $routes->get('siswa/import', 'Admin\Siswa::importForm');
     $routes->get('siswa/import/template', 'Admin\Siswa::downloadImportTemplate');
+    $routes->get('siswa/import/export-gagal', 'Admin\Siswa::exportFailedImport');
     $routes->post('siswa/import/preview', 'Admin\Siswa::importPreview');
     $routes->post('siswa/import/commit', 'Admin\Siswa::importCommit');
     $routes->get('siswa/edit/(:num)', 'Admin\Siswa::edit/$1');

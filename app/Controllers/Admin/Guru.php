@@ -2,7 +2,9 @@
 
 namespace App\Controllers\Admin;
 
+use App\Libraries\GtmSpreadsheetReader;
 use App\Libraries\GuruCatalog;
+use App\Libraries\GuruImportService;
 
 class Guru extends BaseAdminController
 {
@@ -137,6 +139,216 @@ class Guru extends BaseAdminController
             'defaultTahun' => $defaultTahun,
             'selectedBank' => GuruCatalog::normalizeSelectedBank($guru['nama_bank'] ?? ''),
         ]);
+    }
+
+    public function importForm()
+    {
+        if ($this->request->getGet('reset') === '1') {
+            $this->clearStagedImportPayload('guru_import');
+
+            return redirect()->to(site_url('admin/guru/import'))
+                ->with('success', 'Preview import guru dibatalkan.');
+        }
+
+        $staged   = $this->loadStagedImportPayload('guru_import');
+        $headers  = [];
+        $fileName = '';
+        $detect   = null;
+        $preview  = null;
+
+        if ($staged !== null) {
+            $headers  = $staged['headers'] ?? [];
+            $fileName = (string) ($staged['filename'] ?? '');
+            $detect   = $staged['detect'] ?? GuruImportService::detectColumnMapping($headers);
+            $preview  = $staged['preview'] ?? null;
+        }
+
+        return view('admin/guru/import', [
+            'title'           => 'Import Data Guru (Excel / CSV)',
+            'activeMenu'      => 'guru',
+            'headers'         => $headers,
+            'fileName'        => $fileName,
+            'detect'          => $detect,
+            'preview'         => $preview,
+            'importSummary'   => session()->getFlashdata('guru_import_summary'),
+            'hasFailedExport' => $this->loadStagedImportPayload('guru_import_failed') !== null,
+        ]);
+    }
+
+    public function downloadImportTemplate()
+    {
+        $format = strtolower(trim((string) ($this->request->getGet('format') ?? 'xlsx')));
+
+        if ($format === 'csv') {
+            $csv = GuruImportService::buildCsvTemplate();
+
+            return $this->response
+                ->setHeader('Content-Type', 'text/csv; charset=UTF-8')
+                ->setHeader('Content-Disposition', 'attachment; filename="template_import_guru_anjana.csv"')
+                ->setBody($csv);
+        }
+
+        $xlsx = GuruImportService::buildXlsxTemplate();
+        if ($xlsx === null) {
+            $csv = GuruImportService::buildCsvTemplate();
+
+            return $this->response
+                ->setHeader('Content-Type', 'text/csv; charset=UTF-8')
+                ->setHeader('Content-Disposition', 'attachment; filename="template_import_guru_anjana.csv"')
+                ->setBody($csv);
+        }
+
+        return $this->response
+            ->setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+            ->setHeader('Content-Disposition', 'attachment; filename="template_import_guru_anjana.xlsx"')
+            ->setBody($xlsx);
+    }
+
+    public function importPreview()
+    {
+        $isRemap = $this->request->getPost('action_remap') === '1';
+
+        if ($isRemap) {
+            $staged = $this->loadStagedImportPayload('guru_import');
+            if ($staged === null) {
+                return redirect()->to(site_url('admin/guru/import'))
+                    ->with('error', 'Sesi preview import sudah berakhir. Silakan unggah ulang file Excel/CSV Anda.');
+            }
+
+            $headers   = $staged['headers'] ?? [];
+            $rawRows   = $staged['raw_rows'] ?? [];
+            $fileName  = (string) ($staged['filename'] ?? '');
+            $overrides = $this->request->getPost('map');
+            $overrides = is_array($overrides) ? $overrides : [];
+        } else {
+            $file = $this->request->getFile('file_import');
+            if (! $file || ! $file->isValid() || $file->getError() === UPLOAD_ERR_NO_FILE) {
+                return redirect()->to(site_url('admin/guru/import'))
+                    ->with('error', 'Pilih file Excel (.xlsx/.xls) atau .csv terlebih dahulu.');
+            }
+
+            if ($file->getSize() > 5 * 1024 * 1024) {
+                return redirect()->to(site_url('admin/guru/import'))
+                    ->with('error', 'Ukuran file maksimal 5 MB.');
+            }
+
+            $ext = strtolower((string) $file->getClientExtension());
+            if (! in_array($ext, ['xlsx', 'xls', 'csv', 'tsv', 'txt'], true)) {
+                return redirect()->to(site_url('admin/guru/import'))
+                    ->with('error', 'Format file harus .xlsx, .xls, atau .csv.');
+            }
+
+            $parsed = GtmSpreadsheetReader::readAssoc($file->getTempName(), $ext, 2000);
+            if ($parsed['error'] !== null) {
+                return redirect()->to(site_url('admin/guru/import'))
+                    ->with('error', $parsed['error']);
+            }
+            if ($parsed['rows'] === []) {
+                return redirect()->to(site_url('admin/guru/import'))
+                    ->with('error', 'File tidak berisi baris data guru untuk diimpor.');
+            }
+
+            $headers   = $parsed['headers'];
+            $rawRows   = $parsed['rows'];
+            $fileName  = (string) $file->getClientName();
+            $overrides = [];
+        }
+
+        $detect  = GuruImportService::detectColumnMapping($headers, $overrides);
+        $preview = GuruImportService::buildPreview(
+            $this->db,
+            $this->schoolId,
+            $headers,
+            $rawRows,
+            $detect['mapping']
+        );
+
+        $this->saveStagedImportPayload('guru_import', [
+            'filename' => $fileName,
+            'headers'  => $headers,
+            'raw_rows' => $rawRows,
+            'detect'   => $detect,
+            'preview'  => $preview,
+        ]);
+
+        return redirect()->to(site_url('admin/guru/import'));
+    }
+
+    public function importCommit()
+    {
+        $staged = $this->loadStagedImportPayload('guru_import');
+        if ($staged === null) {
+            return redirect()->to(site_url('admin/guru/import'))
+                ->with('error', 'Data preview tidak ditemukan atau sudah kedaluwarsa. Unggah ulang file Anda.');
+        }
+
+        $detect  = $staged['detect'] ?? ['needsManualMapping' => true];
+        $preview = $staged['preview'] ?? ['validRows' => [], 'invalidCount' => 0, 'totalCount' => 0];
+        if (! empty($detect['needsManualMapping'])) {
+            return redirect()->to(site_url('admin/guru/import'))
+                ->with('error', 'Pilih kolom Nama Lengkap Guru terlebih dahulu sebelum melakukan import.');
+        }
+
+        $validRows = $preview['validRows'] ?? [];
+        if ($validRows === []) {
+            return redirect()->to(site_url('admin/guru/import'))
+                ->with('error', 'Tidak ada baris valid untuk diimpor.');
+        }
+
+        $result     = GuruImportService::executeBatchImport($this->db, $this->schoolId, $validRows);
+        $failedRows = array_merge((array) ($preview['invalidRows'] ?? []), (array) ($result['skippedRows'] ?? []));
+        $totalSkip  = count($failedRows);
+
+        $this->clearStagedImportPayload('guru_import');
+
+        if ($failedRows !== []) {
+            $this->saveStagedImportPayload('guru_import_failed', [
+                'filename' => (string) ($staged['filename'] ?? ''),
+                'rows'     => $failedRows,
+            ]);
+        } else {
+            $this->clearStagedImportPayload('guru_import_failed');
+        }
+
+        return redirect()->to(site_url('admin/guru/import'))
+            ->with('guru_import_summary', [
+                'filename'      => (string) ($staged['filename'] ?? ''),
+                'total'         => (int) ($preview['totalCount'] ?? count($validRows)),
+                'imported'      => (int) $result['imported'],
+                'skipped'       => $totalSkip,
+                'errors'        => $result['errors'],
+                'hasFailedRows' => $failedRows !== [],
+            ])
+            ->with('success', 'Import selesai: ' . (int) $result['imported'] . ' guru berhasil disimpan, ' . $totalSkip . ' baris dilewati.');
+    }
+
+    public function exportFailedImport()
+    {
+        $source = strtolower(trim((string) ($this->request->getGet('source') ?? 'commit')));
+        $format = strtolower(trim((string) ($this->request->getGet('format') ?? 'xlsx')));
+
+        $failedRows = [];
+        if ($source === 'preview') {
+            $staged     = $this->loadStagedImportPayload('guru_import');
+            $failedRows = (array) ($staged['preview']['invalidRows'] ?? []);
+        } else {
+            $staged     = $this->loadStagedImportPayload('guru_import_failed');
+            $failedRows = (array) ($staged['rows'] ?? []);
+        }
+
+        if ($failedRows === []) {
+            return redirect()->to(site_url('admin/guru/import'))
+                ->with('error', 'Tidak ada data baris gagal yang tersedia untuk diekspor.');
+        }
+
+        $matrix = GuruImportService::buildFailedRowsMatrix($failedRows);
+
+        return $this->sendSpreadsheetDownload(
+            $matrix,
+            $format,
+            'data_gagal_import_guru_' . date('Ymd_His'),
+            'Data Gagal Guru'
+        );
     }
 
     public function store()

@@ -6,13 +6,27 @@ use CodeIgniter\Database\BaseConnection;
 use ZipArchive;
 
 /**
- * Layanan terpusat untuk Import Data Siswa sederhana berbasis Excel (.xlsx/.xls) & CSV:
- * download template, auto-detect sinonim header Indonesia, normalisasi NIS & L/P,
- * validasi preview per tenant, dan batch insert yang aman.
+ * Layanan terpusat untuk Import Data Siswa berbasis Excel (.xlsx/.xls) & CSV:
+ * download template sesuai seluruh data penting Anjana, auto-detect sinonim header Indonesia,
+ * normalisasi NIS, L/P, tanggal lahir & status, validasi preview per tenant, dan batch insert.
  */
 class SiswaImportService
 {
-    public const TEMPLATE_COLUMNS = ['nama_lengkap', 'nis', 'nisn', 'jenis_kelamin', 'kelas'];
+    public const TEMPLATE_COLUMNS = [
+        'nama_lengkap',
+        'nis',
+        'nisn',
+        'jenis_kelamin',
+        'kelas',
+        'tempat_lahir',
+        'tanggal_lahir',
+        'agama',
+        'alamat',
+        'nama_ortu',
+        'no_hp_ortu',
+        'email_ortu',
+        'status',
+    ];
 
     /** @var array<string, array<int, string>> */
     public const HEADER_SYNONYMS = [
@@ -58,11 +72,60 @@ class SiswaImportService
             'tingkat_kelas',
             'class',
         ],
+        'tempat_lahir' => [
+            'tempat_lahir',
+            'tmp_lahir',
+            'kota_lahir',
+            'birth_place',
+        ],
+        'tanggal_lahir' => [
+            'tanggal_lahir',
+            'tgl_lahir',
+            'dob',
+            'date_of_birth',
+        ],
+        'agama' => [
+            'agama',
+            'religion',
+        ],
+        'alamat' => [
+            'alamat',
+            'alamat_lengkap',
+            'domisili',
+            'address',
+        ],
+        'nama_ortu' => [
+            'nama_ortu',
+            'nama_orang_tua',
+            'orang_tua',
+            'nama_wali',
+            'wali_murid',
+            'wali',
+        ],
+        'no_hp_ortu' => [
+            'no_hp_ortu',
+            'hp_ortu',
+            'no_wa_ortu',
+            'wa_ortu',
+            'whatsapp_ortu',
+            'telepon_ortu',
+            'telp_ortu',
+            'no_hp',
+            'hp',
+        ],
+        'email_ortu' => [
+            'email_ortu',
+            'email_orang_tua',
+            'email_wali',
+            'email',
+        ],
+        'status' => [
+            'status',
+            'status_siswa',
+            'keaktifan',
+        ],
     ];
 
-    /**
-     * Normalisasi key header agar sinonim dengan spasi/slash/titik terdeteksi konsisten.
-     */
     public static function normalizeHeaderKey(string $header): string
     {
         $clean = preg_replace('/^\xEF\xBB\xBF/', '', $header) ?? $header;
@@ -100,7 +163,6 @@ class SiswaImportService
         $mapping = [];
         $usedRaw = [];
 
-        // Terapkan override manual yang valid lebih dulu
         foreach (self::TEMPLATE_COLUMNS as $field) {
             $override = trim((string) ($manualOverrides[$field] ?? ''));
             if ($override !== '' && in_array($override, $headers, true)) {
@@ -111,7 +173,6 @@ class SiswaImportService
             }
         }
 
-        // Cocokkan sinonim persis (exact match) lalu fallback contains
         foreach (self::TEMPLATE_COLUMNS as $field) {
             if ($mapping[$field] !== null) {
                 continue;
@@ -130,7 +191,7 @@ class SiswaImportService
                     if (in_array($rawKey, $usedRaw, true)) {
                         continue;
                     }
-                    if ($field === 'nama_lengkap' && str_contains($normKey, 'nama') && ! str_contains($normKey, 'kelas') && ! str_contains($normKey, 'ortu') && ! str_contains($normKey, 'ibu') && ! str_contains($normKey, 'ayah')) {
+                    if ($field === 'nama_lengkap' && str_contains($normKey, 'nama') && ! str_contains($normKey, 'kelas') && ! str_contains($normKey, 'ortu') && ! str_contains($normKey, 'ibu') && ! str_contains($normKey, 'ayah') && ! str_contains($normKey, 'wali')) {
                         $mapping[$field] = $rawKey;
                         $usedRaw[]       = $rawKey;
                         break;
@@ -141,6 +202,16 @@ class SiswaImportService
                         break;
                     }
                     if ($field === 'jenis_kelamin' && (str_contains($normKey, 'kelamin') || str_contains($normKey, 'gender') || $normKey === 'l_p')) {
+                        $mapping[$field] = $rawKey;
+                        $usedRaw[]       = $rawKey;
+                        break;
+                    }
+                    if ($field === 'tanggal_lahir' && (str_contains($normKey, 'tgl_lahir') || str_contains($normKey, 'tanggal_lahir'))) {
+                        $mapping[$field] = $rawKey;
+                        $usedRaw[]       = $rawKey;
+                        break;
+                    }
+                    if ($field === 'no_hp_ortu' && (str_contains($normKey, 'hp_ortu') || str_contains($normKey, 'wa_ortu') || str_contains($normKey, 'telp_ortu'))) {
                         $mapping[$field] = $rawKey;
                         $usedRaw[]       = $rawKey;
                         break;
@@ -156,9 +227,6 @@ class SiswaImportService
         ];
     }
 
-    /**
-     * Standarisasi jenis kelamin menjadi 'L' atau 'P'. Mengembalikan null jika tidak dikenali.
-     */
     public static function normalizeGender(?string $raw): ?string
     {
         $val = strtoupper(trim((string) $raw));
@@ -192,8 +260,78 @@ class SiswaImportService
     }
 
     /**
-     * Menghasilkan konten file template CSV siap download.
+     * Normalisasi tanggal lahir (YYYY-MM-DD, DD/MM/YYYY, DD-MM-YYYY, atau Excel serial date).
+     *
+     * @return array{value: ?string, valid: bool}
      */
+    public static function normalizeBirthDate(?string $raw): array
+    {
+        $val = trim((string) $raw);
+        if ($val === '') {
+            return ['value' => null, 'valid' => true];
+        }
+
+        // Serial tanggal Excel (mis. 41043 -> 2012-05-14)
+        if (preg_match('/^\d{4,5}(\.\d+)?$/', $val) === 1) {
+            $serial = (int) floor((float) $val);
+            if ($serial >= 15000 && $serial <= 70000) {
+                $unix = ($serial - 25569) * 86400;
+
+                return ['value' => gmdate('Y-m-d', $unix), 'valid' => true];
+            }
+        }
+
+        if (preg_match('/^(\d{4})[-\/](\d{1,2})[-\/](\d{1,2})$/', $val, $m) === 1) {
+            $y = (int) $m[1];
+            $mo = (int) $m[2];
+            $d = (int) $m[3];
+            if (checkdate($mo, $d, $y)) {
+                return ['value' => sprintf('%04d-%02d-%02d', $y, $mo, $d), 'valid' => true];
+            }
+        }
+
+        if (preg_match('/^(\d{1,2})[-\/](\d{1,2})[-\/](\d{4})$/', $val, $m) === 1) {
+            $d = (int) $m[1];
+            $mo = (int) $m[2];
+            $y = (int) $m[3];
+            if (checkdate($mo, $d, $y)) {
+                return ['value' => sprintf('%04d-%02d-%02d', $y, $mo, $d), 'valid' => true];
+            }
+        }
+
+        return ['value' => $val, 'valid' => false];
+    }
+
+    public static function normalizeStatus(?string $raw): string
+    {
+        $val = strtolower(trim((string) $raw));
+        if (in_array($val, ['aktif', 'nonaktif', 'lulus', 'mutasi'], true)) {
+            return $val;
+        }
+        if (in_array($val, ['active', 'ya', '1'], true)) {
+            return 'aktif';
+        }
+        if (in_array($val, ['inactive', 'tidak aktif', 'non aktif', '0'], true)) {
+            return 'nonaktif';
+        }
+
+        return 'aktif';
+    }
+
+    public static function normalizePhone(?string $raw): string
+    {
+        $val = ltrim(trim((string) $raw), "'");
+        if ($val === '') {
+            return '';
+        }
+        $clean = preg_replace('/[^0-9+]/', '', $val) ?? '';
+        if (str_starts_with($clean, '8') && strlen($clean) >= 8) {
+            $clean = '0' . $clean;
+        }
+
+        return mb_substr($clean, 0, 20);
+    }
+
     public static function buildCsvTemplate(): string
     {
         $fh = fopen('php://temp', 'r+');
@@ -208,9 +346,6 @@ class SiswaImportService
         return $csv;
     }
 
-    /**
-     * Menghasilkan binary file template Excel .xlsx valid tanpa dependensi eksternal.
-     */
     public static function buildXlsxTemplate(): ?string
     {
         if (! class_exists(ZipArchive::class)) {
@@ -248,7 +383,7 @@ class SiswaImportService
 
         $zip->addFromString('xl/workbook.xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
             . '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
-            . '<sheets><sheet name="Template Siswa" sheetId="1" r:id="rId1"/></sheets>'
+            . '<sheets><sheet name="Template Siswa Anjana" sheetId="1" r:id="rId1"/></sheets>'
             . '</workbook>');
 
         $zip->addFromString('xl/_rels/workbook.xml.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
@@ -276,12 +411,10 @@ class SiswaImportService
     }
 
     /**
-     * Memvalidasi & menormalisasi seluruh baris file untuk preview sebelum import batch.
-     *
-     * @param array<int, string>                 $headers
-     * @param array<int, array<string, string>>  $rawRows
-     * @param array<string, ?string>             $mapping
-     * @param array<string, mixed>|null          $tahunAktif
+     * @param array<int, string>                $headers
+     * @param array<int, array<string, string>> $rawRows
+     * @param array<string, ?string>            $mapping
+     * @param array<string, mixed>|null         $tahunAktif
      *
      * @return array{
      *     rows: array<int, array<string, mixed>>,
@@ -369,24 +502,41 @@ class SiswaImportService
 
         $previewRows        = [];
         $validRows          = [];
+        $invalidRows        = [];
         $invalidCount       = 0;
         $quotaExceededCount = 0;
 
+        $colNama      = $mapping['nama_lengkap'] ?? null;
+        $colNis       = $mapping['nis'] ?? null;
+        $colNisn      = $mapping['nisn'] ?? null;
+        $colJk        = $mapping['jenis_kelamin'] ?? null;
+        $colKelas     = $mapping['kelas'] ?? null;
+        $colTmpLahir  = $mapping['tempat_lahir'] ?? null;
+        $colTglLahir  = $mapping['tanggal_lahir'] ?? null;
+        $colAgama     = $mapping['agama'] ?? null;
+        $colAlamat    = $mapping['alamat'] ?? null;
+        $colNamaOrtu  = $mapping['nama_ortu'] ?? null;
+        $colHpOrtu    = $mapping['no_hp_ortu'] ?? null;
+        $colEmailOrtu = $mapping['email_ortu'] ?? null;
+        $colStatus    = $mapping['status'] ?? null;
+
         foreach ($rawRows as $idx => $raw) {
-            $rowNumber = $idx + 2; // Baris ke-1 = header
+            $rowNumber = $idx + 2;
 
-            $colNama  = $mapping['nama_lengkap'] ?? null;
-            $colNis   = $mapping['nis'] ?? null;
-            $colNisn  = $mapping['nisn'] ?? null;
-            $colJk    = $mapping['jenis_kelamin'] ?? null;
-            $colKelas = $mapping['kelas'] ?? null;
-
-            $nama      = $colNama !== null ? trim((string) ($raw[$colNama] ?? '')) : '';
+            $nama      = $colNama !== null ? mb_substr(trim((string) ($raw[$colNama] ?? '')), 0, 120) : '';
             $nisInput  = $colNis !== null ? self::normalizeCodeCell((string) ($raw[$colNis] ?? ''), 30) : '';
             $nisnInput = $colNisn !== null ? self::normalizeCodeCell((string) ($raw[$colNisn] ?? ''), 30) : '';
             $jkRaw     = $colJk !== null ? trim((string) ($raw[$colJk] ?? '')) : '';
             $jkNorm    = self::normalizeGender($jkRaw);
             $kelasRaw  = $colKelas !== null ? trim((string) ($raw[$colKelas] ?? '')) : '';
+            $tmpLahir  = $colTmpLahir !== null ? mb_substr(trim((string) ($raw[$colTmpLahir] ?? '')), 0, 80) : '';
+            $tglRes    = self::normalizeBirthDate($colTglLahir !== null ? (string) ($raw[$colTglLahir] ?? '') : '');
+            $agama     = $colAgama !== null ? mb_substr(trim((string) ($raw[$colAgama] ?? '')), 0, 30) : '';
+            $alamat    = $colAlamat !== null ? mb_substr(trim((string) ($raw[$colAlamat] ?? '')), 0, 1000) : '';
+            $namaOrtu  = $colNamaOrtu !== null ? mb_substr(trim((string) ($raw[$colNamaOrtu] ?? '')), 0, 120) : '';
+            $hpOrtu    = $colHpOrtu !== null ? self::normalizePhone((string) ($raw[$colHpOrtu] ?? '')) : '';
+            $emailOrtu = $colEmailOrtu !== null ? strtolower(mb_substr(trim((string) ($raw[$colEmailOrtu] ?? '')), 0, 120)) : '';
+            $status    = self::normalizeStatus($colStatus !== null ? (string) ($raw[$colStatus] ?? '') : '');
 
             $errors = [];
             if ($nama === '') {
@@ -396,6 +546,12 @@ class SiswaImportService
                 $errors[] = $jkRaw === ''
                     ? 'Jenis kelamin kosong (harus L/P).'
                     : 'Jenis kelamin "' . $jkRaw . '" tidak dikenali (gunakan L/P).';
+            }
+            if (! $tglRes['valid']) {
+                $errors[] = 'Format tanggal lahir "' . $tglRes['value'] . '" tidak valid (gunakan YYYY-MM-DD atau DD/MM/YYYY).';
+            }
+            if ($emailOrtu !== '' && filter_var($emailOrtu, FILTER_VALIDATE_EMAIL) === false) {
+                $errors[] = 'Format email orang tua "' . $emailOrtu . '" tidak valid.';
             }
 
             if ($nisInput !== '') {
@@ -422,7 +578,7 @@ class SiswaImportService
                 $quotaExceededCount++;
             }
 
-            $isValid = $errors === [];
+            $isValid   = $errors === [];
             $isAutoNis = false;
             $finalNis  = $nisInput;
 
@@ -454,22 +610,33 @@ class SiswaImportService
             }
 
             $rowEntry = [
-                'row_number'  => $rowNumber,
-                'nama'        => $nama,
-                'nis'         => $finalNis,
-                'nis_auto'    => $isAutoNis,
-                'nisn'        => $nisnInput,
-                'jk'          => $jkNorm ?? ($jkRaw !== '' ? $jkRaw : '-'),
-                'kelas_raw'   => $kelasRaw,
-                'kelas_label' => $kelasNote,
-                'valid'       => $isValid,
-                'errors'      => $errors,
+                'row_number'    => $rowNumber,
+                'nama'          => $nama,
+                'nis'           => $finalNis,
+                'nis_input'     => $nisInput,
+                'nis_auto'      => $isAutoNis,
+                'nisn'          => $nisnInput,
+                'jk'            => $jkNorm ?? ($jkRaw !== '' ? $jkRaw : '-'),
+                'jk_raw'        => $jkRaw,
+                'kelas_raw'     => $kelasRaw,
+                'kelas_label'   => $kelasNote,
+                'tempat_lahir'  => $tmpLahir,
+                'tanggal_lahir' => $tglRes['valid'] ? ($tglRes['value'] ?? '') : (string) ($tglRes['value'] ?? ''),
+                'agama'         => $agama,
+                'alamat'        => $alamat,
+                'nama_ortu'     => $namaOrtu,
+                'no_hp_ortu'    => $hpOrtu,
+                'email_ortu'    => $emailOrtu,
+                'status'        => $status,
+                'valid'         => $isValid,
+                'errors'        => $errors,
             ];
 
             $previewRows[] = $rowEntry;
             if ($isValid) {
                 $validRows[] = $rowEntry;
             } else {
+                $invalidRows[] = $rowEntry;
                 $invalidCount++;
             }
         }
@@ -477,6 +644,7 @@ class SiswaImportService
         return [
             'rows'               => $previewRows,
             'validRows'          => $validRows,
+            'invalidRows'        => $invalidRows,
             'totalCount'         => count($previewRows),
             'validCount'         => count($validRows),
             'invalidCount'       => $invalidCount,
@@ -485,8 +653,6 @@ class SiswaImportService
     }
 
     /**
-     * Mengeksekusi import baris valid secara batch dengan filter ketat `school_id` (`tenant_id`).
-     *
      * @param array<int, array<string, mixed>> $validRows
      * @param array<string, mixed>|null        $tahunAktif
      *
@@ -506,7 +672,6 @@ class SiswaImportService
         $yearPrefix    = date('Y');
         $autoSeqCursor = 0;
 
-        // Ambil NIS & NISN terbaru agar tetap aman walau ada perubahan bersamaan
         $existingRows = $db->table('siswa')
             ->select('nis, nisn')
             ->where('school_id', $schoolId)
@@ -544,10 +709,11 @@ class SiswaImportService
             }
         }
 
-        $now      = date('Y-m-d H:i:s');
-        $imported = 0;
-        $skipped  = 0;
-        $errors   = [];
+        $now         = date('Y-m-d H:i:s');
+        $imported    = 0;
+        $skipped     = 0;
+        $skippedRows = [];
+        $errors      = [];
 
         $db->transBegin();
 
@@ -561,13 +727,18 @@ class SiswaImportService
 
             if ($nama === '' || $jk === null) {
                 $skipped++;
+                $row['errors'] = ['Nama atau jenis kelamin tidak valid.'];
+                $skippedRows[] = $row;
                 continue;
             }
 
             if ($wasAuto || $nis === '' || isset($usedNis[strtolower($nis)])) {
                 if (! $wasAuto && $nis !== '' && isset($usedNis[strtolower($nis)])) {
                     $skipped++;
-                    $errors[] = 'Baris ' . ($row['row_number'] ?? '?') . ': NIS "' . $nis . '" sudah dipakai.';
+                    $msg           = 'NIS "' . $nis . '" sudah dipakai.';
+                    $errors[]      = 'Baris ' . ($row['row_number'] ?? '?') . ': ' . $msg;
+                    $row['errors'] = [$msg];
+                    $skippedRows[] = $row;
                     continue;
                 }
                 $nis = self::allocateNextNis($usedNis, $yearPrefix, $autoSeqCursor);
@@ -577,12 +748,24 @@ class SiswaImportService
 
             if ($nisn !== '' && isset($usedNisn[strtolower($nisn)])) {
                 $skipped++;
-                $errors[] = 'Baris ' . ($row['row_number'] ?? '?') . ': NISN "' . $nisn . '" sudah dipakai.';
+                $msg           = 'NISN "' . $nisn . '" sudah dipakai.';
+                $errors[]      = 'Baris ' . ($row['row_number'] ?? '?') . ': ' . $msg;
+                $row['errors'] = [$msg];
+                $skippedRows[] = $row;
                 continue;
             }
             if ($nisn !== '') {
                 $usedNisn[strtolower($nisn)] = true;
             }
+
+            $tmpLahir  = trim((string) ($row['tempat_lahir'] ?? ''));
+            $tglLahir  = trim((string) ($row['tanggal_lahir'] ?? ''));
+            $agama     = trim((string) ($row['agama'] ?? ''));
+            $alamat    = trim((string) ($row['alamat'] ?? ''));
+            $namaOrtu  = trim((string) ($row['nama_ortu'] ?? ''));
+            $hpOrtu    = trim((string) ($row['no_hp_ortu'] ?? ''));
+            $emailOrtu = trim((string) ($row['email_ortu'] ?? ''));
+            $status    = self::normalizeStatus((string) ($row['status'] ?? 'aktif'));
 
             try {
                 $db->table('siswa')->insert([
@@ -592,7 +775,14 @@ class SiswaImportService
                     'nisn'          => $nisn !== '' ? $nisn : null,
                     'nama'          => mb_substr($nama, 0, 120),
                     'jenis_kelamin' => $jk,
-                    'status'        => 'aktif',
+                    'tempat_lahir'  => $tmpLahir !== '' ? mb_substr($tmpLahir, 0, 80) : null,
+                    'tanggal_lahir' => $tglLahir !== '' ? $tglLahir : null,
+                    'agama'         => $agama !== '' ? mb_substr($agama, 0, 30) : null,
+                    'alamat'        => $alamat !== '' ? mb_substr($alamat, 0, 1000) : null,
+                    'nama_ortu'     => $namaOrtu !== '' ? mb_substr($namaOrtu, 0, 120) : null,
+                    'no_hp_ortu'    => $hpOrtu !== '' ? mb_substr($hpOrtu, 0, 20) : null,
+                    'email_ortu'    => $emailOrtu !== '' ? mb_substr($emailOrtu, 0, 120) : null,
+                    'status'        => $status,
                     'created_at'    => $now,
                     'updated_at'    => $now,
                 ]);
@@ -624,7 +814,10 @@ class SiswaImportService
                 }
             } catch (\Throwable $e) {
                 $skipped++;
-                $errors[] = 'Baris ' . ($row['row_number'] ?? '?') . ' (' . $nama . '): gagal disimpan (' . $e->getMessage() . ').';
+                $msg           = 'Gagal disimpan (' . $e->getMessage() . ').';
+                $errors[]      = 'Baris ' . ($row['row_number'] ?? '?') . ' (' . $nama . '): ' . $msg;
+                $row['errors'] = [$msg];
+                $skippedRows[] = $row;
             }
         }
 
@@ -634,6 +827,7 @@ class SiswaImportService
             return [
                 'imported'       => 0,
                 'skipped'        => count($validRows),
+                'skippedRows'    => $validRows,
                 'classesCreated' => 0,
                 'errors'         => ['Transaksi database import siswa dibatalkan.'],
             ];
@@ -644,9 +838,43 @@ class SiswaImportService
         return [
             'imported'       => $imported,
             'skipped'        => $skipped,
+            'skippedRows'    => $skippedRows,
             'classesCreated' => $classesCreated,
             'errors'         => $errors,
         ];
+    }
+
+    /**
+     * @param array<int, array<string, mixed>> $failedRows
+     *
+     * @return array<int, array<int, string>>
+     */
+    public static function buildFailedRowsMatrix(array $failedRows): array
+    {
+        return SpreadsheetTemplateHelper::buildFailedRowsMatrix(
+            self::TEMPLATE_COLUMNS,
+            $failedRows,
+            static function (array $row): array {
+                $nisVal = isset($row['nis_input']) ? (string) $row['nis_input'] : (string) ($row['nis'] ?? '');
+                $jkVal  = isset($row['jk_raw']) && $row['jk_raw'] !== '' ? (string) $row['jk_raw'] : (($row['jk'] ?? '') !== '-' ? (string) $row['jk'] : '');
+
+                return [
+                    (string) ($row['nama'] ?? ''),
+                    $nisVal,
+                    (string) ($row['nisn'] ?? ''),
+                    $jkVal,
+                    (string) ($row['kelas_raw'] ?? ''),
+                    (string) ($row['tempat_lahir'] ?? ''),
+                    (string) ($row['tanggal_lahir'] ?? ''),
+                    (string) ($row['agama'] ?? ''),
+                    (string) ($row['alamat'] ?? ''),
+                    (string) ($row['nama_ortu'] ?? ''),
+                    (string) ($row['no_hp_ortu'] ?? ''),
+                    (string) ($row['email_ortu'] ?? ''),
+                    (string) ($row['status'] ?? 'aktif'),
+                ];
+            }
+        );
     }
 
     /**
@@ -687,8 +915,8 @@ class SiswaImportService
     {
         return [
             self::TEMPLATE_COLUMNS,
-            ['Ahmad Fauzi', '', '0081234501', 'L', '7A'],
-            ['Siti Aminah', '20260002', '0081234502', 'Perempuan', '7A'],
+            ['Ahmad Fauzi', '', '0081234501', 'L', '7A', 'Jakarta', '2012-05-14', 'Islam', 'Jl. Merdeka No. 10', 'Hendra Fauzi', '081234567890', 'hendra.ortu@contoh.id', 'aktif'],
+            ['Siti Aminah', '20260002', '0081234502', 'Perempuan', '7A', 'Bandung', '18/08/2012', 'Islam', 'Jl. Sudirman No. 25', 'Rina Aminah', '081298765432', 'rina.ortu@contoh.id', 'aktif'],
         ];
     }
 

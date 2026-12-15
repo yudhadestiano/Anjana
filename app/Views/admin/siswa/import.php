@@ -16,6 +16,14 @@ $fieldLabels = [
     'nisn'          => 'NISN (Opsional)',
     'jenis_kelamin' => 'Jenis Kelamin (L / P)',
     'kelas'         => 'Kelas / Rombel (Opsional)',
+    'tempat_lahir'  => 'Tempat Lahir (Opsional)',
+    'tanggal_lahir' => 'Tanggal Lahir (YYYY-MM-DD)',
+    'agama'         => 'Agama (Opsional)',
+    'alamat'        => 'Alamat Lengkap (Opsional)',
+    'nama_ortu'     => 'Nama Orang Tua (Opsional)',
+    'no_hp_ortu'    => 'No. HP / WA Orang Tua',
+    'email_ortu'    => 'Email Orang Tua (Opsional)',
+    'status'        => 'Status (default: aktif)',
 ];
 ?>
 
@@ -218,8 +226,24 @@ $fieldLabels = [
                     <strong style="color:#2563EB;"><?= (int) ($importSummary['classesCreated'] ?? 0) ?></strong>
                 </div>
             </div>
+            <?php if (! empty($importSummary['hasFailedRows']) || (! empty($importSummary['skipped']) && ! empty($hasFailedExport))): ?>
+                <div style="margin-top:12px; padding:12px 14px; border-radius:12px; background:#FFF7ED; border:1px solid #FDBA74; display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px;">
+                    <div style="font-size:13px; color:#9A3412;">
+                        <strong>Ada <?= (int) ($importSummary['skipped'] ?? 0) ?> data tidak masuk.</strong>
+                        Unduh file data gagal (sudah dilengkapi kolom <code>catatan_error</code>) untuk diperbaiki di Excel lalu di-reupload kembali.
+                    </div>
+                    <div style="display:flex; flex-wrap:wrap; gap:8px;">
+                        <a href="<?= site_url('admin/siswa/import/export-gagal?format=xlsx') ?>" class="btn btn-sm btn-primary" style="display:inline-flex; align-items:center; gap:5px; background:#EA580C; border-color:#EA580C;">
+                            <i class="uil uil-file-export"></i> Export Data Gagal (.xlsx)
+                        </a>
+                        <a href="<?= site_url('admin/siswa/import/export-gagal?format=csv') ?>" class="btn btn-sm btn-secondary" style="display:inline-flex; align-items:center; gap:5px;">
+                            <i class="uil uil-file-alt"></i> Export Data Gagal (.csv)
+                        </a>
+                    </div>
+                </div>
+            <?php endif; ?>
             <?php if (! empty($importSummary['errors'])): ?>
-                <div style="font-size:12.5px; color:#991B1B; background:#FEF2F2; border:1px solid #FECACA; border-radius:10px; padding:10px 14px;">
+                <div style="font-size:12.5px; color:#991B1B; background:#FEF2F2; border:1px solid #FECACA; border-radius:10px; padding:10px 14px; margin-top:10px;">
                     <strong>Catatan Baris Dilewati:</strong>
                     <ul style="margin:6px 0 0; padding-left:18px;">
                         <?php foreach (array_slice((array) $importSummary['errors'], 0, 10) as $errMsg): ?>
@@ -243,9 +267,9 @@ $fieldLabels = [
     <div class="card-body">
         <div class="si-grid-upload">
             <div class="si-box">
-                <h4 class="si-box-title"><i class="uil uil-file-download" style="color:#6D28D9;"></i> Download Template Resmi</h4>
+                <h4 class="si-box-title"><i class="uil uil-file-download" style="color:#6D28D9;"></i> Download Template Resmi Anjana</h4>
                 <p style="margin:0; font-size:13px; color:var(--text-muted); line-height:1.5;">
-                    Template berisi 5 kolom sederhana. Kosongkan <code>nis</code> bila ingin dibuat otomatis per sekolah, dan isi <code>jenis_kelamin</code> dengan <code>L</code>/<code>P</code> (atau Laki-laki/Perempuan).
+                    Template sudah mencakup <strong>seluruh data penting siswa di Anjana</strong> (biodata, tanggal ulang tahun, penempatan kelas, dan kontak orang tua untuk tagihan SPP/rapor). Kosongkan <code>nis</code> untuk auto-generate per sekolah.
                 </p>
                 <div class="si-col-pills">
                     <span class="si-col-pill">nama_lengkap</span>
@@ -253,6 +277,14 @@ $fieldLabels = [
                     <span class="si-col-pill">nisn</span>
                     <span class="si-col-pill">jenis_kelamin</span>
                     <span class="si-col-pill">kelas</span>
+                    <span class="si-col-pill">tempat_lahir</span>
+                    <span class="si-col-pill">tanggal_lahir</span>
+                    <span class="si-col-pill">agama</span>
+                    <span class="si-col-pill">alamat</span>
+                    <span class="si-col-pill">nama_ortu</span>
+                    <span class="si-col-pill">no_hp_ortu</span>
+                    <span class="si-col-pill">email_ortu</span>
+                    <span class="si-col-pill">status</span>
                 </div>
                 <div class="si-tpl-actions">
                     <a href="<?= site_url('admin/siswa/import/template?format=xlsx') ?>" class="btn btn-primary" style="display:inline-flex; align-items:center; gap:6px;">
@@ -360,18 +392,31 @@ $fieldLabels = [
                     <span class="si-stat-pill is-error"><i class="uil uil-times"></i> Bermasalah (Dilewati): <?= (int) $preview['invalidCount'] ?></span>
                 </div>
 
-                <form method="post" action="<?= site_url('admin/siswa/import/commit') ?>" style="margin:0;">
-                    <?= csrf_field() ?>
-                    <button
-                        type="submit"
-                        class="btn btn-primary"
-                        <?= ($needsManualMapping || (int) $preview['validCount'] === 0) ? 'disabled' : '' ?>
-                        style="display:inline-flex; align-items:center; gap:7px;"
-                    >
-                        <i class="uil uil-check-circle"></i>
-                        Import Baris Valid (<?= (int) $preview['validCount'] ?>)
-                    </button>
-                </form>
+                <div style="display:flex; flex-wrap:wrap; align-items:center; gap:8px;">
+                    <?php if ((int) ($preview['invalidCount'] ?? 0) > 0): ?>
+                        <a href="<?= site_url('admin/siswa/import/export-gagal?source=preview&format=xlsx') ?>" class="btn btn-secondary" style="display:inline-flex; align-items:center; gap:6px; border-color:#FDBA74; color:#9A3412; background:#FFF7ED;">
+                            <i class="uil uil-file-export"></i> Export Data Gagal (.xlsx)
+                        </a>
+                        <a href="<?= site_url('admin/siswa/import/export-gagal?source=preview&format=csv') ?>" class="btn btn-secondary" style="display:inline-flex; align-items:center; gap:6px;">
+                            <i class="uil uil-file-alt"></i> .csv
+                        </a>
+                    <?php endif; ?>
+                    <a href="<?= site_url('admin/siswa/import?reset=1') ?>" class="btn btn-outline-danger" style="display:inline-flex; align-items:center; gap:6px;">
+                        <i class="uil uil-times-circle"></i> Batalkan Import
+                    </a>
+                    <form method="post" action="<?= site_url('admin/siswa/import/commit') ?>" style="margin:0;">
+                        <?= csrf_field() ?>
+                        <button
+                            type="submit"
+                            class="btn btn-primary"
+                            <?= ($needsManualMapping || (int) $preview['validCount'] === 0) ? 'disabled' : '' ?>
+                            style="display:inline-flex; align-items:center; gap:7px;"
+                        >
+                            <i class="uil uil-check-circle"></i>
+                            Import Baris Valid (<?= (int) $preview['validCount'] ?>)
+                        </button>
+                    </form>
+                </div>
             </div>
 
             <!-- Tabel Preview -->
@@ -380,22 +425,36 @@ $fieldLabels = [
                     <thead>
                         <tr>
                             <th>Baris</th>
-                            <th>Nama Lengkap</th>
-                            <th>NIS</th>
-                            <th>NISN</th>
-                            <th>JK</th>
+                            <th>Nama &amp; Biodata</th>
+                            <th>NIS / NISN</th>
+                            <th>JK &amp; Status</th>
                             <th>Kelas</th>
+                            <th>Orang Tua &amp; Kontak</th>
                             <th>Status Preview</th>
                         </tr>
                     </thead>
                     <tbody>
                         <?php foreach ($preview['rows'] as $row): ?>
+                            <?php
+                            $ttlParts = array_filter([
+                                (string) ($row['tempat_lahir'] ?? ''),
+                                (string) ($row['tanggal_lahir'] ?? ''),
+                            ]);
+                            $ttlText = implode(', ', $ttlParts);
+                            ?>
                             <tr class="<?= $row['valid'] ? '' : 'si-row-invalid' ?>">
                                 <td><code>#<?= (int) $row['row_number'] ?></code></td>
                                 <td>
                                     <strong><?= $row['nama'] !== '' ? esc($row['nama']) : '<em style="color:#DC2626;">(Kosong)</em>' ?></strong>
+                                    <?php if ($ttlText !== '' || ! empty($row['agama']) || ! empty($row['alamat'])): ?>
+                                        <div style="font-size:11.5px; color:var(--text-muted); margin-top:2px; line-height:1.4;">
+                                            <?= $ttlText !== '' ? esc($ttlText) : '' ?>
+                                            <?= ! empty($row['agama']) ? ' &bull; ' . esc($row['agama']) : '' ?>
+                                            <?= ! empty($row['alamat']) ? '<br>' . esc(mb_strimwidth((string) $row['alamat'], 0, 55, '...')) : '' ?>
+                                        </div>
+                                    <?php endif; ?>
                                 </td>
-                                <td style="font-family:monospace;">
+                                <td style="font-family:monospace; font-size:12.5px;">
                                     <?php if ($row['nis'] !== ''): ?>
                                         <?= esc($row['nis']) ?>
                                         <?php if (! empty($row['nis_auto'])): ?>
@@ -404,16 +463,32 @@ $fieldLabels = [
                                     <?php else: ?>
                                         <span style="color:var(--text-muted);">-</span>
                                     <?php endif; ?>
+                                    <?php if ($row['nisn'] !== ''): ?>
+                                        <div style="color:var(--text-muted); font-size:11.5px;">NISN: <?= esc($row['nisn']) ?></div>
+                                    <?php endif; ?>
                                 </td>
-                                <td style="font-family:monospace;"><?= $row['nisn'] !== '' ? esc($row['nisn']) : '-' ?></td>
                                 <td>
                                     <?php if ($row['jk'] === 'L' || $row['jk'] === 'P'): ?>
                                         <span class="badge badge-info"><?= esc($row['jk']) ?></span>
                                     <?php else: ?>
                                         <span class="badge badge-danger"><?= esc($row['jk']) ?></span>
                                     <?php endif; ?>
+                                    <div style="font-size:11.5px; color:var(--text-muted); margin-top:3px;"><?= esc($row['status'] ?? 'aktif') ?></div>
                                 </td>
                                 <td><?= esc($row['kelas_label']) ?></td>
+                                <td style="font-size:12px; line-height:1.4;">
+                                    <?php if (! empty($row['nama_ortu']) || ! empty($row['no_hp_ortu']) || ! empty($row['email_ortu'])): ?>
+                                        <strong><?= esc(! empty($row['nama_ortu']) ? $row['nama_ortu'] : '-') ?></strong>
+                                        <?php if (! empty($row['no_hp_ortu'])): ?>
+                                            <div style="color:var(--text-muted); font-family:monospace;"><?= esc($row['no_hp_ortu']) ?></div>
+                                        <?php endif; ?>
+                                        <?php if (! empty($row['email_ortu'])): ?>
+                                            <div style="color:var(--text-muted);"><?= esc($row['email_ortu']) ?></div>
+                                        <?php endif; ?>
+                                    <?php else: ?>
+                                        <span style="color:var(--text-muted);">-</span>
+                                    <?php endif; ?>
+                                </td>
                                 <td>
                                     <?php if ($row['valid']): ?>
                                         <span class="badge badge-success">Valid &bull; Siap Import</span>

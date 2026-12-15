@@ -157,4 +157,86 @@ abstract class BaseAdminController extends BaseController
 
         return ['ok' => true, 'message' => 'Akun login berhasil diperbarui.'];
     }
+
+    /**
+     * Menyimpan payload preview import sementara terisolasi per tenant (`school_id`).
+     *
+     * @param array<string, mixed> $payload
+     */
+    protected function saveStagedImportPayload(string $bucket, array $payload): void
+    {
+        $this->clearStagedImportPayload($bucket);
+        $token = bin2hex(random_bytes(16));
+        $dir   = WRITEPATH . 'cache/' . $bucket;
+        if (! is_dir($dir) && ! mkdir($dir, 0755, true) && ! is_dir($dir)) {
+            return;
+        }
+
+        $path = $dir . '/' . $this->schoolId . '_' . $token . '.json';
+        if (@file_put_contents($path, json_encode($payload, JSON_UNESCAPED_UNICODE)) !== false) {
+            session()->set($bucket . '_token', $token);
+        }
+    }
+
+    /**
+     * @return array<string, mixed>|null
+     */
+    protected function loadStagedImportPayload(string $bucket): ?array
+    {
+        $token = (string) (session()->get($bucket . '_token') ?? '');
+        if ($token === '' || preg_match('/^[a-f0-9]{16,64}$/', $token) !== 1) {
+            return null;
+        }
+
+        $path = WRITEPATH . 'cache/' . $bucket . '/' . $this->schoolId . '_' . $token . '.json';
+        if (! is_file($path)) {
+            return null;
+        }
+
+        $decoded = json_decode((string) file_get_contents($path), true);
+
+        return is_array($decoded) ? $decoded : null;
+    }
+
+    protected function clearStagedImportPayload(string $bucket): void
+    {
+        $token = (string) (session()->get($bucket . '_token') ?? '');
+        if ($token !== '' && preg_match('/^[a-f0-9]{16,64}$/', $token) === 1) {
+            $path = WRITEPATH . 'cache/' . $bucket . '/' . $this->schoolId . '_' . $token . '.json';
+            if (is_file($path)) {
+                @unlink($path);
+            }
+        }
+        session()->remove($bucket . '_token');
+    }
+
+    /**
+     * Mengirim file Excel (.xlsx) atau CSV dari matriks baris tabel sebagai response unduhan.
+     *
+     * @param array<int, array<int, string>> $matrix
+     */
+    protected function sendSpreadsheetDownload(
+        array $matrix,
+        string $format,
+        string $baseFilename,
+        string $sheetTitle
+    ) {
+        $fmt = strtolower(trim($format));
+        if ($fmt !== 'csv') {
+            $xlsx = \App\Libraries\SpreadsheetTemplateHelper::buildXlsxFromMatrix($matrix, $sheetTitle);
+            if ($xlsx !== null) {
+                return $this->response
+                    ->setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+                    ->setHeader('Content-Disposition', 'attachment; filename="' . $baseFilename . '.xlsx"')
+                    ->setBody($xlsx);
+            }
+        }
+
+        $csv = \App\Libraries\SpreadsheetTemplateHelper::buildCsvFromMatrix($matrix);
+
+        return $this->response
+            ->setHeader('Content-Type', 'text/csv; charset=UTF-8')
+            ->setHeader('Content-Disposition', 'attachment; filename="' . $baseFilename . '.csv"')
+            ->setBody($csv);
+    }
 }

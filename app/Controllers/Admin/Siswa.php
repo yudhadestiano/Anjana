@@ -185,13 +185,14 @@ class Siswa extends BaseAdminController
     public function importForm()
     {
         if ($this->request->getGet('reset') === '1') {
-            $this->clearStagedImport();
+            $this->clearStagedImportPayload('siswa_import');
 
-            return redirect()->to(site_url('admin/siswa/import'));
+            return redirect()->to(site_url('admin/siswa/import'))
+                ->with('success', 'Preview import siswa dibatalkan.');
         }
 
         $tahunAktif = $this->getActiveTahunAjaran();
-        $staged     = $this->loadStagedImport();
+        $staged     = $this->loadStagedImportPayload('siswa_import');
         $preview    = null;
         $detect     = null;
         $headers    = [];
@@ -205,21 +206,21 @@ class Siswa extends BaseAdminController
         }
 
         return view('admin/siswa/import', [
-            'title'         => 'Import Data Siswa (Excel / CSV)',
-            'activeMenu'    => 'siswa',
-            'tahunAktif'    => $tahunAktif,
-            'headers'       => $headers,
-            'fileName'      => $fileName,
-            'detect'        => $detect,
-            'preview'       => $preview,
-            'importSummary' => session()->getFlashdata('import_summary'),
+            'title'           => 'Import Data Siswa (Excel / CSV)',
+            'activeMenu'      => 'siswa',
+            'tahunAktif'      => $tahunAktif,
+            'headers'         => $headers,
+            'fileName'        => $fileName,
+            'detect'          => $detect,
+            'preview'         => $preview,
+            'importSummary'   => session()->getFlashdata('import_summary'),
+            'hasFailedExport' => $this->loadStagedImportPayload('siswa_import_failed') !== null,
         ]);
     }
 
     public function downloadImportTemplate()
     {
         $format = strtolower(trim((string) ($this->request->getGet('format') ?? 'xlsx')));
-
         if ($format === 'csv') {
             $csv = SiswaImportService::buildCsvTemplate();
 
@@ -251,7 +252,7 @@ class Siswa extends BaseAdminController
         $isRemap    = $this->request->getPost('action_remap') === '1';
 
         if ($isRemap) {
-            $staged = $this->loadStagedImport();
+            $staged = $this->loadStagedImportPayload('siswa_import');
             if ($staged === null) {
                 return redirect()->to(site_url('admin/siswa/import'))
                     ->with('error', 'Sesi preview import sudah berakhir. Silakan unggah ulang file Excel/CSV Anda.');
@@ -306,7 +307,7 @@ class Siswa extends BaseAdminController
             $tahunAktif
         );
 
-        $this->saveStagedImport([
+        $this->saveStagedImportPayload('siswa_import', [
             'filename' => $fileName,
             'headers'  => $headers,
             'raw_rows' => $rawRows,
@@ -319,14 +320,14 @@ class Siswa extends BaseAdminController
 
     public function importCommit()
     {
-        $staged = $this->loadStagedImport();
+        $staged = $this->loadStagedImportPayload('siswa_import');
         if ($staged === null) {
             return redirect()->to(site_url('admin/siswa/import'))
                 ->with('error', 'Data preview tidak ditemukan atau sudah kedaluwarsa. Unggah ulang file Anda.');
         }
 
         $detect  = $staged['detect'] ?? ['needsManualMapping' => true];
-        $preview = $staged['preview'] ?? ['validRows' => [], 'invalidCount' => 0, 'totalCount' => 0];
+        $preview = $staged['preview'] ?? ['validRows' => [], 'invalidRows' => [], 'invalidCount' => 0, 'totalCount' => 0];
         if (! empty($detect['needsManualMapping'])) {
             return redirect()->to(site_url('admin/siswa/import'))
                 ->with('error', 'Pilih kolom Nama Lengkap terlebih dahulu sebelum melakukan import.');
@@ -338,11 +339,21 @@ class Siswa extends BaseAdminController
                 ->with('error', 'Tidak ada baris valid untuk diimpor.');
         }
 
-        $tahunAktif = $this->getActiveTahunAjaran();
-        $result     = SiswaImportService::executeBatchImport($this->db, $this->schoolId, $validRows, $tahunAktif);
-        $totalSkip  = (int) ($preview['invalidCount'] ?? 0) + (int) $result['skipped'];
+        $tahunAktif  = $this->getActiveTahunAjaran();
+        $result      = SiswaImportService::executeBatchImport($this->db, $this->schoolId, $validRows, $tahunAktif);
+        $failedRows  = array_merge((array) ($preview['invalidRows'] ?? []), (array) ($result['skippedRows'] ?? []));
+        $totalSkip   = count($failedRows);
 
-        $this->clearStagedImport();
+        $this->clearStagedImportPayload('siswa_import');
+
+        if ($failedRows !== []) {
+            $this->saveStagedImportPayload('siswa_import_failed', [
+                'filename' => (string) ($staged['filename'] ?? ''),
+                'rows'     => $failedRows,
+            ]);
+        } else {
+            $this->clearStagedImportPayload('siswa_import_failed');
+        }
 
         return redirect()->to(site_url('admin/siswa/import'))
             ->with('import_summary', [
@@ -352,58 +363,38 @@ class Siswa extends BaseAdminController
                 'skipped'        => $totalSkip,
                 'classesCreated' => (int) $result['classesCreated'],
                 'errors'         => $result['errors'],
+                'hasFailedRows'  => $failedRows !== [],
             ])
             ->with('success', 'Import selesai: ' . (int) $result['imported'] . ' siswa berhasil disimpan, ' . $totalSkip . ' baris dilewati.');
     }
 
-    /**
-     * @param array<string, mixed> $payload
-     */
-    private function saveStagedImport(array $payload): void
+    public function exportFailedImport()
     {
-        $this->clearStagedImport();
-        $token = bin2hex(random_bytes(16));
-        $dir   = WRITEPATH . 'cache/siswa_import';
-        if (! is_dir($dir) && ! mkdir($dir, 0755, true) && ! is_dir($dir)) {
-            return;
+        $source = strtolower(trim((string) ($this->request->getGet('source') ?? 'commit')));
+        $format = strtolower(trim((string) ($this->request->getGet('format') ?? 'xlsx')));
+
+        $failedRows = [];
+        if ($source === 'preview') {
+            $staged     = $this->loadStagedImportPayload('siswa_import');
+            $failedRows = (array) ($staged['preview']['invalidRows'] ?? []);
+        } else {
+            $staged     = $this->loadStagedImportPayload('siswa_import_failed');
+            $failedRows = (array) ($staged['rows'] ?? []);
         }
 
-        $path = $dir . '/' . $this->schoolId . '_' . $token . '.json';
-        if (@file_put_contents($path, json_encode($payload, JSON_UNESCAPED_UNICODE)) !== false) {
-            session()->set('siswa_import_token', $token);
-        }
-    }
-
-    /**
-     * @return array<string, mixed>|null
-     */
-    private function loadStagedImport(): ?array
-    {
-        $token = (string) (session()->get('siswa_import_token') ?? '');
-        if ($token === '' || preg_match('/^[a-f0-9]{16,64}$/', $token) !== 1) {
-            return null;
+        if ($failedRows === []) {
+            return redirect()->to(site_url('admin/siswa/import'))
+                ->with('error', 'Tidak ada data baris gagal yang tersedia untuk diekspor.');
         }
 
-        $path = WRITEPATH . 'cache/siswa_import/' . $this->schoolId . '_' . $token . '.json';
-        if (! is_file($path)) {
-            return null;
-        }
+        $matrix = SiswaImportService::buildFailedRowsMatrix($failedRows);
 
-        $decoded = json_decode((string) file_get_contents($path), true);
-
-        return is_array($decoded) ? $decoded : null;
-    }
-
-    private function clearStagedImport(): void
-    {
-        $token = (string) (session()->get('siswa_import_token') ?? '');
-        if ($token !== '' && preg_match('/^[a-f0-9]{16,64}$/', $token) === 1) {
-            $path = WRITEPATH . 'cache/siswa_import/' . $this->schoolId . '_' . $token . '.json';
-            if (is_file($path)) {
-                @unlink($path);
-            }
-        }
-        session()->remove('siswa_import_token');
+        return $this->sendSpreadsheetDownload(
+            $matrix,
+            $format,
+            'data_gagal_import_siswa_' . date('Ymd_His'),
+            'Data Gagal Siswa'
+        );
     }
 
     public function store()
