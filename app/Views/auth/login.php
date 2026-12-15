@@ -1,11 +1,15 @@
 <?php
-$geex         = base_url('assets/geex');
+$dl           = base_url('assets/digilab');
 $profil       = profil_sekolah();
 $loginSlug    = $loginSlug ?? ($profil['slug'] ?? 'default');
 $subscription = $subscription ?? school_subscription();
 $formAction   = ($loginSlug !== '' && $loginSlug !== 'default')
     ? site_url('s/' . $loginSlug . '/login')
     : site_url('login');
+
+$rawTheme = trim((string) ($profil['warna_tema'] ?? '#19377D'));
+$themeHex = preg_match('/^#[0-9a-fA-F]{6}$/', $rawTheme) === 1 ? $rawTheme : '#19377D';
+$logoUrl  = sekolah_logo_url();
 ?>
 <!doctype html>
 <html lang="id" dir="ltr">
@@ -14,57 +18,144 @@ $formAction   = ($loginSlug !== '' && $loginSlug !== 'default')
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta http-equiv="X-UA-Compatible" content="ie=edge">
     <title><?= esc($title ?? 'Masuk') ?> — <?= esc($profil['nama_sekolah']) ?></title>
-    <link rel="icon" href="<?= esc(sekolah_logo_url()) ?>">
-    <link rel="shortcut icon" href="<?= esc(sekolah_logo_url()) ?>">
-    <link rel="apple-touch-icon" href="<?= esc(sekolah_logo_url()) ?>">
+    <link rel="icon" href="<?= esc($logoUrl) ?>">
+    <link rel="shortcut icon" href="<?= esc($logoUrl) ?>">
+    <link rel="apple-touch-icon" href="<?= esc($logoUrl) ?>">
 
-    <link href="https://fonts.googleapis.com/css2?family=Jost:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@iconscout/unicons@4.0.8/css/line.min.css">
-    <link rel="stylesheet" href="<?= $geex ?>/vendor/css/bootstrap/bootstrap.css">
-    <link rel="stylesheet" href="<?= $geex ?>/css/style.css?v=<?= @filemtime(FCPATH . 'assets/geex/css/style.css') ?: '1' ?>">
 
     <style>
-        html { font-size: 16px; }
-        body.authentication-page {
-            font-family: 'Jost', 'Segoe UI', system-ui, sans-serif;
-            background: #F3F2F7;
-            margin: 0;
+        :root {
+            --anj-theme: <?= esc($themeHex) ?>;
+            --anj-orange: #fe551f;
+            --anj-orange-dark: #e6420d;
+            --anj-ink: #0F172A;
+            --anj-muted: #64748B;
+            --anj-border: rgba(226, 232, 240, 0.92);
         }
-        .authentication-page .geex-content {
-            padding: 0 !important;
-            margin: 0 !important;
-            width: 100% !important;
+        *, *::before, *::after { box-sizing: border-box; }
+        html { font-size: 16px; }
+        body.anjana-auth-body {
+            margin: 0;
+            min-height: 100vh;
+            font-family: 'Plus Jakarta Sans', 'Segoe UI', system-ui, -apple-system, sans-serif;
+            background: linear-gradient(145deg, #EEF4FF 0%, #F7F5FF 50%, #FFF5EE 100%);
+            color: var(--anj-ink);
+            line-height: 1.5;
+            position: relative;
+            overflow-x: hidden;
+        }
+        .anjana-auth-ambient {
+            position: fixed;
+            inset: 0;
+            pointer-events: none;
+            z-index: 0;
+            overflow: hidden;
+        }
+        .anjana-auth-ambient::before,
+        .anjana-auth-ambient::after {
+            content: "";
+            position: absolute;
+            border-radius: 999px;
+            filter: blur(75px);
+            opacity: 0.28;
+        }
+        .anjana-auth-ambient::before {
+            width: 420px;
+            height: 420px;
+            top: -120px;
+            left: -90px;
+            background: var(--anj-theme);
+        }
+        .anjana-auth-ambient::after {
+            width: 380px;
+            height: 380px;
+            bottom: -110px;
+            right: -80px;
+            background: var(--anj-orange);
+        }
+        .auth-shell {
+            position: relative;
+            z-index: 1;
+            min-height: 100vh;
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 28px 24px;
+            display: grid;
+            grid-template-columns: minmax(0, 1.02fr) minmax(0, 0.98fr);
+            gap: 28px;
+            align-items: center;
+        }
+        .auth-glass-card {
+            background: rgba(255, 255, 255, 0.88);
+            backdrop-filter: blur(18px);
+            -webkit-backdrop-filter: blur(18px);
+            border: 1px solid rgba(255, 255, 255, 0.88);
+            border-radius: 26px;
+            padding: 34px 36px;
+            box-shadow: 0 24px 56px rgba(15, 23, 42, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.95);
+        }
+        .auth-top-brand {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            flex-wrap: wrap;
+            margin-bottom: 22px;
         }
         .school-auth-brand {
             display: inline-flex;
             align-items: center;
             gap: 12px;
             text-decoration: none;
-            color: #17161E;
+            color: var(--anj-ink);
         }
         .school-auth-logo {
             width: 48px;
             height: 48px;
             border-radius: 14px;
             object-fit: contain;
-            background: #F8F7FC;
-            border: 1px solid #ECEAF3;
+            background: #ffffff;
+            border: 1px solid #E2E8F0;
             padding: 5px;
             flex-shrink: 0;
+            box-shadow: 0 6px 14px rgba(15, 23, 42, 0.06);
         }
-        .geex-content__authentication__content__logo {
-            margin-bottom: 24px !important;
+        .auth-back-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 7px 13px;
+            border-radius: 999px;
+            font-size: 12.5px;
+            font-weight: 700;
+            text-decoration: none;
+            color: var(--anj-theme);
+            background: rgba(255, 255, 255, 0.85);
+            border: 1px solid #CBD5E1;
+            transition: all 0.18s ease;
         }
-        .geex-content__authentication__title {
-            margin-bottom: 6px !important;
+        .auth-back-pill:hover {
+            border-color: var(--anj-orange);
+            color: var(--anj-orange);
+            background: #FFF7ED;
         }
-        .geex-content__authentication__desc {
-            margin-bottom: 20px !important;
-            font-size: 14.5px !important;
+        .auth-title {
+            margin: 0 0 6px;
+            font-size: 26px;
+            font-weight: 800;
+            color: var(--anj-ink);
+            letter-spacing: -0.02em;
+        }
+        .auth-desc {
+            margin: 0 0 22px;
+            font-size: 14px;
+            color: var(--anj-muted);
         }
         .anjana-alert {
             padding: 12px 15px;
-            border-radius: 12px;
+            border-radius: 14px;
             margin-bottom: 16px;
             font-size: 13.5px;
             text-align: left;
@@ -73,21 +164,9 @@ $formAction   = ($loginSlug !== '' && $loginSlug !== 'default')
             align-items: flex-start;
             gap: 10px;
         }
-        .anjana-alert-error {
-            background: #FEF2F2;
-            border: 1px solid #FECACA;
-            color: #991B1B;
-        }
-        .anjana-alert-success {
-            background: #ECFDF5;
-            border: 1px solid #A7F3D0;
-            color: #065F46;
-        }
-        .anjana-alert-warning {
-            background: #FFFBEB;
-            border: 1px solid #FDE68A;
-            color: #92400E;
-        }
+        .anjana-alert-error   { background: #FEF2F2; border: 1px solid #FECACA; color: #991B1B; }
+        .anjana-alert-success { background: #ECFDF5; border: 1px solid #A7F3D0; color: #065F46; }
+        .anjana-alert-warning { background: #FFFBEB; border: 1px solid #FDE68A; color: #92400E; }
         .anjana-alert .alert-close {
             background: none;
             border: none;
@@ -97,32 +176,144 @@ $formAction   = ($loginSlug !== '' && $loginSlug !== 'default')
             cursor: pointer;
             padding: 0 2px;
         }
+        .auth-field {
+            margin-bottom: 16px;
+        }
+        .auth-field label {
+            display: block;
+            font-size: 13px;
+            font-weight: 700;
+            color: #1E293B;
+            margin-bottom: 7px;
+        }
+        .auth-input-wrap {
+            position: relative;
+        }
+        .auth-input-wrap input {
+            width: 100%;
+            height: 50px;
+            padding: 0 46px 0 16px;
+            border-radius: 14px;
+            border: 1.5px solid #CBD5E1;
+            background: rgba(248, 250, 252, 0.92);
+            font-family: inherit;
+            font-size: 14.5px;
+            color: var(--anj-ink);
+            outline: none;
+            transition: all 0.18s ease;
+        }
+        .auth-input-wrap input:focus {
+            background: #ffffff;
+            border-color: var(--anj-theme);
+            box-shadow: 0 0 0 4px color-mix(in srgb, var(--anj-theme) 16%, transparent);
+        }
+        .auth-input-wrap i {
+            position: absolute;
+            right: 15px;
+            top: 50%;
+            transform: translateY(-50%);
+            font-size: 18px;
+            color: var(--anj-muted);
+        }
+        .auth-submit-btn {
+            width: 100%;
+            height: 50px;
+            margin-top: 6px;
+            border: none;
+            border-radius: 14px;
+            background: linear-gradient(135deg, var(--anj-theme) 0%, color-mix(in srgb, var(--anj-theme) 78%, #2563EB) 100%);
+            color: #ffffff;
+            font-family: inherit;
+            font-size: 15px;
+            font-weight: 700;
+            cursor: pointer;
+            box-shadow: 0 12px 26px color-mix(in srgb, var(--anj-theme) 28%, transparent);
+            transition: all 0.22s ease;
+        }
+        .auth-submit-btn:hover:not(:disabled) {
+            background: linear-gradient(135deg, var(--anj-orange) 0%, var(--anj-orange-dark) 100%);
+            box-shadow: 0 12px 26px rgba(254, 85, 31, 0.28);
+            transform: translateY(-1px);
+        }
+        .auth-footer-nav {
+            margin-top: 18px;
+            padding-top: 16px;
+            border-top: 1px solid #E2E8F0;
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            align-items: center;
+            gap: 8px 12px;
+            font-size: 13px;
+            color: var(--anj-muted);
+        }
+        .auth-footer-nav a,
+        .auth-footer-nav button {
+            color: var(--anj-theme);
+            font-weight: 700;
+            text-decoration: none;
+            background: none;
+            border: none;
+            cursor: pointer;
+            padding: 0;
+            font-family: inherit;
+            font-size: 13px;
+        }
+        .auth-footer-nav a:hover,
+        .auth-footer-nav button:hover {
+            color: var(--anj-orange);
+            text-decoration: underline;
+        }
         .anjana-demo-box {
             margin-top: 16px;
             padding: 12px 14px;
-            border-radius: 12px;
-            background: #F8F7FC;
-            border: 1px dashed #D8B4FE;
-            font-size: 12.5px;
-            color: #464255;
-            text-align: left;
+            border-radius: 14px;
+            background: rgba(248, 250, 252, 0.9);
+            border: 1px dashed #CBD5E1;
+            font-size: 12px;
+            color: #475569;
+            line-height: 1.6;
         }
-        .school-hero-showcase {
+        .auth-showcase {
             display: flex;
             flex-direction: column;
             align-items: center;
             text-align: center;
-            width: 100%;
-            gap: 24px;
+            gap: 20px;
         }
-        .school-hero-logo-wrap {
+        .auth-hero-glass {
+            width: 100%;
+            max-width: 470px;
+            padding: 32px 28px;
+            border-radius: 26px;
+            background: linear-gradient(155deg, color-mix(in srgb, var(--anj-theme) 92%, #0F172A) 0%, #1E293B 100%);
+            color: #ffffff;
+            position: relative;
+            overflow: hidden;
+            box-shadow: 0 24px 52px color-mix(in srgb, var(--anj-theme) 26%, rgba(15, 23, 42, 0.25));
+        }
+        .auth-hero-glass::after {
+            content: "";
+            position: absolute;
+            right: -60px;
+            top: -60px;
             width: 220px;
             height: 220px;
-            padding: 26px;
-            border-radius: 36px;
-            background: #ffffff;
-            border: 1px solid #ECEAF3;
-            box-shadow: 0 18px 45px rgba(171, 84, 219, 0.14);
+            border-radius: 999px;
+            background: radial-gradient(circle, rgba(254, 85, 31, 0.42) 0%, rgba(254, 85, 31, 0) 70%);
+            pointer-events: none;
+        }
+        .school-hero-logo-wrap {
+            position: relative;
+            z-index: 1;
+            width: 140px;
+            height: 140px;
+            margin: 0 auto 20px;
+            padding: 18px;
+            border-radius: 30px;
+            background: rgba(255, 255, 255, 0.95);
+            border: 2px solid rgba(255, 255, 255, 0.45);
+            box-shadow: 0 18px 36px rgba(15, 23, 42, 0.22);
             display: flex;
             align-items: center;
             justify-content: center;
@@ -132,177 +323,250 @@ $formAction   = ($loginSlug !== '' && $loginSlug !== 'default')
             height: 100%;
             object-fit: contain;
         }
-        .school-hero-card {
-            background: #ffffff;
-            border: 1px solid #ECEAF3;
-            border-radius: 20px;
-            padding: 20px 24px;
-            max-width: 440px;
-            width: 100%;
-            box-shadow: 0 10px 28px rgba(23, 22, 30, 0.05);
-        }
-        .school-hero-card h3 {
-            margin: 0 0 8px;
-            font-size: 20px;
-            font-weight: 700;
-            color: #17161E;
-        }
-        .school-hero-card p {
+        .auth-hero-glass h3 {
+            position: relative;
+            z-index: 1;
             margin: 0 0 10px;
-            font-size: 13.5px;
-            color: #6B677B;
-            line-height: 1.5;
+            font-size: 22px;
+            font-weight: 800;
+            color: #ffffff;
         }
-        .school-hero-card small {
+        .auth-hero-glass p {
+            position: relative;
+            z-index: 1;
+            margin: 0 0 16px;
+            font-size: 14px;
+            color: rgba(255, 255, 255, 0.86);
+            line-height: 1.6;
+        }
+        .auth-hero-glass small {
+            position: relative;
+            z-index: 1;
             display: block;
             font-size: 12px;
-            color: #94A3B8;
+            color: rgba(255, 255, 255, 0.68);
+        }
+        .auth-trust-strip {
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 10px;
+            width: 100%;
+            max-width: 470px;
+        }
+        .auth-trust-pill {
+            background: rgba(255, 255, 255, 0.85);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(226, 232, 240, 0.9);
+            border-radius: 16px;
+            padding: 12px 10px;
+            font-size: 12px;
+            font-weight: 700;
+            color: var(--anj-ink);
+            box-shadow: 0 8px 20px rgba(15, 23, 42, 0.04);
+        }
+        .auth-trust-pill i {
+            display: block;
+            font-size: 18px;
+            color: var(--anj-orange);
+            margin-bottom: 4px;
+        }
+        @media (max-width: 960px) {
+            .auth-shell {
+                grid-template-columns: minmax(0, 1fr);
+                padding: 20px 16px;
+            }
+            .auth-showcase {
+                order: -1;
+            }
+            .auth-hero-glass {
+                padding: 22px 20px;
+            }
+            .school-hero-logo-wrap {
+                width: 92px;
+                height: 92px;
+                padding: 12px;
+                margin-bottom: 12px;
+            }
+            .auth-trust-strip {
+                display: none;
+            }
+        }
+        @media (max-width: 575px) {
+            .auth-glass-card {
+                padding: 24px 20px;
+            }
+            .auth-title {
+                font-size: 22px;
+            }
         }
     </style>
 </head>
-<body class="geex-dashboard authentication-page">
-    <main class="geex-content">
-        <div class="geex-content__authentication">
-            <!-- Panel Kiri: Form Login Sekolah -->
-            <div class="geex-content__authentication__content">
-                <div class="geex-content__authentication__content__wrapper">
-                    <div class="geex-content__authentication__content__logo">
-                        <a href="<?= esc($formAction) ?>" class="school-auth-brand">
-                            <img src="<?= sekolah_logo_url() ?>" alt="Logo <?= esc($profil['nama_sekolah']) ?>" class="school-auth-logo">
-                            <div style="text-align:left;">
-                                <strong style="font-size:18px; display:block; line-height:1.2;"><?= esc($profil['nama_sekolah']) ?></strong>
-                                <span style="font-size:12px; color:#7E7A8E; font-weight:600;">
-                                    Jenjang <?= esc($profil['jenjang'] ?? 'SMA') ?> &bull; Kode: <code><?= esc($loginSlug) ?></code>
-                                </span>
-                            </div>
-                        </a>
+<body class="anjana-auth-body">
+    <div class="anjana-auth-ambient" aria-hidden="true"></div>
+
+    <main class="auth-shell">
+        <!-- Panel Kiri: Form Login Glassmorphism -->
+        <section class="auth-glass-card">
+            <div class="auth-top-brand">
+                <a href="<?= esc($formAction) ?>" class="school-auth-brand">
+                    <img src="<?= esc($logoUrl) ?>" alt="Logo <?= esc($profil['nama_sekolah']) ?>" class="school-auth-logo">
+                    <div>
+                        <strong style="font-size:17px; display:block; line-height:1.2;"><?= esc($profil['nama_sekolah']) ?></strong>
+                        <span style="font-size:12px; color:#64748B; font-weight:600;">
+                            Jenjang <?= esc($profil['jenjang'] ?? 'SMA') ?> &bull; <code>/s/<?= esc($loginSlug) ?></code>
+                        </span>
                     </div>
+                </a>
+                <a href="<?= site_url('masuk') ?>" class="auth-back-pill">
+                    <i class="uil uil-exchange"></i> Portal Pusat
+                </a>
+            </div>
 
-                    <div class="geex-content__authentication__form">
-                        <h2 class="geex-content__authentication__title"><?= esc($profil['login_judul_form']) ?></h2>
-                        <p class="geex-content__authentication__desc"><?= esc($profil['login_subjudul_form']) ?></p>
+            <h1 class="auth-title"><?= esc($profil['login_judul_form']) ?></h1>
+            <p class="auth-desc"><?= esc($profil['login_subjudul_form']) ?></p>
 
-                        <?php if (! empty($subscription['is_blocked'])): ?>
-                            <div class="anjana-alert anjana-alert-error" role="alert" style="display:block;">
-                                <strong><?= esc($subscription['banner_title']) ?></strong><br>
-                                <span><?= esc($subscription['block_reason']) ?></span>
-                            </div>
-                        <?php elseif (($subscription['effective_status'] ?? '') === 'past_due'): ?>
-                            <div class="anjana-alert anjana-alert-warning" role="status" style="display:block;">
-                                <strong><?= esc($subscription['banner_title']) ?></strong><br>
-                                <span><?= esc($subscription['banner_message']) ?></span>
-                            </div>
-                        <?php endif; ?>
-
-                        <?php if (session()->getFlashdata('success')): ?>
-                            <div class="anjana-alert anjana-alert-success" role="alert">
-                                <div><?= esc(session()->getFlashdata('success')) ?></div>
-                                <button type="button" class="alert-close" data-dismiss="alert" aria-label="Tutup">&times;</button>
-                            </div>
-                        <?php endif; ?>
-                        <?php if (session()->getFlashdata('error')): ?>
-                            <div class="anjana-alert anjana-alert-error" role="alert">
-                                <div><?= esc(session()->getFlashdata('error')) ?></div>
-                                <button type="button" class="alert-close" data-dismiss="alert" aria-label="Tutup">&times;</button>
-                            </div>
-                        <?php endif; ?>
-
-                        <form method="post" action="<?= esc($formAction) ?>" autocomplete="off">
-                            <?= csrf_field() ?>
-                            <input type="hidden" name="school_slug" value="<?= esc($loginSlug) ?>">
-
-                            <div class="geex-content__authentication__form-group">
-                                <label for="username">Username</label>
-                                <input
-                                    type="text"
-                                    id="username"
-                                    name="username"
-                                    value="<?= esc(old('username') ?? '') ?>"
-                                    placeholder="Masukkan username"
-                                    maxlength="60"
-                                    required
-                                    autofocus
-                                >
-                                <i class="uil uil-user"></i>
-                            </div>
-
-                            <div class="geex-content__authentication__form-group">
-                                <div class="geex-content__authentication__label-wrapper">
-                                    <label for="password">Password</label>
-                                </div>
-                                <input
-                                    type="password"
-                                    id="password"
-                                    name="password"
-                                    placeholder="Masukkan password"
-                                    required
-                                >
-                                <i class="uil uil-eye toggle-password-type" style="cursor:pointer;"></i>
-                            </div>
-
-                            <button
-                                type="submit"
-                                class="geex-content__authentication__form-submit"
-                                <?= ! empty($subscription['is_blocked']) ? 'disabled style="opacity:0.55; cursor:not-allowed;"' : '' ?>
-                            >
-                                <?= ! empty($subscription['is_blocked']) ? 'Akses Sekolah Berakhir (Expired)' : esc($profil['login_teks_tombol']) ?>
-                            </button>
-                        </form>
-
-                        <p style="margin:14px 0 0; font-size:12.5px; color:#7E7A8E;">
-                            <?= esc($profil['login_catatan_bantuan']) ?>
-                        </p>
-
-                        <!-- Switcher Nama Sekolah & Onboarding -->
-                        <div class="geex-content__authentication__form-footer" style="margin-top:14px;">
-                            <button type="button" id="toggleSwitchSchool" style="background:none; border:none; color:#AB54DB; font-weight:600; cursor:pointer; padding:0;">
-                                Masuk ke sekolah lain?
-                            </button>
-                            &nbsp;&bull;&nbsp;
-                            <a href="<?= site_url('daftar-sekolah') ?>"><strong>Daftarkan Sekolah Baru</strong></a>
-                            &nbsp;&bull;&nbsp;
-                            <a href="<?= site_url('s/' . $loginSlug . '/ppdb') ?>">PPDB Online</a>
-                            &nbsp;&bull;&nbsp;
-                            <a href="<?= site_url('/') ?>">Anjana</a>
-
-                            <form method="get" action="<?= site_url('login') ?>" id="switchSchoolBox" style="display:none; margin-top:10px; gap:8px; justify-content:center; align-items:center;">
-                                <input type="text" name="school" style="width:210px; height:36px; padding:6px 12px; font-size:13px; border-radius:10px; border:1px solid #D9D5EC; background:#fff; color:#17161E; outline:none;" placeholder="Masukkan nama sekolah" required>
-                                <button type="submit" style="height:36px; background:#AB54DB; color:#fff; border:none; border-radius:10px; padding:0 16px; font-size:13px; font-weight:600; cursor:pointer;">Buka</button>
-                            </form>
+            <?php if (! empty($subscription['is_blocked'])): ?>
+                <div class="anjana-alert anjana-alert-error" role="alert" style="display:block;">
+                    <strong><?= esc($subscription['banner_title']) ?></strong><br>
+                    <span><?= esc($subscription['block_reason']) ?></span>
+                    <?php if (($subscription['block_code'] ?? '') === 'PENDING_VERIFICATION'): ?>
+                        <div style="margin-top:8px;">
+                            <a href="<?= site_url('daftar-sekolah/menunggu-verifikasi?school=' . urlencode($loginSlug ?? 'default')) ?>" style="font-weight:700; color:#991B1B; text-decoration:underline;">
+                                Buka Halaman Kirim Ulang Verifikasi &rarr;
+                            </a>
                         </div>
+                    <?php endif; ?>
+                </div>
+            <?php elseif (($subscription['effective_status'] ?? '') === 'past_due'): ?>
+                <div class="anjana-alert anjana-alert-warning" role="status" style="display:block;">
+                    <strong><?= esc($subscription['banner_title']) ?></strong><br>
+                    <span><?= esc($subscription['banner_message']) ?></span>
+                </div>
+            <?php endif; ?>
 
-                        <?php if (ENVIRONMENT === 'development' && $loginSlug === 'default'): ?>
-                            <div class="anjana-demo-box">
-                                <strong>Akun Awal Default School (Development):</strong><br>
-                                Admin: <code>admin</code> / <code>Admin123!</code> &bull;
-                                Finance: <code>finance1</code> / <code>Finance123!</code><br>
-                                Guru: <code>guru1</code> / <code>Guru123!</code> &bull;
-                                Siswa: <code>siswa1</code> / <code>Siswa123!</code><br>
-                                Panitia PPDB: <code>ppdb1</code> / <code>Ppdb123!</code>
-                            </div>
-                        <?php endif; ?>
+            <?php if (session()->getFlashdata('success')): ?>
+                <div class="anjana-alert anjana-alert-success" role="alert">
+                    <div><?= esc(session()->getFlashdata('success')) ?></div>
+                    <button type="button" class="alert-close" data-dismiss="alert" aria-label="Tutup">&times;</button>
+                </div>
+            <?php endif; ?>
+            <?php if (session()->getFlashdata('error')): ?>
+                <div class="anjana-alert anjana-alert-error" role="alert">
+                    <div><?= esc(session()->getFlashdata('error')) ?></div>
+                    <button type="button" class="alert-close" data-dismiss="alert" aria-label="Tutup">&times;</button>
+                </div>
+            <?php endif; ?>
+
+            <form method="post" action="<?= esc($formAction) ?>" autocomplete="off">
+                <?= csrf_field() ?>
+                <input type="hidden" name="school_slug" value="<?= esc($loginSlug) ?>">
+
+                <div class="auth-field">
+                    <label for="username">Username</label>
+                    <div class="auth-input-wrap">
+                        <input
+                            type="text"
+                            id="username"
+                            name="username"
+                            value="<?= esc(old('username') ?? '') ?>"
+                            placeholder="Masukkan username"
+                            maxlength="60"
+                            required
+                            autofocus
+                        >
+                        <i class="uil uil-user"></i>
                     </div>
                 </div>
-            </div>
 
-            <!-- Panel Kanan: Logo Sekolah & Hero Branding Dinamis -->
-            <div class="geex-content__authentication__img">
-                <div class="school-hero-showcase">
-                    <div class="school-hero-logo-wrap">
-                        <img src="<?= esc(sekolah_logo_url()) ?>" alt="Logo <?= esc($profil['nama_sekolah']) ?>">
-                    </div>
-                    <div class="school-hero-card">
-                        <h3><?= esc($profil['login_judul_hero']) ?> &#128075;</h3>
-                        <p><?= nl2br(esc($profil['login_deskripsi_hero'])) ?></p>
-                        <small><?= esc($profil['login_footer']) ?></small>
+                <div class="auth-field">
+                    <label for="password">Password</label>
+                    <div class="auth-input-wrap">
+                        <input
+                            type="password"
+                            id="password"
+                            name="password"
+                            placeholder="Masukkan password"
+                            required
+                        >
+                        <i class="uil uil-eye toggle-password-type" style="cursor:pointer;"></i>
                     </div>
                 </div>
+
+                <?php
+                $blockedBtnLabel = match ($subscription['block_code'] ?? '') {
+                    'PENDING_VERIFICATION' => 'Menunggu Verifikasi Email',
+                    'TENANT_SUSPENDED'     => 'Akun Sekolah Dinonaktifkan',
+                    default                => 'Akses Sekolah Berakhir (Expired)',
+                };
+                ?>
+                <button
+                    type="submit"
+                    class="auth-submit-btn"
+                    <?= ! empty($subscription['is_blocked']) ? 'disabled style="opacity:0.55; cursor:not-allowed;"' : '' ?>
+                >
+                    <?= ! empty($subscription['is_blocked']) ? esc($blockedBtnLabel) : esc($profil['login_teks_tombol']) ?>
+                </button>
+            </form>
+
+            <p style="margin:14px 0 0; font-size:12.5px; color:#64748B;">
+                <?= esc($profil['login_catatan_bantuan']) ?>
+            </p>
+
+            <div class="auth-footer-nav">
+                <button type="button" id="toggleSwitchSchool">Masuk sekolah lain?</button>
+                <span>&bull;</span>
+                <a href="<?= site_url('daftar-sekolah?plan=trial') ?>">Daftarkan Sekolah Baru</a>
+                <span>&bull;</span>
+                <a href="<?= site_url('s/' . $loginSlug . '/ppdb') ?>">PPDB Online</a>
+                <span>&bull;</span>
+                <a href="<?= site_url('/') ?>">Beranda Anjana</a>
             </div>
-        </div>
+
+            <form method="get" action="<?= site_url('login') ?>" id="switchSchoolBox" style="display:none; margin-top:12px; gap:8px; justify-content:center; align-items:center;">
+                <input type="text" name="school" style="flex:1; max-width:220px; height:40px; padding:6px 12px; font-size:13px; border-radius:12px; border:1px solid #CBD5E1; background:#fff; color:#0F172A; outline:none;" placeholder="Masukkan nama / kode sekolah" required>
+                <button type="submit" style="height:40px; background:var(--anj-theme); color:#fff; border:none; border-radius:12px; padding:0 16px; font-size:13px; font-weight:700; cursor:pointer;">Buka</button>
+            </form>
+
+            <?php if (ENVIRONMENT === 'development' && $loginSlug === 'default'): ?>
+                <div class="anjana-demo-box">
+                    <strong>Akun Awal Default School (Development):</strong><br>
+                    Admin: <code>admin</code> / <code>Admin123!</code> &bull;
+                    Finance: <code>finance1</code> / <code>Finance123!</code><br>
+                    Guru: <code>guru1</code> / <code>Guru123!</code> &bull;
+                    Siswa: <code>siswa1</code> / <code>Siswa123!</code> &bull;
+                    Panitia PPDB: <code>ppdb1</code> / <code>Ppdb123!</code>
+                </div>
+            <?php endif; ?>
+        </section>
+
+        <!-- Panel Kanan: Showcase Identitas Sekolah -->
+        <aside class="auth-showcase">
+            <div class="auth-hero-glass">
+                <div class="school-hero-logo-wrap">
+                    <img src="<?= esc($logoUrl) ?>" alt="Logo <?= esc($profil['nama_sekolah']) ?>">
+                </div>
+                <h3><?= esc($profil['login_judul_hero']) ?> &#128075;</h3>
+                <p><?= nl2br(esc($profil['login_deskripsi_hero'])) ?></p>
+                <small><?= esc($profil['login_footer']) ?></small>
+            </div>
+
+            <div class="auth-trust-strip">
+                <div class="auth-trust-pill">
+                    <i class="uil uil-users-alt"></i>
+                    5 Peran Terpadu
+                </div>
+                <div class="auth-trust-pill">
+                    <i class="uil uil-shield-check"></i>
+                    Data Terisolasi
+                </div>
+                <div class="auth-trust-pill">
+                    <i class="uil uil-rocket"></i>
+                    Didukung Anjana
+                </div>
+            </div>
+        </aside>
     </main>
 
-    <script src="<?= $geex ?>/vendor/js/jquery/jquery-3.5.1.min.js"></script>
-    <script src="<?= $geex ?>/vendor/js/bootstrap/bootstrap.min.js"></script>
     <script>
         document.querySelectorAll('.toggle-password-type').forEach(function (icon) {
             icon.addEventListener('click', function () {
@@ -322,11 +586,11 @@ $formAction   = ($loginSlug !== '' && $loginSlug !== 'default')
             });
         });
 
-        var swBtn = document.getElementById('toggleSwitchSchool');
-        var swBox = document.getElementById('switchSchoolBox');
-        if (swBtn && swBox) {
-            swBtn.addEventListener('click', function () {
-                swBox.style.display = swBox.style.display === 'none' ? 'flex' : 'none';
+        var switchBtn = document.getElementById('toggleSwitchSchool');
+        var switchBox = document.getElementById('switchSchoolBox');
+        if (switchBtn && switchBox) {
+            switchBtn.addEventListener('click', function () {
+                switchBox.style.display = switchBox.style.display === 'none' ? 'flex' : 'none';
             });
         }
     </script>

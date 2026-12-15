@@ -31,6 +31,7 @@ class PlanModel extends Model
         'sort_order',
         'is_active',
         'is_public',
+        'show_on_registration',
     ];
 
     /**
@@ -58,6 +59,45 @@ class PlanModel extends Model
             ->orderBy('sort_order', 'ASC')
             ->orderBy('id', 'ASC')
             ->findAll();
+    }
+
+    /**
+     * Daftar paket aktif yang dicentang tampil di form registrasi (/daftar-sekolah).
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function getRegistrationPlans(): array
+    {
+        return $this->where('is_active', 1)
+            ->where('show_on_registration', 1)
+            ->orderBy('sort_order', 'ASC')
+            ->orderBy('id', 'ASC')
+            ->findAll();
+    }
+
+    /**
+     * Ambil paket Trial (14 Hari) default yang aktif pada form registrasi.
+     *
+     * @return array<string, mixed>|null
+     */
+    public function getDefaultTrialPlan(): ?array
+    {
+        $plans = $this->getRegistrationPlans();
+        if ($plans === []) {
+            $plans = $this->getActivePlans();
+        }
+        foreach ($plans as $p) {
+            if ((float) ($p['price_monthly'] ?? 0) <= 0 && (int) ($p['trial_days'] ?? 0) === 14) {
+                return $p;
+            }
+        }
+        foreach ($plans as $p) {
+            if ((float) ($p['price_monthly'] ?? 0) <= 0) {
+                return $p;
+            }
+        }
+
+        return $plans[0] ?? null;
     }
 
     /**

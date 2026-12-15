@@ -1,5 +1,9 @@
 <?= $this->extend('layouts/main') ?>
 
+<?= $this->section('styles') ?>
+<?= view('admin/guru/_select2_styles') ?>
+<?= $this->endSection() ?>
+
 <?= $this->section('content') ?>
 <div class="card">
     <div class="card-header">
@@ -135,23 +139,32 @@
         </div>
         <form method="post" action="<?= site_url('admin/guru/store') ?>" enctype="multipart/form-data">
             <?= csrf_field() ?>
+            <input type="hidden" name="_from_add_guru" value="1">
             <div class="modal-body">
+                <?= view('admin/guru/_nip_selector', [
+                    'idPrefix'         => 'add_guru',
+                    'initMode'         => old('nip_mode', 'auto'),
+                    'nipValue'         => old('nip', ''),
+                    'kodeSekolahValue' => old('kode_sekolah', $nipPrefix ?? ''),
+                    'tahunValue'       => (int) old('tahun_masuk', (string) ($defaultTahun ?? date('Y'))),
+                    'kodeTipeValue'    => (string) old('kode_tipe', ''),
+                    'nipPreview'       => $nipPreview ?? '',
+                    'excludeId'        => 0,
+                    'teacherTypes'     => $teacherTypes ?? [],
+                ]) ?>
+
                 <div class="form-row">
-                    <div class="form-group">
-                        <label for="guru_nip">NIP (Opsional)</label>
-                        <input type="text" id="guru_nip" name="nip" class="form-control" maxlength="30">
+                    <div class="form-group" style="flex:2;">
+                        <label for="guru_nama">Nama Lengkap</label>
+                        <input type="text" id="guru_nama" name="nama" class="form-control" maxlength="120" value="<?= esc(old('nama', '')) ?>" required>
                     </div>
                     <div class="form-group">
                         <label for="guru_status">Status</label>
                         <select id="guru_status" name="status" class="form-control" required>
-                            <option value="aktif">Aktif</option>
-                            <option value="nonaktif">Nonaktif</option>
+                            <option value="aktif" <?= old('status', 'aktif') === 'aktif' ? 'selected' : '' ?>>Aktif</option>
+                            <option value="nonaktif" <?= old('status', 'aktif') === 'nonaktif' ? 'selected' : '' ?>>Nonaktif</option>
                         </select>
                     </div>
-                </div>
-                <div class="form-group">
-                    <label for="guru_nama">Nama Lengkap</label>
-                    <input type="text" id="guru_nama" name="nama" class="form-control" maxlength="120" required>
                 </div>
                 <div class="form-row">
                     <div class="form-group">
@@ -171,22 +184,26 @@
                 <div class="form-row">
                     <div class="form-group">
                         <label for="guru_bank">Nama Bank</label>
-                        <input type="text" id="guru_bank" name="nama_bank" class="form-control" maxlength="60" placeholder="BCA / BRI / BNI / Mandiri">
+                        <select id="guru_bank" name="nama_bank" class="form-control js-select2-bank">
+                            <?= view('admin/guru/_catalog_options', ['type' => 'bank', 'bankGroups' => $bankGroups ?? [], 'selected' => old('nama_bank', '')]) ?>
+                        </select>
                     </div>
                     <div class="form-group">
                         <label for="guru_rek">No. Rekening</label>
-                        <input type="text" id="guru_rek" name="no_rekening" class="form-control" maxlength="40">
+                        <input type="text" id="guru_rek" name="no_rekening" class="form-control" maxlength="40" value="<?= esc(old('no_rekening', '')) ?>">
                     </div>
                     <div class="form-group">
                         <label for="guru_gaji">Gaji Guru (Rp)</label>
-                        <input type="number" id="guru_gaji" name="gaji_pokok" class="form-control" min="0" step="1">
+                        <input type="number" id="guru_gaji" name="gaji_pokok" class="form-control" min="0" step="1" value="<?= esc(old('gaji_pokok', '')) ?>">
                     </div>
                 </div>
 
                 <div class="form-row">
                     <div class="form-group">
                         <label for="guru_pend">Pendidikan Terakhir</label>
-                        <input type="text" id="guru_pend" name="pendidikan_terakhir" class="form-control" maxlength="100">
+                        <select id="guru_pend" name="pendidikan_terakhir" class="form-control">
+                            <?= view('admin/guru/_catalog_options', ['type' => 'education', 'educations' => $educations ?? [], 'selected' => old('pendidikan_terakhir', '')]) ?>
+                        </select>
                     </div>
                     <div class="form-group">
                         <label for="guru_cv">Upload CV (PDF, maks. 5 MB)</label>
@@ -257,6 +274,8 @@
 <?= $this->endSection() ?>
 
 <?= $this->section('scripts') ?>
+<script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
+<?= view('admin/guru/_nip_selector_script') ?>
 <script>
 const guruAccCheck = document.getElementById('guru_create_account');
 const guruAccFields = document.getElementById('guru_account_fields');
@@ -265,6 +284,23 @@ if (guruAccCheck && guruAccFields) {
         guruAccFields.style.display = guruAccCheck.checked ? 'block' : 'none';
     });
 }
+
+(function () {
+    if (window.jQuery && window.jQuery.fn && typeof window.jQuery.fn.select2 === 'function') {
+        window.jQuery('#guru_bank').select2({
+            dropdownParent: window.jQuery('#modalTambahGuru'),
+            placeholder: '-- Cari & Pilih Nama Bank --',
+            allowClear: true,
+            width: '100%'
+        });
+    }
+
+    <?php if (old('_from_add_guru') === '1'): ?>
+    if (typeof window.openModal === 'function') {
+        window.openModal('modalTambahGuru');
+    }
+    <?php endif; ?>
+})();
 
 document.querySelectorAll('.js-akun-guru').forEach((btn) => {
     btn.addEventListener('click', () => {

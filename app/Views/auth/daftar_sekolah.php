@@ -1178,7 +1178,7 @@ if (! $selectedPlanObj && ! empty($plans)) {
                                 <input type="text" id="ob_slug" name="slug" value="<?= esc(old('slug') ?? '') ?>" placeholder="sma-harapan-bangsa" maxlength="60">
                                 <span class="ob-slug-suffix">/login</span>
                             </div>
-                            <small class="ob-helper">Tautan login khusus sekolah Anda: <code>/s/<span id="obSlugPreview"><?= esc(old('slug') ?: 'nama-sekolah') ?></span>/login</code></small>
+                            <small class="ob-helper">Tautan login khusus sekolah Anda: <code>/s/<span id="obSlugPreview"><?= esc(old('slug') ?: 'nama-sekolah') ?></span>/login</code> <span id="obSlugStatus" style="margin-left:6px; font-weight:700;"></span></small>
                             <span class="ob-inline-err" data-err-for="ob_slug">URL sekolah minimal 3 karakter (hanya huruf, angka, dan tanda hubung).</span>
                         </div>
 
@@ -1226,21 +1226,24 @@ if (! $selectedPlanObj && ! empty($plans)) {
                         <div class="ob-subcard">
                             <div class="ob-subcard-title">
                                 <span><i class="uil uil-envelope-alt"></i> Kontak &amp; Alamat Sekolah</span>
-                                <span class="ob-opt-pill">Opsional</span>
+                                <span class="ob-opt-pill" style="background:#DBEAFE; color:#1E40AF;">Wajib untuk Verifikasi</span>
                             </div>
                             <div class="ob-grid-2">
                                 <div class="ob-field">
-                                    <label for="ob_email">Email Sekolah</label>
-                                    <input type="email" id="ob_email" name="email_sekolah" class="ob-input" value="<?= esc(old('email_sekolah') ?? '') ?>" placeholder="info@sekolah.sch.id" maxlength="120">
-                                    <span class="ob-inline-err" data-err-for="ob_email">Format email sekolah belum valid.</span>
+                                    <label for="ob_email">Email Sekolah <span class="ob-req">*</span></label>
+                                    <input type="email" id="ob_email" name="email_sekolah" class="ob-input" value="<?= esc(old('email_sekolah') ?? '') ?>" placeholder="info@sekolah.sch.id" maxlength="120" required>
+                                    <small class="ob-helper" id="obEmailStatus">Tautan aktivasi akun dikirim ke email ini (berlaku 24 jam).</small>
+                                    <span class="ob-inline-err" data-err-for="ob_email">Email sekolah wajib diisi dan harus valid.</span>
                                 </div>
                                 <div class="ob-field">
-                                    <label for="ob_telp">No. Telp / WhatsApp</label>
-                                    <input type="text" id="ob_telp" name="no_telp" class="ob-input" value="<?= esc(old('no_telp') ?? '') ?>" placeholder="0812-xxxx-xxxx" maxlength="30">
+                                    <label for="ob_telp">No. Telp / WhatsApp <span class="ob-req">*</span></label>
+                                    <input type="text" id="ob_telp" name="no_telp" class="ob-input" value="<?= esc(old('no_telp') ?? '') ?>" placeholder="0812-xxxx-xxxx" maxlength="30" required>
+                                    <small class="ob-helper" id="obTelpStatus">Format 08xx / 628xx dicek otomatis agar unik.</small>
+                                    <span class="ob-inline-err" data-err-for="ob_telp">Nomor telepon / WhatsApp minimal 8 digit.</span>
                                 </div>
                             </div>
                             <div class="ob-field">
-                                <label for="ob_alamat">Alamat Lengkap Sekolah</label>
+                                <label for="ob_alamat">Alamat Lengkap Sekolah (Opsional)</label>
                                 <textarea id="ob_alamat" name="alamat_sekolah" class="ob-textarea" placeholder="Jl. Pendidikan No. 1, Kota..." maxlength="1000"><?= esc(old('alamat_sekolah') ?? '') ?></textarea>
                             </div>
                         </div>
@@ -1321,7 +1324,7 @@ if (! $selectedPlanObj && ! empty($plans)) {
 
                         <div class="ob-btn-row">
                             <button type="button" class="ob-btn-secondary" data-prev-step="2">&larr; Kembali</button>
-                            <button type="submit" class="ob-btn-primary">Aktifkan Ruang Kerja Sekolah &rarr;</button>
+                            <button type="submit" class="ob-btn-primary">Daftarkan &amp; Kirim Email Verifikasi &rarr;</button>
                         </div>
                     </div>
                 </form>
@@ -1387,10 +1390,84 @@ if (! $selectedPlanObj && ! empty($plans)) {
         var inputTa   = document.getElementById('ob_ta');
         var inputSem  = document.getElementById('ob_sem');
         var inputEmail = document.getElementById('ob_email');
+        var inputTelp  = document.getElementById('ob_telp');
         var inputUser = document.getElementById('ob_user');
         var inputPass = document.getElementById('ob_pass');
         var inputPass2 = document.getElementById('ob_pass2');
         var planNote  = document.getElementById('obPlanNote');
+        var checkUrl  = '<?= site_url('daftar-sekolah/check-availability') ?>';
+
+        var remoteState = {
+            emailDuplicate: false,
+            emailMsg: '',
+            phoneDuplicate: false,
+            phoneMsg: '',
+            slugDuplicate: false,
+            slugMsg: ''
+        };
+
+        function checkAvailabilityAjax(params, cb) {
+            var qs = new URLSearchParams(params).toString();
+            fetch(checkUrl + '?' + qs, {
+                method: 'GET',
+                headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }
+            })
+                .then(function (r) { return r.ok ? r.json() : null; })
+                .then(function (data) {
+                    if (!data) return;
+                    if (Object.prototype.hasOwnProperty.call(params, 'email')) {
+                        remoteState.emailDuplicate = !data.email_available;
+                        remoteState.emailMsg = data.email_message || '';
+                        var stEmail = document.getElementById('obEmailStatus');
+                        if (!data.email_available) {
+                            setFieldError('ob_email', true, data.email_message || 'Email sudah terdaftar');
+                            if (stEmail) {
+                                stEmail.textContent = '';
+                            }
+                        } else {
+                            setFieldError('ob_email', false);
+                            if (stEmail && params.email) {
+                                stEmail.textContent = 'Email tersedia dan siap digunakan.';
+                                stEmail.style.color = '#059669';
+                            }
+                        }
+                    }
+                    if (Object.prototype.hasOwnProperty.call(params, 'no_telp')) {
+                        remoteState.phoneDuplicate = !data.phone_available;
+                        remoteState.phoneMsg = data.phone_message || '';
+                        var stTelp = document.getElementById('obTelpStatus');
+                        if (!data.phone_available) {
+                            setFieldError('ob_telp', true, data.phone_message || 'Nomor telepon sudah digunakan sekolah lain');
+                            if (stTelp) {
+                                stTelp.textContent = '';
+                            }
+                        } else {
+                            setFieldError('ob_telp', false);
+                            if (stTelp && params.no_telp) {
+                                stTelp.textContent = 'Nomor telepon tersedia (' + (data.normalized_phone || '') + ').';
+                                stTelp.style.color = '#059669';
+                            }
+                        }
+                    }
+                    if (Object.prototype.hasOwnProperty.call(params, 'slug')) {
+                        remoteState.slugDuplicate = !data.slug_available;
+                        remoteState.slugMsg = data.slug_message || '';
+                        var stSlug = document.getElementById('obSlugStatus');
+                        if (!data.slug_available) {
+                            setFieldError('ob_slug', true, data.slug_message || 'URL sekolah tidak tersedia.');
+                            if (stSlug) stSlug.textContent = '';
+                        } else {
+                            setFieldError('ob_slug', false);
+                            if (stSlug && params.slug) {
+                                stSlug.textContent = '• Tersedia';
+                                stSlug.style.color = '#059669';
+                            }
+                        }
+                    }
+                    if (typeof cb === 'function') cb(data);
+                })
+                .catch(function () { if (typeof cb === 'function') cb(null); });
+        }
 
         var slugTouched = Boolean(inputSlug && inputSlug.value.trim());
 
@@ -1517,7 +1594,11 @@ if (! $selectedPlanObj && ! empty($plans)) {
                     setFieldError('ob_nama', false);
                 }
                 if (!slugVal || slugVal.length < 3 || !/^[a-zA-Z0-9_-]+$/.test(slugVal)) {
-                    setFieldError('ob_slug', true);
+                    setFieldError('ob_slug', true, 'URL sekolah minimal 3 karakter (hanya huruf, angka, dan tanda hubung).');
+                    if (ok && inputSlug) inputSlug.focus();
+                    ok = false;
+                } else if (remoteState.slugDuplicate) {
+                    setFieldError('ob_slug', true, remoteState.slugMsg || 'URL sekolah sudah terdaftar.');
                     if (ok && inputSlug) inputSlug.focus();
                     ok = false;
                 } else {
@@ -1526,6 +1607,8 @@ if (! $selectedPlanObj && ! empty($plans)) {
             } else if (stepNum === 2) {
                 var taVal = inputTa ? inputTa.value.trim() : '';
                 var emailVal = inputEmail ? inputEmail.value.trim() : '';
+                var telpVal  = inputTelp ? inputTelp.value.trim() : '';
+                var telpDigits = telpVal.replace(/\D+/g, '');
                 if (!taVal) {
                     setFieldError('ob_ta', true);
                     if (ok && inputTa) inputTa.focus();
@@ -1533,12 +1616,27 @@ if (! $selectedPlanObj && ! empty($plans)) {
                 } else {
                     setFieldError('ob_ta', false);
                 }
-                if (emailVal && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailVal)) {
-                    setFieldError('ob_email', true);
+                if (!emailVal || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailVal)) {
+                    setFieldError('ob_email', true, 'Email sekolah wajib diisi dan harus valid.');
+                    if (ok && inputEmail) inputEmail.focus();
+                    ok = false;
+                } else if (remoteState.emailDuplicate) {
+                    setFieldError('ob_email', true, remoteState.emailMsg || 'Email sudah terdaftar');
                     if (ok && inputEmail) inputEmail.focus();
                     ok = false;
                 } else {
                     setFieldError('ob_email', false);
+                }
+                if (!telpDigits || telpDigits.length < 8) {
+                    setFieldError('ob_telp', true, 'Nomor telepon / WhatsApp minimal 8 digit.');
+                    if (ok && inputTelp) inputTelp.focus();
+                    ok = false;
+                } else if (remoteState.phoneDuplicate) {
+                    setFieldError('ob_telp', true, remoteState.phoneMsg || 'Nomor telepon sudah digunakan sekolah lain');
+                    if (ok && inputTelp) inputTelp.focus();
+                    ok = false;
+                } else {
+                    setFieldError('ob_telp', false);
                 }
             } else if (stepNum === 3) {
                 var userVal = inputUser ? inputUser.value.trim() : '';
@@ -1569,12 +1667,24 @@ if (! $selectedPlanObj && ! empty($plans)) {
             return ok;
         }
 
+        var slugTimer = null;
+        var emailTimer = null;
+        var telpTimer = null;
+
         // Slug auto-generator dari Nama Sekolah
         if (inputSlug) {
             inputSlug.addEventListener('input', function () {
                 slugTouched = inputSlug.value.trim() !== '';
+                remoteState.slugDuplicate = false;
                 setFieldError('ob_slug', false);
                 updateLivePreview();
+                clearTimeout(slugTimer);
+                var sVal = inputSlug.value.trim();
+                if (sVal.length >= 3) {
+                    slugTimer = setTimeout(function () {
+                        checkAvailabilityAjax({ slug: sVal });
+                    }, 350);
+                }
             });
         }
         if (inputNama) {
@@ -1585,12 +1695,57 @@ if (! $selectedPlanObj && ! empty($plans)) {
                         .replace(/[^a-z0-9]+/g, '-')
                         .replace(/^-+|-+$/g, '')
                         .slice(0, 50);
+                    remoteState.slugDuplicate = false;
                     setFieldError('ob_slug', false);
+                    clearTimeout(slugTimer);
+                    if (inputSlug.value.length >= 3) {
+                        slugTimer = setTimeout(function () {
+                            checkAvailabilityAjax({ slug: inputSlug.value });
+                        }, 350);
+                    }
                 }
                 updateLivePreview();
             });
         }
-        [inputTa, inputEmail, inputUser].forEach(function (el) {
+        if (inputEmail) {
+            inputEmail.addEventListener('input', function () {
+                remoteState.emailDuplicate = false;
+                setFieldError('ob_email', false);
+                clearTimeout(emailTimer);
+                var eVal = inputEmail.value.trim();
+                if (eVal && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(eVal)) {
+                    emailTimer = setTimeout(function () {
+                        checkAvailabilityAjax({ email: eVal });
+                    }, 380);
+                }
+            });
+            inputEmail.addEventListener('blur', function () {
+                var eVal = inputEmail.value.trim();
+                if (eVal && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(eVal)) {
+                    checkAvailabilityAjax({ email: eVal });
+                }
+            });
+        }
+        if (inputTelp) {
+            inputTelp.addEventListener('input', function () {
+                remoteState.phoneDuplicate = false;
+                setFieldError('ob_telp', false);
+                clearTimeout(telpTimer);
+                var tVal = inputTelp.value.trim();
+                if (tVal.replace(/\D+/g, '').length >= 8) {
+                    telpTimer = setTimeout(function () {
+                        checkAvailabilityAjax({ no_telp: tVal });
+                    }, 380);
+                }
+            });
+            inputTelp.addEventListener('blur', function () {
+                var tVal = inputTelp.value.trim();
+                if (tVal.replace(/\D+/g, '').length >= 8) {
+                    checkAvailabilityAjax({ no_telp: tVal });
+                }
+            });
+        }
+        [inputTa, inputUser].forEach(function (el) {
             if (!el) return;
             el.addEventListener('input', function () {
                 setFieldError(el.id, false);

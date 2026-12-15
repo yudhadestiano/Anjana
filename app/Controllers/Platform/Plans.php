@@ -59,9 +59,10 @@ class Plans extends BaseController
             'badge_label'   => trim((string) ($this->request->getPost('badge_label') ?? '')) ?: null,
             'cta_label'     => trim((string) ($this->request->getPost('cta_label') ?? '')) ?: null,
             'cta_url'       => trim((string) ($this->request->getPost('cta_url') ?? '')) ?: null,
-            'sort_order'    => (int) $this->request->getPost('sort_order'),
-            'is_active'     => $this->request->getPost('is_active') === '1' ? 1 : 0,
-            'is_public'     => $this->request->getPost('is_public') === '1' ? 1 : 0,
+            'sort_order'           => (int) $this->request->getPost('sort_order'),
+            'is_active'            => $this->request->getPost('is_active') === '1' ? 1 : 0,
+            'is_public'            => $this->request->getPost('is_public') === '1' ? 1 : 0,
+            'show_on_registration' => $this->request->getPost('show_on_registration') === '1' ? 1 : 0,
         ]);
 
         SubscriptionService::clearPlanCache();
@@ -110,9 +111,10 @@ class Plans extends BaseController
             'badge_label'   => trim((string) ($this->request->getPost('badge_label') ?? '')) ?: null,
             'cta_label'     => trim((string) ($this->request->getPost('cta_label') ?? '')) ?: null,
             'cta_url'       => trim((string) ($this->request->getPost('cta_url') ?? '')) ?: null,
-            'sort_order'    => (int) $this->request->getPost('sort_order'),
-            'is_active'     => $this->request->getPost('is_active') === '1' ? 1 : 0,
-            'is_public'     => $this->request->getPost('is_public') === '1' ? 1 : 0,
+            'sort_order'           => (int) $this->request->getPost('sort_order'),
+            'is_active'            => $this->request->getPost('is_active') === '1' ? 1 : 0,
+            'is_public'            => $this->request->getPost('is_public') === '1' ? 1 : 0,
+            'show_on_registration' => $this->request->getPost('show_on_registration') === '1' ? 1 : 0,
         ]);
 
         SubscriptionService::clearPlanCache();

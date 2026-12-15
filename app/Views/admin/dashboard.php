@@ -534,4 +534,478 @@ document.addEventListener('DOMContentLoaded', () => {
     drawAll();
 });
 </script>
+
+<style>
+.driver-popover.anjana-tour-popover {
+    overflow: hidden;
+    box-sizing: border-box;
+    background: #FFFFFF;
+    color: #0F172A;
+    border-radius: 20px;
+    padding: 20px 22px 18px;
+    max-width: min(360px, calc(100vw - 24px));
+    min-width: min(295px, calc(100vw - 24px));
+    border: 1px solid rgba(226, 232, 240, 0.95);
+    box-shadow: 0 24px 55px rgba(15, 23, 42, 0.24), 0 8px 20px rgba(109, 40, 217, 0.14);
+    font-family: 'Jost', 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+}
+.driver-popover.anjana-tour-popover::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 4px;
+    background: linear-gradient(90deg, #AB54DB 0%, #2563EB 55%, #fe551f 100%);
+}
+.driver-popover.anjana-tour-popover .driver-popover-close-btn {
+    top: 12px;
+    right: 12px;
+    width: 28px;
+    height: 28px;
+    border-radius: 999px;
+    background: #F1F5F9;
+    color: #64748B;
+    font-size: 16px;
+    line-height: 28px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: all .18s ease;
+    text-shadow: none !important;
+}
+.driver-popover.anjana-tour-popover .driver-popover-close-btn:hover {
+    background: #FEE2E2;
+    color: #DC2626;
+}
+.driver-popover.anjana-tour-popover .driver-popover-title {
+    margin: 0 28px 10px 0;
+    padding: 0;
+    font-size: 16px;
+    font-weight: 800;
+    color: #0F172A;
+    line-height: 1.35;
+}
+.anj-tour-head {
+    display: flex;
+    align-items: flex-start;
+    gap: 11px;
+}
+.anj-tour-icon {
+    width: 38px;
+    height: 38px;
+    border-radius: 12px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    font-size: 19px;
+    color: #fff;
+    background: linear-gradient(135deg, #AB54DB, #2563EB);
+    box-shadow: 0 6px 14px rgba(109, 40, 217, 0.28);
+}
+.anj-tour-step-pill {
+    display: inline-block;
+    font-size: 10.5px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: #6D28D9;
+    background: rgba(171, 84, 219, 0.12);
+    border: 1px solid rgba(171, 84, 219, 0.24);
+    padding: 2px 9px;
+    border-radius: 999px;
+    margin-bottom: 5px;
+}
+.anj-tour-title-text {
+    display: block;
+    font-size: 15.5px;
+    font-weight: 800;
+    color: #0F172A;
+    line-height: 1.3;
+}
+.driver-popover.anjana-tour-popover .driver-popover-description {
+    margin: 0;
+    font-size: 13.5px;
+    line-height: 1.58;
+    color: #475569;
+    font-weight: 400;
+}
+.anj-tour-tip {
+    margin-top: 10px;
+    padding: 9px 12px;
+    border-radius: 11px;
+    background: #F8FAFC;
+    border: 1px solid #E2E8F0;
+    border-left: 3px solid #AB54DB;
+    font-size: 12px;
+    line-height: 1.48;
+    color: #334155;
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+}
+.anj-tour-tip i {
+    color: #AB54DB;
+    font-size: 15px;
+    flex-shrink: 0;
+    margin-top: 1px;
+}
+.anj-tour-pill-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 5px;
+}
+.anj-tour-pill-row .anj-tour-step-pill {
+    margin-bottom: 0;
+}
+.anj-tour-status-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 10.5px;
+    font-weight: 800;
+    padding: 2px 8px;
+    border-radius: 999px;
+    letter-spacing: 0.03em;
+}
+.anj-tour-status-badge.is-missing {
+    color: #B91C1C;
+    background: #FEE2E2;
+    border: 1px solid #FECACA;
+}
+.anj-tour-status-badge.is-done {
+    color: #047857;
+    background: #ECFDF5;
+    border: 1px solid #A7F3D0;
+}
+.anj-tour-banner {
+    margin-bottom: 10px;
+    padding: 8px 11px;
+    border-radius: 10px;
+    background: linear-gradient(135deg, rgba(239, 68, 68, 0.09), rgba(245, 158, 11, 0.11));
+    border: 1px solid rgba(239, 68, 68, 0.25);
+    color: #991B1B;
+    font-size: 12px;
+    line-height: 1.45;
+    font-weight: 600;
+}
+.anj-tour-alert {
+    margin-top: 10px;
+    padding: 9px 12px;
+    border-radius: 11px;
+    font-size: 12px;
+    line-height: 1.48;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+.anj-tour-alert.is-missing {
+    background: #FFF7ED;
+    border: 1px solid #FED7AA;
+    border-left: 3px solid #EA580C;
+    color: #9A3412;
+}
+.anj-tour-alert.is-done {
+    background: #ECFDF5;
+    border: 1px solid #A7F3D0;
+    border-left: 3px solid #059669;
+    color: #065F46;
+}
+.anj-tour-action-btn {
+    display: inline-flex;
+    align-items: center;
+    align-self: flex-start;
+    gap: 5px;
+    padding: 5px 11px;
+    border-radius: 8px;
+    font-size: 11.5px;
+    font-weight: 700;
+    text-decoration: none;
+    background: #FFFFFF;
+    color: #6D28D9;
+    border: 1px solid rgba(109, 40, 217, 0.28);
+    transition: all .18s ease;
+}
+.anj-tour-action-btn:hover {
+    background: #6D28D9;
+    color: #FFFFFF;
+}
+.driver-popover.anjana-tour-popover .driver-popover-footer {
+    margin-top: 16px;
+    padding-top: 12px;
+    border-top: 1px solid #F1F5F9;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+}
+.driver-popover.anjana-tour-popover .driver-popover-progress-text {
+    font-size: 11.5px;
+    font-weight: 700;
+    color: #6D28D9;
+    background: #F5F3FF;
+    padding: 5px 10px;
+    border-radius: 999px;
+    white-space: nowrap;
+}
+.driver-popover.anjana-tour-popover .driver-popover-navigation-btns {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+.driver-popover.anjana-tour-popover .driver-popover-footer button {
+    border-radius: 10px !important;
+    padding: 8px 14px !important;
+    font-size: 12.5px !important;
+    font-weight: 700 !important;
+    text-shadow: none !important;
+    line-height: 1.2 !important;
+    transition: all .18s ease !important;
+    font-family: inherit !important;
+}
+.driver-popover.anjana-tour-popover .driver-popover-prev-btn {
+    background: #F1F5F9 !important;
+    color: #334155 !important;
+    border: 1px solid #E2E8F0 !important;
+}
+.driver-popover.anjana-tour-popover .driver-popover-prev-btn:hover {
+    background: #E2E8F0 !important;
+    color: #0F172A !important;
+}
+.driver-popover.anjana-tour-popover .driver-popover-next-btn {
+    background: linear-gradient(135deg, #AB54DB, #2563EB) !important;
+    color: #FFFFFF !important;
+    border: none !important;
+    box-shadow: 0 6px 16px rgba(109, 40, 217, 0.28) !important;
+}
+.driver-popover.anjana-tour-popover .driver-popover-next-btn:hover {
+    filter: brightness(1.06);
+    transform: translateY(-1px);
+}
+.driver-active-element {
+    box-shadow: 0 0 0 3px rgba(171, 84, 219, 0.55), 0 10px 24px rgba(15, 23, 42, 0.18) !important;
+    border-radius: 12px !important;
+}
+@media (max-width: 640px) {
+    .driver-popover.anjana-tour-popover {
+        padding: 16px 16px 14px;
+        border-radius: 16px;
+    }
+    .driver-popover.anjana-tour-popover .driver-popover-footer {
+        flex-wrap: wrap;
+        gap: 8px;
+    }
+}
+</style>
+
+<script>
+(function () {
+    var shouldAutoRun    = <?= ! empty($tourAutoShouldRun) ? 'true' : 'false' ?>;
+    var isExplicitReplay = <?= (string) service('request')->getGet('tour') === '1' ? 'true' : 'false' ?>;
+    var tourCompleteUrl  = '<?= site_url('admin/tour/complete') ?>';
+    var tourDismissSent  = <?= ! empty($tourDismissedThisLogin) ? 'true' : 'false' ?>;
+    var tourChecklist    = <?= json_encode($tourChecklist ?? ['steps' => [], 'missingCount' => 0, 'completedCount' => 0, 'totalCount' => 5], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
+
+    function escHtml(str) {
+        return String(str == null ? '' : str)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+    }
+
+    function syncCsrfTokens(newHash) {
+        if (!newHash) return;
+        var tokenNameMeta = document.querySelector('meta[name="csrf-token-name"]');
+        var tokenValMeta  = document.querySelector('meta[name="csrf-token"]');
+        if (tokenValMeta) tokenValMeta.setAttribute('content', newHash);
+        if (tokenNameMeta) {
+            var name = tokenNameMeta.getAttribute('content');
+            if (name) {
+                document.querySelectorAll('input[name="' + name + '"]').forEach(function (inp) {
+                    inp.value = newHash;
+                });
+            }
+        }
+    }
+
+    function markTourCompleted() {
+        if (tourDismissSent) return;
+        tourDismissSent = true;
+
+        var tokenNameEl = document.querySelector('meta[name="csrf-token-name"]');
+        var tokenValEl  = document.querySelector('meta[name="csrf-token"]');
+        var headerEl    = document.querySelector('meta[name="csrf-header"]');
+        var csrfName    = tokenNameEl ? tokenNameEl.getAttribute('content') : 'csrf_test_name';
+        var csrfVal     = tokenValEl ? tokenValEl.getAttribute('content') : '';
+        var csrfHeader  = headerEl ? headerEl.getAttribute('content') : 'X-CSRF-TOKEN';
+
+        var body = new URLSearchParams();
+        if (csrfName && csrfVal) {
+            body.append(csrfName, csrfVal);
+        }
+
+        fetch(tourCompleteUrl, {
+            method: 'POST',
+            headers: Object.assign(
+                { 'X-Requested-With': 'XMLHttpRequest', 'Content-Type': 'application/x-www-form-urlencoded' },
+                csrfVal ? { [csrfHeader]: csrfVal } : {}
+            ),
+            body: body.toString()
+        })
+            .then(function (r) { return r.ok ? r.json() : null; })
+            .then(function (data) {
+                if (data && data.csrf) {
+                    syncCsrfTokens(data.csrf);
+                }
+            })
+            .catch(function () {});
+    }
+
+    function buildDriverStep(stepData, idx, totalMissing) {
+        var statusBadge = stepData.isComplete
+            ? '<span class="anj-tour-status-badge is-done"><i class="uil uil-check-circle"></i> Sudah Terisi</span>'
+            : '<span class="anj-tour-status-badge is-missing"><i class="uil uil-exclamation-triangle"></i> Belum Diisi</span>';
+
+        var titleHtml = ''
+            + '<div class="anj-tour-head">'
+            +   '<span class="anj-tour-icon" style="background:' + escHtml(stepData.gradient) + ';"><i class="uil ' + escHtml(stepData.icon) + '"></i></span>'
+            +   '<div>'
+            +     '<div class="anj-tour-pill-row">'
+            +       '<span class="anj-tour-step-pill" style="' + escHtml(stepData.pillStyle) + '">Langkah ' + escHtml(stepData.stepNumber) + ' &bull; ' + escHtml(stepData.category) + '</span>'
+            +       statusBadge
+            +     '</div>'
+            +     '<span class="anj-tour-title-text">' + escHtml(stepData.title) + '</span>'
+            +   '</div>'
+            + '</div>';
+
+        var bannerHtml = '';
+        if (idx === 0 && totalMissing > 0) {
+            bannerHtml = '<div class="anj-tour-banner">'
+                + '<i class="uil uil-info-circle"></i> Pemeriksaan otomatis: masih ada <strong>' + escHtml(totalMissing) + ' data sekolah</strong> yang perlu dilengkapi.'
+                + '</div>';
+        }
+
+        var statusBoxClass = stepData.isComplete ? 'is-done' : 'is-missing';
+        var actionBtnHtml = !stepData.isComplete && stepData.actionUrl
+            ? '<a href="' + escHtml(stepData.actionUrl) + '" class="anj-tour-action-btn">' + escHtml(stepData.actionLabel || 'Lengkapi Sekarang →') + '</a>'
+            : '';
+
+        var statusBoxHtml = ''
+            + '<div class="anj-tour-alert ' + statusBoxClass + '">'
+            +   '<div><strong>' + (stepData.isComplete ? 'Status Lengkap:' : 'Perlu Dilengkapi:') + '</strong> ' + escHtml(stepData.statusSummary) + '</div>'
+            +   actionBtnHtml
+            + '</div>';
+
+        var tipHtml = stepData.tip
+            ? '<div class="anj-tour-tip"><i class="uil uil-lightbulb-alt"></i><span>' + escHtml(stepData.tip) + '</span></div>'
+            : '';
+
+        return {
+            element: stepData.element,
+            popover: {
+                title: titleHtml,
+                description: bannerHtml + escHtml(stepData.description) + statusBoxHtml + tipHtml,
+                side: 'right',
+                align: 'center'
+            }
+        };
+    }
+
+    window.startAnjanaProductTour = function (mode) {
+        if (!window.driver || !window.driver.js || typeof window.driver.js.driver !== 'function') {
+            return;
+        }
+
+        var allSteps     = Array.isArray(tourChecklist.steps) ? tourChecklist.steps : [];
+        var missingCount = Number(tourChecklist.missingCount || 0);
+        var sourceSteps  = allSteps;
+
+        // Saat auto-run setelah login dan ada data yang belum diisi,
+        // fokuskan tur pada data yang belum lengkap saja agar admin langsung tahu yang harus diisi.
+        if (mode === 'auto' && missingCount > 0) {
+            var incompleteSteps = allSteps.filter(function (s) { return !s.isComplete; });
+            if (incompleteSteps.length > 0) {
+                sourceSteps = incompleteSteps;
+            }
+        }
+
+        if (sourceSteps.length === 0) {
+            return;
+        }
+
+        var sidebarEl = document.getElementById('sidebar');
+        var steps = sourceSteps.map(function (s, idx) {
+            return buildDriverStep(s, idx, missingCount);
+        });
+
+        var driverObj = window.driver.js.driver({
+            popoverClass: 'anjana-tour-popover',
+            showProgress: true,
+            allowClose: true,
+            animate: true,
+            smoothScroll: false,
+            overlayColor: '#0F172A',
+            overlayOpacity: 0.58,
+            stagePadding: 6,
+            stageRadius: 12,
+            nextBtnText: 'Lanjut →',
+            prevBtnText: '← Kembali',
+            doneBtnText: 'Selesai ✓',
+            progressText: 'Langkah {{current}} dari {{total}}',
+            onHighlightStarted: function (element) {
+                if (sidebarEl && window.innerWidth <= 1199) {
+                    sidebarEl.classList.add('open');
+                }
+                if (element && typeof element.scrollIntoView === 'function') {
+                    element.scrollIntoView({ behavior: 'auto', block: 'center', inline: 'nearest' });
+                }
+                setTimeout(function () {
+                    if (driverObj && typeof driverObj.refresh === 'function') {
+                        driverObj.refresh();
+                    }
+                }, 60);
+                if (window.innerWidth <= 1199) {
+                    setTimeout(function () {
+                        if (driverObj && typeof driverObj.refresh === 'function') {
+                            driverObj.refresh();
+                        }
+                    }, 340);
+                }
+            },
+            onDestroyed: function () {
+                if (sidebarEl && window.innerWidth <= 1199) {
+                    sidebarEl.classList.remove('open');
+                }
+                markTourCompleted();
+            },
+            steps: steps
+        });
+
+        driverObj.drive();
+    };
+
+    document.addEventListener('DOMContentLoaded', function () {
+        var replayBtn = document.getElementById('btnAnjanaTour');
+        if (replayBtn) {
+            replayBtn.addEventListener('click', function () {
+                window.startAnjanaProductTour('all');
+            });
+        }
+        if (isExplicitReplay) {
+            setTimeout(function () {
+                window.startAnjanaProductTour('all');
+            }, 450);
+        } else if (shouldAutoRun) {
+            setTimeout(function () {
+                window.startAnjanaProductTour('auto');
+            }, 450);
+        }
+    });
+})();
+</script>
 <?= $this->endSection() ?>

@@ -4,16 +4,41 @@
 <?php $dl = base_url('assets/digilab'); ?>
 <style>
     .anjana-portal-hero {
-        background: linear-gradient(155deg, #f3f6ff 0%, #ffffff 55%, #fff6f2 100%);
-        padding: 64px 0 80px;
+        font-family: 'Plus Jakarta Sans', 'Segoe UI', system-ui, sans-serif;
+        background: linear-gradient(150deg, #EEF4FF 0%, #F7F5FF 52%, #FFF5EE 100%);
+        padding: 68px 0 84px;
         position: relative;
         overflow: hidden;
+    }
+    .anjana-portal-hero::before,
+    .anjana-portal-hero::after {
+        content: "";
+        position: absolute;
+        border-radius: 999px;
+        filter: blur(75px);
+        opacity: 0.22;
+        pointer-events: none;
+    }
+    .anjana-portal-hero::before {
+        width: 360px;
+        height: 360px;
+        top: -100px;
+        left: -90px;
+        background: #19377D;
+    }
+    .anjana-portal-hero::after {
+        width: 340px;
+        height: 340px;
+        bottom: -90px;
+        right: -70px;
+        background: #fe551f;
     }
     .anjana-portal-pill {
         display: inline-flex;
         align-items: center;
         gap: 8px;
-        background: #eff6ff;
+        background: rgba(239, 246, 255, 0.9);
+        backdrop-filter: blur(8px);
         color: #19377D;
         border: 1px solid #bfdbfe;
         padding: 6px 14px;
@@ -28,18 +53,20 @@
         font-size: 34px;
         font-weight: 800;
         line-height: 1.2;
-        color: #17161E;
+        color: #0F172A;
         margin-bottom: 10px;
     }
     .anjana-portal-title span {
         color: #fe551f;
     }
     .anjana-portal-card {
-        background: #ffffff;
-        border: 1px solid #e2e8f0;
-        border-radius: 22px;
+        background: rgba(255, 255, 255, 0.88);
+        backdrop-filter: blur(18px);
+        -webkit-backdrop-filter: blur(18px);
+        border: 1px solid rgba(255, 255, 255, 0.92);
+        border-radius: 24px;
         padding: 32px;
-        box-shadow: 0 18px 45px rgba(25, 55, 125, 0.08);
+        box-shadow: 0 22px 50px rgba(25, 55, 125, 0.1);
     }
     .anjana-input-icon-wrap {
         position: relative;

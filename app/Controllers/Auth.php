@@ -114,6 +114,11 @@ class Auth extends BaseController
             return redirect()->back()->withInput(['username' => $username])->with('error', 'Sekolah tidak ditemukan atau sedang nonaktif.');
         }
 
+        if (($school['status'] ?? '') === 'pending_verification') {
+            return redirect()->to(site_url('daftar-sekolah/menunggu-verifikasi?school=' . urlencode((string) $school['slug'])))
+                ->with('error', 'Akun sekolah belum diverifikasi. Silakan buka email (' . ($school['email_sekolah'] ?? '-') . ') dan klik tautan aktivasi (berlaku 24 jam).');
+        }
+
         $subscription = SubscriptionService::evaluate($school);
         if ($subscription['is_blocked']) {
             return redirect()->back()->withInput(['username' => $username])->with('error', $subscription['block_reason']);
@@ -137,13 +142,14 @@ class Auth extends BaseController
         TenantContext::set($schoolId, $school);
         session()->regenerate(true);
         session()->set([
-            'isLoggedIn'   => true,
-            'user_id'      => (int) $user['id'],
-            'school_id'    => $schoolId,
-            'school_slug'  => (string) $school['slug'],
-            'username'     => $user['username'],
-            'display_name' => $displayName,
-            'role'         => $user['role'],
+            'isLoggedIn'                => true,
+            'user_id'                   => (int) $user['id'],
+            'school_id'                 => $schoolId,
+            'school_slug'               => (string) $school['slug'],
+            'username'                  => $user['username'],
+            'display_name'              => $displayName,
+            'role'                      => $user['role'],
+            'tour_dismissed_this_login' => false,
         ]);
 
         $db->table('users')
@@ -156,6 +162,88 @@ class Auth extends BaseController
 
         return redirect()->to($this->dashboardPathByRole((string) $user['role']))
             ->with('success', 'Selamat datang, ' . $displayName . '.');
+    }
+
+    public function verify()
+    {
+        $token = trim((string) ($this->request->getGet('token') ?? ''));
+        if ($token === '' || preg_match('/^[a-f0-9]{32,128}$/i', $token) !== 1) {
+            return redirect()->to(site_url('login'))
+                ->with('error', 'Tautan verifikasi tidak valid. Pastikan Anda membuka link lengkap dari email.');
+        }
+
+        $schoolModel = new SchoolModel();
+        $school      = $schoolModel->findByVerificationToken($token);
+        if (! $school) {
+            return redirect()->to(site_url('login'))
+                ->with('error', 'Token verifikasi tidak ditemukan atau sudah digunakan.');
+        }
+
+        $slug = (string) ($school['slug'] ?? 'default');
+        if (($school['status'] ?? '') !== 'pending_verification' && ! empty($school['email_verified_at'])) {
+            return redirect()->to(site_url('s/' . $slug . '/login'))
+                ->with('success', 'Akun sekolah "' . $school['nama_sekolah'] . '" sudah aktif sebelumnya. Silakan login.');
+        }
+
+        $expiresAt = trim((string) ($school['verification_token_expires_at'] ?? ''));
+        $expiresTs = $expiresAt !== '' ? strtotime($expiresAt) : false;
+        if ($expiresTs === false || $expiresTs < time()) {
+            return redirect()->to(site_url('daftar-sekolah/menunggu-verifikasi?school=' . urlencode($slug)))
+                ->with('error', 'Tautan verifikasi sudah kedaluwarsa (melebihi 24 jam). Silakan minta kirim ulang email verifikasi.');
+        }
+
+        $db       = \Config\Database::connect();
+        $schoolId = (int) $school['id'];
+        $planCode = strtolower(trim((string) ($school['plan'] ?? $school['paket_langganan'] ?? 'trial')));
+        $planMeta = SubscriptionService::getPlanMeta($planCode);
+        $trialDays = max(1, (int) ($planMeta['trial_days'] ?? SubscriptionService::DEFAULT_TRIAL_DAYS));
+        $nowSql    = date('Y-m-d H:i:s');
+        $trialEnd  = date('Y-m-d H:i:s', strtotime('+' . $trialDays . ' days'));
+
+        $db->transBegin();
+
+        $db->table('schools')->where('id', $schoolId)->update([
+            'status'                        => 'aktif',
+            'subscription_status'           => SubscriptionService::STATUS_TRIAL,
+            'trial_ends_at'                 => $trialEnd,
+            'current_period_end'            => $trialEnd,
+            'email_verified_at'             => $nowSql,
+            'verification_token'            => null,
+            'verification_token_expires_at' => null,
+            'subscription_notes'            => 'Email terverifikasi pada ' . $nowSql . '. Trial ' . $trialDays . ' hari aktif.',
+            'updated_at'                    => $nowSql,
+        ]);
+
+        $db->table('users')->where('school_id', $schoolId)->update([
+            'is_active'  => 1,
+            'updated_at' => $nowSql,
+        ]);
+
+        if ($db->transStatus() === false) {
+            $db->transRollback();
+
+            return redirect()->to(site_url('login'))
+                ->with('error', 'Gagal mengaktifkan akun sekolah. Silakan coba lagi.');
+        }
+
+        $db->transCommit();
+        TenantContext::clear();
+
+        // Kirim email selamat datang (non-blocking)
+        try {
+            $freshSchool = $db->table('schools')->where('id', $schoolId)->get()->getRowArray();
+            if (is_array($freshSchool)) {
+                (new \App\Libraries\TrialEmailService())->sendStageForSchool(
+                    $freshSchool,
+                    \App\Libraries\TrialEmailService::STAGE_WELCOME
+                );
+            }
+        } catch (\Throwable $e) {
+            log_message('error', '[Verify] Gagal mengirim email welcome setelah verifikasi: ' . $e->getMessage());
+        }
+
+        return redirect()->to(site_url('s/' . $slug . '/login'))
+            ->with('success', 'Email berhasil diverifikasi! Akun sekolah "' . $school['nama_sekolah'] . '" kini aktif dengan masa Trial ' . $trialDays . ' hari. Silakan login sebagai administrator.');
     }
 
     public function logout()

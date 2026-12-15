@@ -24,6 +24,7 @@ class SchoolModel extends Model
         'email_sekolah',
         'logo',
         'cap_sekolah',
+        'warna_tema',
         'login_judul_hero',
         'login_deskripsi_hero',
         'login_footer',
@@ -40,6 +41,9 @@ class SchoolModel extends Model
         'email_reminder_stage',
         'last_reminder_sent_at',
         'subscription_notes',
+        'verification_token',
+        'verification_token_expires_at',
+        'email_verified_at',
     ];
 
     public function findActiveById(int $schoolId): ?array
@@ -103,6 +107,18 @@ class SchoolModel extends Model
             ->orWhere('UPPER(kode_sekolah)', strtoupper($clean))
             ->groupEnd()
             ->first();
+
+        return is_array($row) ? $row : null;
+    }
+
+    public function findByVerificationToken(string $token): ?array
+    {
+        $clean = trim($token);
+        if ($clean === '') {
+            return null;
+        }
+
+        $row = $this->where('verification_token', $clean)->first();
 
         return is_array($row) ? $row : null;
     }

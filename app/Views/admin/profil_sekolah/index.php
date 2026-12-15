@@ -320,6 +320,28 @@
                         maxlength="220"
                     >
                 </div>
+
+                <?php
+                $curThemeColor = old('warna_tema', $profil['warna_tema'] ?? '#19377D');
+                if (preg_match('/^#[0-9a-fA-F]{6}$/', (string) $curThemeColor) !== 1) {
+                    $curThemeColor = '#19377D';
+                }
+                ?>
+                <div class="form-group">
+                    <label for="warna_tema">Warna Tema Halaman Login Sekolah</label>
+                    <div style="display:flex; flex-wrap:wrap; align-items:center; gap:10px;">
+                        <input type="color" id="warna_tema" name="warna_tema" value="<?= esc($curThemeColor) ?>" style="width:54px; height:40px; padding:3px; border:1px solid var(--border); border-radius:10px; background:#fff; cursor:pointer;">
+                        <div style="display:flex; flex-wrap:wrap; gap:6px;">
+                            <?php foreach (['#19377D' => 'Navy Anjana', '#2563EB' => 'Biru Cerah', '#7C3AED' => 'Ungu Geex', '#0D9488' => 'Toska', '#EA580C' => 'Oranye'] as $hex => $lbl): ?>
+                                <button type="button" class="btn btn-secondary btn-sm js-theme-preset" data-color="<?= esc($hex) ?>" style="display:inline-flex; align-items:center; gap:6px;">
+                                    <span style="width:12px; height:12px; border-radius:999px; background:<?= esc($hex) ?>;"></span>
+                                    <?= esc($lbl) ?>
+                                </button>
+                            <?php endforeach; ?>
+                        </div>
+                    </div>
+                    <small style="color:var(--text-muted);">Mengatur warna aksen tombol &amp; kartu portal login sekolah <code>/s/<?= esc($profil['slug'] ?? 'default') ?>/login</code>.</small>
+                </div>
             </div>
 
             <div class="modal-footer" style="border-bottom-left-radius:var(--radius); border-bottom-right-radius:var(--radius);">
@@ -335,17 +357,26 @@
 document.addEventListener('DOMContentLoaded', function () {
     var input = document.getElementById('logo');
     var preview = document.getElementById('previewLogoSekolah');
-    if (!input || !preview) return;
-    input.addEventListener('change', function () {
-        if (input.files && input.files[0]) {
-            var reader = new FileReader();
-            reader.onload = function (ev) {
-                if (ev.target && typeof ev.target.result === 'string') {
-                    preview.src = ev.target.result;
-                }
-            };
-            reader.readAsDataURL(input.files[0]);
-        }
+    if (input && preview) {
+        input.addEventListener('change', function () {
+            if (input.files && input.files[0]) {
+                var reader = new FileReader();
+                reader.onload = function (ev) {
+                    if (ev.target && typeof ev.target.result === 'string') {
+                        preview.src = ev.target.result;
+                    }
+                };
+                reader.readAsDataURL(input.files[0]);
+            }
+        });
+    }
+    var colorInput = document.getElementById('warna_tema');
+    document.querySelectorAll('.js-theme-preset').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            if (colorInput && btn.dataset.color) {
+                colorInput.value = btn.dataset.color;
+            }
+        });
     });
 });
 </script>

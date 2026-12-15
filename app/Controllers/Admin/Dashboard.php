@@ -171,34 +171,318 @@ class Dashboard extends BaseAdminController
             ->get()
             ->getResultArray();
 
-        return view('admin/dashboard', [
-            'title'                => 'Dashboard Admin',
-            'activeMenu'           => 'dashboard',
-            'tahunAjaranList'      => $tahunAjaranList,
-            'tahunAktif'           => $tahunAktif,
-            'selectedTa'           => $selectedTa,
-            'selectedTaRow'        => $selectedTaRow,
-            'totalSiswaAktif'      => $totalSiswaAktif,
-            'totalSiswaArsip'      => $totalSiswaArsip,
-            'totalGuru'            => $totalGuru,
-            'totalMapel'           => $totalMapel,
-            'totalKelas'           => $totalKelas,
-            'totalPengajaran'      => $totalPengajaran,
-            'kelasTanpaWali'       => $kelasTanpaWali,
-            'siswaBelumKelas'      => $siswaBelumKelas,
-            'totalTagihanNominal'  => $totalTagihanNominal,
-            'totalTerbayarNominal' => $totalTerbayarNominal,
-            'totalTunggakan'       => $totalTunggakan,
-            'persenPelunasan'      => $persenPelunasan,
-            'statusPembayaran'     => $statusPembayaran,
-            'monthlyRevenue'       => array_values($monthlyRevenue),
-            'tahunKalender'        => $tahunKalender,
-            'rataRataNilai'        => $rataRataNilai,
-            'jumlahSiswaDinilai'   => $jumlahSiswaDinilai,
-            'predikatCounts'       => $predikatCounts,
-            'kelasRingkasan'       => $kelasRingkasan,
-            'ulangTahun'           => $ulangTahun,
-            'bulanIni'             => $bulanIni,
+        $userRow = $this->db->table('users')
+            ->select('has_completed_tour')
+            ->where('id', (int) session()->get('user_id'))
+            ->where('school_id', $this->schoolId)
+            ->get()
+            ->getRowArray();
+
+        $hasCompletedTour       = (int) ($userRow['has_completed_tour'] ?? 0);
+        $tourDismissedThisLogin = session()->get('tour_dismissed_this_login') === true;
+        $tourChecklist          = $this->computeTourChecklist([
+            'hasTahunAktif'      => $tahunAktif !== null,
+            'totalGuru'          => $totalGuru,
+            'totalSiswaAktif'    => $totalSiswaAktif,
+            'siswaBelumKelas'    => $siswaBelumKelas,
+            'totalKelas'         => $totalKelas,
+            'totalMapel'         => $totalMapel,
+            'totalPengajaran'    => $totalPengajaran,
+            'kelasTanpaWali'     => $kelasTanpaWali,
+            'jumlahSiswaDinilai' => $jumlahSiswaDinilai,
         ]);
+
+        // Setiap kali admin login (tour_dismissed_this_login = false), cek kelengkapan data.
+        // Jika masih ada data wajib yang belum diisi, tampilkan kembali tutorial interaktif
+        // walaupun di sesi/login sebelumnya pernah di-skip.
+        $tourAutoShouldRun = ! $tourDismissedThisLogin
+            && ($tourChecklist['missingCount'] > 0 || $hasCompletedTour === 0);
+
+        return view('admin/dashboard', [
+            'title'                  => 'Dashboard Admin',
+            'activeMenu'             => 'dashboard',
+            'hasCompletedTour'       => $hasCompletedTour,
+            'tourDismissedThisLogin' => $tourDismissedThisLogin,
+            'tourAutoShouldRun'      => $tourAutoShouldRun,
+            'tourChecklist'          => $tourChecklist,
+            'tourMissingCount'       => $tourChecklist['missingCount'],
+            'tahunAjaranList'        => $tahunAjaranList,
+            'tahunAktif'             => $tahunAktif,
+            'selectedTa'             => $selectedTa,
+            'selectedTaRow'          => $selectedTaRow,
+            'totalSiswaAktif'        => $totalSiswaAktif,
+            'totalSiswaArsip'        => $totalSiswaArsip,
+            'totalGuru'              => $totalGuru,
+            'totalMapel'             => $totalMapel,
+            'totalKelas'             => $totalKelas,
+            'totalPengajaran'        => $totalPengajaran,
+            'kelasTanpaWali'         => $kelasTanpaWali,
+            'siswaBelumKelas'        => $siswaBelumKelas,
+            'totalTagihanNominal'    => $totalTagihanNominal,
+            'totalTerbayarNominal'   => $totalTerbayarNominal,
+            'totalTunggakan'         => $totalTunggakan,
+            'persenPelunasan'        => $persenPelunasan,
+            'statusPembayaran'       => $statusPembayaran,
+            'monthlyRevenue'         => array_values($monthlyRevenue),
+            'tahunKalender'          => $tahunKalender,
+            'rataRataNilai'          => $rataRataNilai,
+            'jumlahSiswaDinilai'     => $jumlahSiswaDinilai,
+            'predikatCounts'         => $predikatCounts,
+            'kelasRingkasan'         => $kelasRingkasan,
+            'ulangTahun'             => $ulangTahun,
+            'bulanIni'               => $bulanIni,
+        ]);
+    }
+
+    public function completeTour()
+    {
+        session()->set('tour_dismissed_this_login', true);
+
+        $checklist     = $this->computeTourChecklist();
+        $allDataFilled = $checklist['missingCount'] === 0;
+
+        $userId = (int) session()->get('user_id');
+        if ($userId > 0) {
+            $this->db->table('users')
+                ->where('id', $userId)
+                ->where('school_id', $this->schoolId)
+                ->update([
+                    'has_completed_tour' => $allDataFilled ? 1 : 0,
+                    'updated_at'         => date('Y-m-d H:i:s'),
+                ]);
+        }
+
+        return $this->response->setJSON([
+            'ok'            => true,
+            'all_complete'  => $allDataFilled,
+            'missing_count' => $checklist['missingCount'],
+            'csrf'          => csrf_hash(),
+        ]);
+    }
+
+    /**
+     * Mengevaluasi kelengkapan data utama sekolah untuk memandu Admin lewat tutorial interaktif.
+     *
+     * @param array<string, mixed>|null $metrics
+     * @return array{steps: array<int, array<string, mixed>>, missingCount: int, completedCount: int, totalCount: int}
+     */
+    private function computeTourChecklist(?array $metrics = null): array
+    {
+        $tahunAktif = $this->getActiveTahunAjaran();
+        $selectedTa = (int) ($tahunAktif['id'] ?? 0);
+
+        if ($metrics === null) {
+            $totalGuru       = $this->db->table('guru')->where('school_id', $this->schoolId)->where('status', 'aktif')->countAllResults();
+            $totalSiswaAktif = $this->db->table('siswa')->where('school_id', $this->schoolId)->where('status', 'aktif')->countAllResults();
+            $totalMapel      = $this->db->table('mata_pelajaran')->where('school_id', $this->schoolId)->where('status', 'aktif')->countAllResults();
+            $totalKelas      = 0;
+            $kelasTanpaWali  = 0;
+            $totalPengajaran = 0;
+            $siswaBelumKelas = $totalSiswaAktif;
+
+            if ($selectedTa > 0) {
+                $totalKelas = $this->db->table('kelas')
+                    ->where('school_id', $this->schoolId)
+                    ->where('tahun_ajaran_id', $selectedTa)
+                    ->countAllResults();
+                $kelasTanpaWali = $this->db->table('kelas')
+                    ->where('school_id', $this->schoolId)
+                    ->where('tahun_ajaran_id', $selectedTa)
+                    ->where('wali_kelas_guru_id IS NULL', null, false)
+                    ->countAllResults();
+                $totalPengajaran = $this->db->table('pengajaran')
+                    ->where('school_id', $this->schoolId)
+                    ->where('tahun_ajaran_id', $selectedTa)
+                    ->countAllResults();
+                $siswaDitempatkan = $this->db->table('penempatan_kelas pk')
+                    ->join('siswa s', 's.id = pk.siswa_id', 'inner')
+                    ->where('pk.school_id', $this->schoolId)
+                    ->where('pk.tahun_ajaran_id', $selectedTa)
+                    ->where('s.status', 'aktif')
+                    ->countAllResults();
+                $siswaBelumKelas = max(0, $totalSiswaAktif - $siswaDitempatkan);
+            }
+
+            $nilaiBuilder = $this->db->table('nilai_siswa')
+                ->select('COUNT(DISTINCT siswa_id) as jml_siswa')
+                ->where('school_id', $this->schoolId);
+            if ($selectedTa > 0) {
+                $nilaiBuilder->where('tahun_ajaran_id', $selectedTa);
+            }
+            $nilaiAgg           = $nilaiBuilder->get()->getRowArray();
+            $jumlahSiswaDinilai = (int) ($nilaiAgg['jml_siswa'] ?? 0);
+
+            $hasTahunAktif = $tahunAktif !== null;
+        } else {
+            $hasTahunAktif      = (bool) ($metrics['hasTahunAktif'] ?? false);
+            $totalGuru          = (int) ($metrics['totalGuru'] ?? 0);
+            $totalSiswaAktif    = (int) ($metrics['totalSiswaAktif'] ?? 0);
+            $siswaBelumKelas    = (int) ($metrics['siswaBelumKelas'] ?? 0);
+            $totalKelas         = (int) ($metrics['totalKelas'] ?? 0);
+            $totalMapel         = (int) ($metrics['totalMapel'] ?? 0);
+            $totalPengajaran    = (int) ($metrics['totalPengajaran'] ?? 0);
+            $kelasTanpaWali     = (int) ($metrics['kelasTanpaWali'] ?? 0);
+            $jumlahSiswaDinilai = (int) ($metrics['jumlahSiswaDinilai'] ?? 0);
+        }
+
+        $profil        = profil_sekolah(true);
+        $missingProfil = [];
+        if (trim((string) ($profil['nama_sekolah'] ?? '')) === '') {
+            $missingProfil[] = 'Nama Sekolah';
+        }
+        if (trim((string) ($profil['alamat_sekolah'] ?? '')) === '') {
+            $missingProfil[] = 'Alamat Sekolah';
+        }
+        if (trim((string) ($profil['no_telp'] ?? '')) === '') {
+            $missingProfil[] = 'No. Telepon';
+        }
+        if (trim((string) ($profil['email_sekolah'] ?? '')) === '') {
+            $missingProfil[] = 'Email Sekolah';
+        }
+        if (trim((string) ($profil['logo'] ?? '')) === '') {
+            $missingProfil[] = 'Logo Sekolah';
+        }
+        if (trim((string) ($profil['cap_sekolah'] ?? '')) === '') {
+            $missingProfil[] = 'Stempel Sekolah (PNG)';
+        }
+        if (! $hasTahunAktif) {
+            $missingProfil[] = 'Tahun Ajaran Aktif';
+        }
+
+        $missingSiswa = [];
+        if ($totalSiswaAktif === 0) {
+            $missingSiswa[] = 'Belum ada data siswa aktif (0 siswa)';
+        } elseif ($siswaBelumKelas > 0) {
+            $missingSiswa[] = $siswaBelumKelas . ' siswa belum ditempatkan ke kelas';
+        }
+
+        $missingKelas = [];
+        if ($totalKelas === 0) {
+            $missingKelas[] = 'Daftar Kelas';
+        }
+        if ($totalMapel === 0) {
+            $missingKelas[] = 'Mata Pelajaran';
+        }
+        if ($totalPengajaran === 0) {
+            $missingKelas[] = 'Guru Pengampu Mapel';
+        }
+        if ($totalKelas > 0 && $kelasTanpaWali > 0) {
+            $missingKelas[] = $kelasTanpaWali . ' Kelas Belum Ada Wali Kelas';
+        }
+
+        $steps = [
+            [
+                'key'           => 'profil',
+                'element'       => '#tour-step-profil',
+                'stepNumber'    => 1,
+                'category'      => 'Fondasi',
+                'icon'          => 'uil-building',
+                'gradient'      => 'linear-gradient(135deg,#AB54DB,#2563EB)',
+                'pillStyle'     => 'color:#6D28D9;background:rgba(171,84,219,0.12);border-color:rgba(171,84,219,0.24);',
+                'title'         => 'Lengkapi Profil & Stempel Sekolah',
+                'description'   => 'Atur nama resmi sekolah, alamat, kontak, unggah Logo, Stempel (PNG) untuk rapor, serta sesuaikan warna tema & teks halaman login sekolah Anda.',
+                'tip'           => 'Identitas & warna tema di sini otomatis tampil di halaman login khusus sekolah Anda.',
+                'isComplete'    => $missingProfil === [],
+                'missingItems'  => $missingProfil,
+                'statusSummary' => $missingProfil === []
+                    ? 'Profil, Logo & Stempel sekolah sudah lengkap.'
+                    : 'Belum diisi: ' . implode(', ', $missingProfil) . '.',
+                'actionUrl'     => site_url('admin/profil-sekolah'),
+                'actionLabel'   => 'Isi Profil Sekolah →',
+            ],
+            [
+                'key'           => 'guru',
+                'element'       => '#tour-step-guru',
+                'stepNumber'    => 2,
+                'category'      => 'SDM',
+                'icon'          => 'uil-user-square',
+                'gradient'      => 'linear-gradient(135deg,#2563EB,#06B6D4)',
+                'pillStyle'     => 'color:#1D4ED8;background:rgba(37,99,235,0.10);border-color:rgba(37,99,235,0.24);',
+                'title'         => 'Input / Impor Master Data Guru',
+                'description'   => 'Masukkan data tenaga pendidik beserta NIP/NUPTK, akun login portal guru, rekening bank, serta pengaturan gaji pokok.',
+                'tip'           => 'Tersedia fitur impor massal Excel/CSV agar ratusan data guru masuk dalam hitungan detik.',
+                'isComplete'    => $totalGuru > 0,
+                'missingItems'  => $totalGuru > 0 ? [] : ['Data Guru Aktif (0 guru)'],
+                'statusSummary' => $totalGuru > 0
+                    ? $totalGuru . ' guru aktif sudah terdaftar.'
+                    : 'Belum ada data guru yang ditambahkan (0 guru).',
+                'actionUrl'     => site_url('admin/guru'),
+                'actionLabel'   => 'Isi Data Guru →',
+            ],
+            [
+                'key'           => 'siswa',
+                'element'       => '#tour-step-siswa',
+                'stepNumber'    => 3,
+                'category'      => 'Kesiswaan',
+                'icon'          => 'uil-graduation-cap',
+                'gradient'      => 'linear-gradient(135deg,#10B981,#059669)',
+                'pillStyle'     => 'color:#047857;background:rgba(16,185,129,0.12);border-color:rgba(16,185,129,0.24);',
+                'title'         => 'Input / Impor Master Data Siswa',
+                'description'   => 'Kelola biodata lengkap siswa, NIS/NISN, foto profil, penempatan rombongan belajar, dan aktifkan akun portal siswa/orang tua.',
+                'tip'           => 'Data siswa otomatis terhubung ke absensi, nilai rapor, dan tagihan SPP.',
+                'isComplete'    => $missingSiswa === [],
+                'missingItems'  => $missingSiswa,
+                'statusSummary' => $missingSiswa === []
+                    ? $totalSiswaAktif . ' siswa aktif sudah terdaftar & masuk kelas.'
+                    : implode(' • ', $missingSiswa) . '.',
+                'actionUrl'     => site_url('admin/siswa'),
+                'actionLabel'   => 'Isi Data Siswa →',
+            ],
+            [
+                'key'           => 'kelas',
+                'element'       => '#tour-step-kelas',
+                'stepNumber'    => 4,
+                'category'      => 'Akademik',
+                'icon'          => 'uil-books',
+                'gradient'      => 'linear-gradient(135deg,#F59E0B,#fe551f)',
+                'pillStyle'     => 'color:#B45309;background:rgba(245,158,11,0.14);border-color:rgba(245,158,11,0.28);',
+                'title'         => 'Pengaturan Kelas & Mata Pelajaran',
+                'description'   => 'Buat daftar rombongan belajar, tunjuk wali kelas, lalu atur Mata Pelajaran & Guru Pengampu pada menu Master Akademik.',
+                'tip'           => 'Setelah kelas & mapel siap, Anda dapat langsung menyusun jadwal mengajar mingguan.',
+                'isComplete'    => $missingKelas === [],
+                'missingItems'  => $missingKelas,
+                'statusSummary' => $missingKelas === []
+                    ? $totalKelas . ' kelas, ' . $totalMapel . ' mapel & ' . $totalPengajaran . ' pengampu sudah aktif.'
+                    : 'Belum lengkap: ' . implode(', ', $missingKelas) . '.',
+                'actionUrl'     => $totalKelas === 0 ? site_url('admin/kelas') : ($totalMapel === 0 ? site_url('admin/mapel') : site_url('admin/pengajaran')),
+                'actionLabel'   => $totalKelas === 0 ? 'Buat Kelas →' : ($totalMapel === 0 ? 'Buat Mapel →' : 'Atur Pengampu →'),
+            ],
+            [
+                'key'           => 'nilai',
+                'element'       => '#tour-step-nilai',
+                'stepNumber'    => 5,
+                'category'      => 'Evaluasi',
+                'icon'          => 'uil-award',
+                'gradient'      => 'linear-gradient(135deg,#7C3AED,#EC4899)',
+                'pillStyle'     => 'color:#6D28D9;background:rgba(171,84,219,0.12);border-color:rgba(171,84,219,0.24);',
+                'title'         => 'Input Nilai & Cetak Rapor',
+                'description'   => 'Pantau rekap nilai Tugas, UTS, dan UAS per kelas serta cetak lembar nilai dan rapor resmi yang sudah dilengkapi TTD & stempel sekolah.',
+                'tip'           => 'Anda bisa memutar ulang tur ini kapan saja lewat tombol Panduan Penggunaan di kanan atas.',
+                'isComplete'    => $jumlahSiswaDinilai > 0,
+                'missingItems'  => $jumlahSiswaDinilai > 0 ? [] : ['Input Nilai Siswa (0 nilai)'],
+                'statusSummary' => $jumlahSiswaDinilai > 0
+                    ? $jumlahSiswaDinilai . ' entri/siswa sudah memiliki rekap nilai.'
+                    : 'Belum ada nilai siswa yang diinput pada tahun ajaran aktif.',
+                'actionUrl'     => site_url('admin/nilai'),
+                'actionLabel'   => 'Buka Rekap Nilai →',
+            ],
+        ];
+
+        $missingCount   = 0;
+        $completedCount = 0;
+        foreach ($steps as $s) {
+            if ($s['isComplete']) {
+                $completedCount++;
+            } else {
+                $missingCount++;
+            }
+        }
+
+        return [
+            'steps'          => $steps,
+            'missingCount'   => $missingCount,
+            'completedCount' => $completedCount,
+            'totalCount'     => count($steps),
+        ];
     }
 }

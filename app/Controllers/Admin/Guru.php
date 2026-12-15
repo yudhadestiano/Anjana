@@ -2,6 +2,8 @@
 
 namespace App\Controllers\Admin;
 
+use App\Libraries\GuruCatalog;
+
 class Guru extends BaseAdminController
 {
     public function index()
@@ -22,14 +24,56 @@ class Guru extends BaseAdminController
         $totalPages = max(1, (int) ceil($total / $limit));
 
         return view('admin/guru/index', [
-            'title'      => 'Master Data Guru',
-            'activeMenu' => 'guru',
-            'items'      => $items,
-            'q'          => $q,
-            'status'     => $status,
-            'page'       => $page,
-            'totalPages' => $totalPages,
-            'total'      => $total,
+            'title'        => 'Master Data Guru',
+            'activeMenu'   => 'guru',
+            'items'        => $items,
+            'q'            => $q,
+            'status'       => $status,
+            'page'         => $page,
+            'totalPages'   => $totalPages,
+            'total'        => $total,
+            'bankGroups'   => GuruCatalog::bankGroups(),
+            'educations'   => GuruCatalog::educations(),
+            'teacherTypes' => GuruCatalog::teacherTypes(),
+            'nipPrefix'    => GuruCatalog::schoolNipPrefix($this->db, $this->schoolId),
+            'nipPreview'   => GuruCatalog::generateNextNip($this->db, $this->schoolId),
+            'defaultTahun' => (int) date('Y'),
+        ]);
+    }
+
+    public function previewNip()
+    {
+        $tahun       = GuruCatalog::normalizeTahunMasuk($this->request->getGet('tahun_masuk'));
+        $kodeTipe    = GuruCatalog::normalizeKodeTipe($this->request->getGet('kode_tipe'));
+        $kodeSekolah = GuruCatalog::sanitizeKodeSekolah($this->request->getGet('kode_sekolah'), $this->db, $this->schoolId);
+        $excludeId   = max(0, (int) ($this->request->getGet('exclude_id') ?? 0));
+
+        return $this->response->setJSON([
+            'ok'           => true,
+            'kode_sekolah' => $kodeSekolah,
+            'tahun'        => $tahun,
+            'kode_tipe'    => $kodeTipe,
+            'nip'          => GuruCatalog::generateNextNip($this->db, $this->schoolId, $tahun, $kodeTipe, $kodeSekolah, $excludeId),
+        ]);
+    }
+
+    public function checkNip()
+    {
+        $nip       = trim((string) ($this->request->getGet('nip') ?? ''));
+        $excludeId = max(0, (int) ($this->request->getGet('exclude_id') ?? 0));
+
+        if ($nip === '') {
+            return $this->response->setJSON([
+                'available' => true,
+                'message'   => '',
+            ]);
+        }
+
+        $exists = $this->isDuplicateNip($nip, $excludeId);
+
+        return $this->response->setJSON([
+            'available' => ! $exists,
+            'message'   => $exists ? 'NIK/NIP "' . $nip . '" sudah terdaftar di sekolah ini.' : 'NIK/NIP tersedia.',
         ]);
     }
 
@@ -77,10 +121,21 @@ class Guru extends BaseAdminController
             return redirect()->to(site_url('admin/guru'))->with('error', 'Data guru tidak ditemukan.');
         }
 
+        $defaultPrefix = GuruCatalog::schoolNipPrefix($this->db, $this->schoolId);
+        $defaultTahun  = ! empty($guru['tahun_masuk']) ? (int) $guru['tahun_masuk'] : (int) date('Y');
+        $defaultTipe   = (string) ($guru['kode_tipe'] ?? '');
+
         return view('admin/guru/edit', [
-            'title'      => 'Profil, Bank, Gaji & CV Guru',
-            'activeMenu' => 'guru',
-            'guru'       => $guru,
+            'title'        => 'Profil, Bank, Gaji & CV Guru',
+            'activeMenu'   => 'guru',
+            'guru'         => $guru,
+            'bankGroups'   => GuruCatalog::bankGroups(),
+            'educations'   => GuruCatalog::educations(),
+            'teacherTypes' => GuruCatalog::teacherTypes(),
+            'nipPrefix'    => $defaultPrefix,
+            'nipPreview'   => GuruCatalog::generateNextNip($this->db, $this->schoolId, $defaultTahun, $defaultTipe, $defaultPrefix, (int) $guru['id']),
+            'defaultTahun' => $defaultTahun,
+            'selectedBank' => GuruCatalog::normalizeSelectedBank($guru['nama_bank'] ?? ''),
         ]);
     }
 
@@ -100,9 +155,11 @@ class Guru extends BaseAdminController
             return redirect()->back()->withInput()->with('error', 'Nama guru tidak boleh kosong.');
         }
 
-        if ($payload['nip'] !== null && $this->db->table('guru')->where('school_id', $this->schoolId)->where('nip', $payload['nip'])->countAllResults() > 0) {
-            return redirect()->back()->withInput()->with('error', 'NIP sudah terdaftar.');
+        $nipResolved = $this->resolveGuruNip($payload);
+        if (! $nipResolved['ok']) {
+            return redirect()->back()->withInput()->with('error', $nipResolved['message']);
         }
+        $payload = $nipResolved['payload'];
 
         $createAccount = $this->request->getPost('create_account') === '1';
         $username      = trim((string) $this->request->getPost('username'));
@@ -162,7 +219,16 @@ class Guru extends BaseAdminController
         $payload['created_at']  = $now;
         $payload['updated_at']  = $now;
 
-        $this->db->table('guru')->insert($payload);
+        try {
+            $this->db->table('guru')->insert($payload);
+        } catch (\Throwable $e) {
+            $this->db->transRollback();
+            $this->removeUploadedFile('uploads/guru/foto', $fotoUpload['filename']);
+            $this->removeUploadedFile('uploads/guru/cv', $cvUpload['filename']);
+            $this->removeUploadedFile('uploads/guru/ttd', $ttdUpload['filename']);
+
+            return redirect()->back()->withInput()->with('error', 'NIK/NIP guru bentrok atau gagal disimpan. Silakan coba lagi.');
+        }
 
         if ($this->db->transStatus() === false) {
             $this->db->transRollback();
@@ -194,9 +260,11 @@ class Guru extends BaseAdminController
             return redirect()->back()->withInput()->with('error', 'Nama guru tidak boleh kosong.');
         }
 
-        if ($payload['nip'] !== null && $this->db->table('guru')->where('school_id', $this->schoolId)->where('nip', $payload['nip'])->where('id !=', $id)->countAllResults() > 0) {
-            return redirect()->back()->withInput()->with('error', 'NIP sudah digunakan oleh guru lain.');
+        $nipResolved = $this->resolveGuruNip($payload, $id);
+        if (! $nipResolved['ok']) {
+            return redirect()->back()->withInput()->with('error', $nipResolved['message']);
         }
+        $payload = $nipResolved['payload'];
 
         $fotoUpload = $this->handleGuruFotoUpload();
         if (! $fotoUpload['ok']) {
@@ -232,7 +300,16 @@ class Guru extends BaseAdminController
         }
         $payload['updated_at'] = $now;
 
-        $this->db->table('guru')->where('id', $id)->where('school_id', $this->schoolId)->update($payload);
+        try {
+            $this->db->table('guru')->where('id', $id)->where('school_id', $this->schoolId)->update($payload);
+        } catch (\Throwable $e) {
+            $this->db->transRollback();
+            $this->removeUploadedFile('uploads/guru/foto', $fotoUpload['filename']);
+            $this->removeUploadedFile('uploads/guru/cv', $cvUpload['filename']);
+            $this->removeUploadedFile('uploads/guru/ttd', $ttdUpload['filename']);
+
+            return redirect()->back()->withInput()->with('error', 'NIK/NIP guru sudah digunakan oleh guru lain di sekolah ini.');
+        }
 
         if (! empty($existing['user_id'])) {
             $this->db->table('users')
@@ -385,11 +462,60 @@ class Guru extends BaseAdminController
             ->with($result['ok'] ? 'success' : 'error', $result['message']);
     }
 
+    private function isDuplicateNip(string $nip, int $excludeId = 0): bool
+    {
+        $builder = $this->db->table('guru')
+            ->where('school_id', $this->schoolId)
+            ->where('nip', $nip);
+        if ($excludeId > 0) {
+            $builder->where('id !=', $excludeId);
+        }
+
+        return $builder->countAllResults() > 0;
+    }
+
+    /**
+     * Memproses pengisian NIK/ID Guru (mode auto-generate atau input manual) dengan isolasi unik per tenant.
+     *
+     * @return array{ok: bool, payload: array<string, mixed>, message: string}
+     */
+    private function resolveGuruNip(array $payload, int $excludeId = 0): array
+    {
+        $nipMode = strtolower(trim((string) ($this->request->getPost('nip_mode') ?? '')));
+
+        if ($nipMode === 'auto') {
+            $kodeSekolah            = GuruCatalog::sanitizeKodeSekolah($this->request->getPost('kode_sekolah'), $this->db, $this->schoolId);
+            $tahunMasuk             = GuruCatalog::normalizeTahunMasuk($this->request->getPost('tahun_masuk'));
+            $kodeTipe               = GuruCatalog::normalizeKodeTipe($this->request->getPost('kode_tipe'));
+            $payload['nip']         = GuruCatalog::generateNextNip($this->db, $this->schoolId, $tahunMasuk, $kodeTipe, $kodeSekolah, $excludeId);
+            $payload['kode_tipe']   = $kodeTipe !== '' ? $kodeTipe : null;
+            $payload['tahun_masuk'] = $tahunMasuk;
+
+            return ['ok' => true, 'payload' => $payload, 'message' => ''];
+        }
+
+        if ($nipMode === 'manual' && $payload['nip'] === null) {
+            return ['ok' => false, 'payload' => $payload, 'message' => 'NIK / NIP Guru wajib diisi jika memilih Mode Input Manual.'];
+        }
+
+        if ($payload['nip'] !== null && $this->isDuplicateNip((string) $payload['nip'], $excludeId)) {
+            return ['ok' => false, 'payload' => $payload, 'message' => 'NIK/NIP "' . $payload['nip'] . '" sudah terdaftar di sekolah ini.'];
+        }
+
+        $payload['kode_tipe']   = null;
+        $payload['tahun_masuk'] = null;
+
+        return ['ok' => true, 'payload' => $payload, 'message' => ''];
+    }
+
     private function guruValidationRules(): array
     {
         return [
             'nama'                => 'required|max_length[120]',
-            'nip'                 => 'permit_empty|max_length[30]',
+            'nip'                 => 'permit_empty|max_length[50]',
+            'kode_sekolah'        => 'permit_empty|max_length[15]',
+            'kode_tipe'           => 'permit_empty|max_length[15]',
+            'tahun_masuk'         => 'permit_empty|integer|greater_than_equal_to[1970]|less_than_equal_to[2099]',
             'no_hp'               => 'permit_empty|max_length[20]',
             'alamat'              => 'permit_empty|max_length[1000]',
             'nama_bank'           => 'permit_empty|max_length[60]',

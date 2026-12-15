@@ -1,113 +1,565 @@
 <?= $this->extend('layouts/main') ?>
 
 <?= $this->section('content') ?>
-<div class="stats-grid">
-    <div class="stat-card">
-        <div class="stat-label">Tahun Ajaran Aktif</div>
-        <div class="stat-value" style="font-size: 20px;">
-            <?= $tahunAktif ? esc($tahunAktif['nama'] . ' (' . ucfirst($tahunAktif['semester']) . ')') : 'Belum diatur' ?>
+<?php
+$rp       = static fn ($val): string => number_format((float) $val, 0, ',', '.');
+$geexImg  = base_url('assets/geex/img');
+$sisaTagihan = (float) ($billingSummary['sisa_tagihan'] ?? 0);
+$totalTagihan = (float) ($billingSummary['total_tagihan'] ?? 0);
+$totalTerbayar = (float) ($billingSummary['total_terbayar'] ?? 0);
+$belumLunasCnt = (int) ($billingSummary['jumlah_belum_lunas'] ?? 0);
+$persenBayar   = $totalTagihan > 0 ? min(100, (int) round(($totalTerbayar / $totalTagihan) * 100)) : 100;
+$rataNilai     = $nilaiSummary['rata_rata'] ?? null;
+$jumlahMapel   = (int) ($nilaiSummary['jumlah_mapel'] ?? 0);
+$hariLabel     = ($hariIni >= 1 && $hariIni <= 5) ? nama_hari_jadwal((int) $hariIni) : 'Akhir Pekan';
+?>
+
+<style>
+.siswa-hero-id {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    margin-bottom: 16px;
+}
+.siswa-hero-avatar {
+    width: 72px;
+    height: 72px;
+    border-radius: 18px;
+    object-fit: cover;
+    border: 2px solid rgba(255, 255, 255, 0.35);
+    background: rgba(255, 255, 255, 0.12);
+    flex-shrink: 0;
+}
+.siswa-quick-links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+.siswa-quick-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 7px 13px;
+    border-radius: 10px;
+    font-size: 12.5px;
+    font-weight: 600;
+    background: rgba(255, 255, 255, 0.14);
+    color: #ffffff !important;
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    transition: background 0.16s ease, transform 0.16s ease;
+}
+.siswa-quick-chip:hover {
+    background: rgba(255, 255, 255, 0.24);
+    transform: translateY(-1px);
+    color: #ffffff !important;
+}
+.siswa-quick-chip.is-highlight {
+    background: rgba(255, 187, 84, 0.22);
+    border-color: rgba(255, 187, 84, 0.45);
+    color: #FFBB54 !important;
+}
+.siswa-dash-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
+    gap: 20px;
+    margin-bottom: 22px;
+    align-items: start;
+}
+.siswa-today-strip {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+    gap: 12px;
+    margin-bottom: 18px;
+}
+.siswa-today-card {
+    padding: 13px 14px;
+    border-radius: 14px;
+    background: #F8F7FC;
+    border: 1px solid var(--border);
+    border-left: 4px solid #AB54DB;
+}
+.siswa-today-time {
+    font-size: 11.5px;
+    font-weight: 700;
+    color: #8E3CC8;
+    margin-bottom: 4px;
+}
+.siswa-today-mapel {
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--text);
+    margin-bottom: 3px;
+}
+.siswa-today-meta {
+    font-size: 12px;
+    color: var(--text-muted);
+}
+.siswa-jadwal-table th,
+.siswa-jadwal-table td {
+    padding: 10px 10px !important;
+    font-size: 13px;
+}
+.siswa-progress-track {
+    width: 100%;
+    height: 9px;
+    border-radius: 999px;
+    background: #EFEBF8;
+    overflow: hidden;
+    margin: 10px 0 14px;
+}
+.siswa-progress-fill {
+    height: 100%;
+    border-radius: 999px;
+    background: linear-gradient(90deg, #AB54DB 0%, #00A389 100%);
+}
+.siswa-mini-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+.siswa-mini-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 10px 12px;
+    border-radius: 12px;
+    background: #F8F7FC;
+    border: 1px solid var(--border);
+}
+.siswa-bio-layout {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 24px;
+    align-items: flex-start;
+}
+.siswa-bio-photo-box {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+    padding: 18px 20px;
+    border-radius: 16px;
+    background: #F8F7FC;
+    border: 1px solid var(--border);
+    min-width: 190px;
+}
+.siswa-bio-photo {
+    width: 116px;
+    height: 116px;
+    object-fit: cover;
+    border-radius: 18px;
+    border: 3px solid #ffffff;
+    box-shadow: 0 8px 20px rgba(23, 22, 30, 0.08);
+    background: #ffffff;
+}
+.siswa-bio-grid {
+    flex: 1;
+    min-width: 260px;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+}
+.siswa-bio-span2 {
+    grid-column: span 2;
+}
+@media (max-width: 991px) {
+    .siswa-bio-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .siswa-bio-span2 {
+        grid-column: 1 / -1;
+    }
+}
+@media (max-width: 600px) {
+    .siswa-bio-grid {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+.siswa-bio-item {
+    padding: 11px 14px;
+    border-radius: 12px;
+    background: #F8F7FC;
+    border: 1px solid var(--border);
+}
+.siswa-bio-label {
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--text-muted);
+    margin-bottom: 3px;
+}
+.siswa-bio-value {
+    font-size: 13.5px;
+    font-weight: 600;
+    color: var(--text);
+    word-break: break-word;
+}
+@media (max-width: 991px) {
+    .siswa-dash-grid {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+@media (max-width: 600px) {
+    .siswa-bio-photo-box {
+        width: 100%;
+    }
+    .siswa-hero-id {
+        flex-direction: column;
+        align-items: flex-start;
+    }
+}
+</style>
+
+<!-- 1. TOP GEEX SUMMARY KPI CARDS + KARTU PELAJAR DIGITAL -->
+<div class="geex-content__summary">
+    <div class="geex-content__summary__count">
+        <a href="<?= site_url('siswa/jadwal') ?>" class="geex-content__summary__count__single primay-bg">
+            <div class="geex-content__summary__count__single__content">
+                <h4 class="geex-content__summary__count__single__title" style="font-size:21px !important;">
+                    <?= esc($kelasAktif['nama_kelas'] ?? 'Belum Ada') ?>
+                </h4>
+                <p class="geex-content__summary__count__single__subtitle">
+                    Kelas Aktif &bull; Wali: <?= esc($kelasAktif['wali_kelas'] ?? '-') ?>
+                </p>
+            </div>
+            <div class="geex-content__summary__count__single__icon">
+                <i class="uil uil-graduation-cap" style="color:#AB54DB; font-size:26px;"></i>
+            </div>
+        </a>
+
+        <a href="<?= site_url('siswa/nilai') ?>" class="geex-content__summary__count__single success-bg">
+            <div class="geex-content__summary__count__single__content">
+                <h4 class="geex-content__summary__count__single__title">
+                    <?= $rataNilai !== null ? esc(number_format((float) $rataNilai, 1)) : '-' ?>
+                </h4>
+                <p class="geex-content__summary__count__single__subtitle">
+                    Rata-Rata Nilai (<?= $jumlahMapel ?> mapel)
+                </p>
+            </div>
+            <div class="geex-content__summary__count__single__icon">
+                <i class="uil uil-award" style="color:#00A389; font-size:26px;"></i>
+            </div>
+        </a>
+
+        <a href="<?= site_url('siswa/pembayaran') ?>" class="geex-content__summary__count__single <?= $sisaTagihan > 0 ? 'danger-bg' : 'success-bg' ?>">
+            <div class="geex-content__summary__count__single__content">
+                <h4 class="geex-content__summary__count__single__title" style="font-size:20px !important;">
+                    <?= $sisaTagihan > 0 ? 'Rp ' . esc($rp($sisaTagihan)) : 'Lunas' ?>
+                </h4>
+                <p class="geex-content__summary__count__single__subtitle">
+                    <?= $belumLunasCnt > 0 ? $belumLunasCnt . ' tagihan perlu dibayar' : 'Semua tagihan sekolah lunas' ?>
+                </p>
+            </div>
+            <div class="geex-content__summary__count__single__icon">
+                <i class="uil uil-invoice" style="color:<?= $sisaTagihan > 0 ? '#FF5B5B' : '#00A389' ?>; font-size:26px;"></i>
+            </div>
+        </a>
+
+        <a href="<?= site_url('siswa/jadwal') ?>" class="geex-content__summary__count__single warning-bg">
+            <div class="geex-content__summary__count__single__content">
+                <h4 class="geex-content__summary__count__single__title">
+                    <?= (int) $totalJadwalMingguan ?> Sesi
+                </h4>
+                <p class="geex-content__summary__count__single__subtitle">
+                    <?= ($hariIni >= 1 && $hariIni <= 5) ? count($jadwalHariIni) . ' mapel hari ' . esc($hariLabel) : 'Jadwal Senin – Jumat' ?>
+                </p>
+            </div>
+            <div class="geex-content__summary__count__single__icon">
+                <i class="uil uil-clock" style="color:#D97706; font-size:26px;"></i>
+            </div>
+        </a>
+    </div>
+
+    <div class="geex-content__summary__balance">
+        <img src="<?= $geexImg ?>/balance-bg.svg" class="geex-content__summary__balance__img" alt="Kartu Siswa">
+        <div class="geex-content__summary__balance__content">
+            <?php if ($siswa): ?>
+                <div class="siswa-hero-id">
+                    <img
+                        src="<?= site_url('media/siswa/' . (int) $siswa['id']) ?>?v=<?= esc(urlencode((string) ($siswa['updated_at'] ?? '1'))) ?>"
+                        alt="Foto <?= esc($siswa['nama']) ?>"
+                        class="siswa-hero-avatar"
+                    >
+                    <div style="min-width:0;">
+                        <span class="geex-content__summary__balance__subtitle" style="margin-bottom:2px;">
+                            Kartu Pelajar Digital &bull; Status <?= esc(ucfirst((string) ($siswa['status'] ?? 'aktif'))) ?>
+                        </span>
+                        <h2 class="geex-content__summary__balance__title" style="font-size:22px !important; margin-bottom:4px !important;">
+                            <?= esc($siswa['nama']) ?>
+                        </h2>
+                        <span class="geex-content__summary__balance__time" style="margin-bottom:0;">
+                            NIS: <?= esc($siswa['nis'] ?? '-') ?> &bull; NISN: <?= esc($siswa['nisn'] ?? '-') ?>
+                        </span>
+                    </div>
+                </div>
+            <?php else: ?>
+                <span class="geex-content__summary__balance__subtitle">Portal Akademik Siswa</span>
+                <h2 class="geex-content__summary__balance__title">Profil Belum Tertaut</h2>
+                <span class="geex-content__summary__balance__time">Hubungi Admin Sekolah untuk menautkan akun.</span>
+            <?php endif; ?>
+
+            <div style="margin-bottom:14px; font-size:12.5px; color:rgba(255,255,255,0.85);">
+                <i class="uil uil-calender"></i>
+                Tahun Ajaran:
+                <strong><?= $tahunAktif ? esc($tahunAktif['nama'] . ' (' . ucfirst($tahunAktif['semester']) . ')') : 'Belum diatur' ?></strong>
+            </div>
+
+            <div class="siswa-quick-links">
+                <a href="<?= site_url('siswa/jadwal') ?>" class="siswa-quick-chip is-highlight">
+                    <i class="uil uil-clock"></i> Jadwal
+                </a>
+                <a href="<?= site_url('siswa/nilai') ?>" class="siswa-quick-chip">
+                    <i class="uil uil-chart-bar"></i> Rapor &amp; Nilai
+                </a>
+                <a href="<?= site_url('siswa/pembayaran') ?>" class="siswa-quick-chip">
+                    <i class="uil uil-bill"></i> Tagihan SPP
+                </a>
+            </div>
         </div>
-        <div class="stat-sub">Periode akademik berjalan</div>
-    </div>
-    <div class="stat-card">
-        <div class="stat-label">NIS / NISN</div>
-        <div class="stat-value" style="font-size: 20px;"><?= esc($siswa['nis'] ?? '-') ?></div>
-        <div class="stat-sub">NISN: <?= esc($siswa['nisn'] ?? '-') ?></div>
-    </div>
-    <div class="stat-card">
-        <div class="stat-label">Kelas Saat Ini</div>
-        <div class="stat-value" style="font-size: 22px;"><?= esc($kelasAktif['nama_kelas'] ?? 'Belum ditempatkan') ?></div>
-        <div class="stat-sub">Wali Kelas: <?= esc($kelasAktif['wali_kelas'] ?? '-') ?></div>
-    </div>
-    <div class="stat-card">
-        <div class="stat-label">Jadwal Pelajaran</div>
-        <div class="stat-value" style="font-size: 18px;"><a href="<?= site_url('siswa/jadwal') ?>">Lihat Jadwal &rarr;</a></div>
-        <div class="stat-sub">Senin s/d Jumat</div>
-    </div>
-    <div class="stat-card">
-        <div class="stat-label">Nilai Akademik</div>
-        <div class="stat-value" style="font-size: 18px;"><a href="<?= site_url('siswa/nilai') ?>">Lihat Nilai &rarr;</a></div>
-        <div class="stat-sub">Tugas, UTS, UAS &amp; Predikat</div>
-    </div>
-    <div class="stat-card">
-        <div class="stat-label">Tagihan &amp; SPP</div>
-        <div class="stat-value" style="font-size: 18px;"><a href="<?= site_url('siswa/pembayaran') ?>">Cek Status &rarr;</a></div>
-        <div class="stat-sub">Uang masuk &amp; SPP bulanan</div>
     </div>
 </div>
 
+<!-- 2. MAIN WORKSPACE: JADWAL + RINGKASAN TAGIHAN & NILAI -->
+<div class="siswa-dash-grid">
+    <!-- Kolom Kiri: Jadwal Hari Ini & Ringkasan Mingguan -->
+    <div class="card" style="margin-bottom:0;">
+        <div class="card-header">
+            <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+                <h3 style="margin:0;">Jadwal Pelajaran Kelas</h3>
+                <span class="badge badge-info">Hari ini: <?= esc($hariLabel) ?></span>
+            </div>
+            <a href="<?= site_url('siswa/jadwal') ?>" class="btn btn-secondary btn-sm">Jadwal Lengkap &rarr;</a>
+        </div>
+        <div class="card-body">
+            <?php if ($hariIni >= 1 && $hariIni <= 5): ?>
+                <div style="font-size:12.5px; font-weight:700; color:var(--text-muted); text-transform:uppercase; letter-spacing:0.04em; margin-bottom:10px;">
+                    Jadwal Hari Ini (<?= esc($hariLabel) ?>)
+                </div>
+                <?php if ($jadwalHariIni === []): ?>
+                    <div style="padding:12px 14px; border-radius:12px; background:#F8F7FC; border:1px dashed var(--border); color:var(--text-muted); font-size:13px; margin-bottom:18px;">
+                        Tidak ada jadwal pelajaran tercatat untuk hari <?= esc($hariLabel) ?>.
+                    </div>
+                <?php else: ?>
+                    <div class="siswa-today-strip">
+                        <?php foreach ($jadwalHariIni as $jh): ?>
+                            <div class="siswa-today-card">
+                                <div class="siswa-today-time">
+                                    <i class="uil uil-clock"></i>
+                                    <?= esc(format_jam_jadwal($jh['jam_mulai']) . ' – ' . format_jam_jadwal($jh['jam_selesai'])) ?>
+                                    <?php if (! empty($jh['ruangan'])): ?>
+                                        &bull; <?= esc($jh['ruangan']) ?>
+                                    <?php endif; ?>
+                                </div>
+                                <div class="siswa-today-mapel"><?= esc($jh['nama_mapel']) ?></div>
+                                <div class="siswa-today-meta">Pengampu: <?= esc($jh['nama_guru']) ?></div>
+                            </div>
+                        <?php endforeach; ?>
+                    </div>
+                <?php endif; ?>
+            <?php endif; ?>
+
+            <div style="font-size:12.5px; font-weight:700; color:var(--text-muted); text-transform:uppercase; letter-spacing:0.04em; margin-bottom:10px;">
+                Pratinjau Jadwal Mingguan (Senin–Jumat)
+            </div>
+            <div class="table-responsive">
+                <table class="table siswa-jadwal-table">
+                    <thead>
+                        <tr>
+                            <th>Hari &amp; Waktu</th>
+                            <th>Mata Pelajaran</th>
+                            <th>Guru Pengampu</th>
+                            <th>Ruangan</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <?php if (empty($jadwalKelas)): ?>
+                            <tr>
+                                <td colspan="4" class="empty-state">Belum ada jadwal pelajaran pada tahun ajaran aktif.</td>
+                            </tr>
+                        <?php else: ?>
+                            <?php foreach ($jadwalKelas as $jd): ?>
+                                <tr>
+                                    <td style="white-space:nowrap;">
+                                        <span class="badge <?= (int) $jd['hari'] === $hariIni ? 'badge-success' : 'badge-info' ?>" style="margin-bottom:3px; display:inline-block;">
+                                            <?= esc(nama_hari_jadwal((int) $jd['hari'])) ?>
+                                        </span>
+                                        <div style="font-size:12px; font-weight:700; color:var(--text);">
+                                            <?= esc(format_jam_jadwal($jd['jam_mulai']) . ' – ' . format_jam_jadwal($jd['jam_selesai'])) ?>
+                                        </div>
+                                    </td>
+                                    <td style="font-weight:600; color:var(--text);"><?= esc($jd['nama_mapel']) ?></td>
+                                    <td><?= esc($jd['nama_guru']) ?></td>
+                                    <td style="white-space:nowrap; font-size:12.5px; color:var(--text-muted);"><?= esc(! empty($jd['ruangan']) ? $jd['ruangan'] : '-') ?></td>
+                                </tr>
+                            <?php endforeach; ?>
+                        <?php endif; ?>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- Kolom Kanan: Tagihan & Nilai Akademik -->
+    <div style="display:flex; flex-direction:column; gap:20px;">
+        <!-- Widget Tagihan & Pembayaran -->
+        <div class="card" style="margin-bottom:0;">
+            <div class="card-header">
+                <h3 style="margin:0;">Status Tagihan &amp; SPP</h3>
+                <a href="<?= site_url('siswa/pembayaran') ?>" class="btn btn-primary btn-sm">Detail &rarr;</a>
+            </div>
+            <div class="card-body">
+                <div style="display:flex; justify-content:space-between; align-items:baseline; gap:8px;">
+                    <span style="font-size:12.5px; color:var(--text-muted);">Kelancaran Pembayaran</span>
+                    <strong style="font-size:14px; color:var(--text);"><?= $persenBayar ?>% Lunas</strong>
+                </div>
+                <div class="siswa-progress-track">
+                    <div class="siswa-progress-fill" style="width:<?= $persenBayar ?>%;"></div>
+                </div>
+                <div style="display:flex; justify-content:space-between; font-size:12px; color:var(--text-muted); margin-bottom:14px;">
+                    <span>Terbayar: <strong style="color:#00A389;">Rp <?= esc($rp($totalTerbayar)) ?></strong></span>
+                    <span>Sisa: <strong style="color:<?= $sisaTagihan > 0 ? '#FF5B5B' : '#00A389' ?>;">Rp <?= esc($rp($sisaTagihan)) ?></strong></span>
+                </div>
+
+                <?php if (! empty($billingSummary['tagihan_pending'])): ?>
+                    <div class="siswa-mini-list">
+                        <?php foreach ($billingSummary['tagihan_pending'] as $tp): ?>
+                            <?php
+                            $stPay  = (string) ($tp['status_pembayaran'] ?? 'belum_bayar');
+                            $badgeC = $stPay === 'sebagian' ? 'badge-warning' : 'badge-danger';
+                            $stLbl  = $stPay === 'sebagian' ? 'Cicilan Sebagian' : 'Belum Bayar';
+                            ?>
+                            <div class="siswa-mini-row">
+                                <div style="min-width:0;">
+                                    <div style="font-size:13px; font-weight:700; color:var(--text); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
+                                        <?= esc($tp['keterangan']) ?>
+                                    </div>
+                                    <span class="badge <?= $badgeC ?>" style="margin-top:3px;"><?= esc($stLbl) ?></span>
+                                </div>
+                                <strong style="font-size:13px; color:#DC2626; white-space:nowrap;">
+                                    Rp <?= esc($rp($tp['sisa'] ?? 0)) ?>
+                                </strong>
+                            </div>
+                        <?php endforeach; ?>
+                    </div>
+                <?php elseif ($totalTagihan > 0): ?>
+                    <div style="padding:12px 14px; border-radius:12px; background:rgba(0,163,137,0.1); color:#047857; font-size:13px; font-weight:600;">
+                        &#10003; Seluruh tagihan periode aktif sudah lunas.
+                    </div>
+                <?php else: ?>
+                    <div class="empty-state" style="padding:10px 0;">Belum ada tagihan tercatat.</div>
+                <?php endif; ?>
+            </div>
+        </div>
+
+        <!-- Widget Pratinjau Nilai Akademik -->
+        <div class="card" style="margin-bottom:0;">
+            <div class="card-header">
+                <h3 style="margin:0;">Nilai Akademik Terbaru</h3>
+                <a href="<?= site_url('siswa/nilai') ?>" class="btn btn-secondary btn-sm">Semua Nilai &rarr;</a>
+            </div>
+            <div class="card-body">
+                <?php if (empty($nilaiSummary['items'])): ?>
+                    <div class="empty-state" style="padding:10px 0;">Belum ada nilai yang dipublikasikan oleh guru pada tahun ajaran aktif.</div>
+                <?php else: ?>
+                    <div class="siswa-mini-list">
+                        <?php foreach ($nilaiSummary['items'] as $nl): ?>
+                            <?php
+                            $pred      = strtoupper((string) ($nl['predikat'] ?? '-'));
+                            $predBadge = match ($pred) {
+                                'A'     => 'badge-success',
+                                'B'     => 'badge-info',
+                                'C'     => 'badge-warning',
+                                'D', 'E'=> 'badge-danger',
+                                default => 'badge-info',
+                            };
+                            ?>
+                            <div class="siswa-mini-row">
+                                <div style="min-width:0;">
+                                    <div style="font-size:13px; font-weight:700; color:var(--text);">
+                                        <?= esc($nl['nama_mapel']) ?>
+                                    </div>
+                                    <div style="font-size:11.5px; color:var(--text-muted);">
+                                        Nilai Akhir
+                                    </div>
+                                </div>
+                                <div style="display:flex; align-items:center; gap:8px; flex-shrink:0;">
+                                    <strong style="font-size:15px; color:var(--text);">
+                                        <?= $nl['nilai_akhir'] !== null ? esc(number_format((float) $nl['nilai_akhir'], 1)) : '-' ?>
+                                    </strong>
+                                    <span class="badge <?= $predBadge ?>"><?= esc($pred) ?></span>
+                                </div>
+                            </div>
+                        <?php endforeach; ?>
+                    </div>
+                <?php endif; ?>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 3. DATA PRIBADI & KONTAK ORANG TUA -->
 <div class="card">
     <div class="card-header">
-        <h3>Data Pribadi Siswa</h3>
-        <a href="<?= site_url('siswa/pembayaran') ?>" class="btn btn-primary btn-sm">Lihat Tagihan &amp; Pembayaran</a>
+        <h3 style="margin:0;">Biodata Siswa &amp; Kontak Wali</h3>
+        <span class="badge badge-success"><?= esc(ucfirst((string) ($siswa['status'] ?? 'aktif'))) ?></span>
     </div>
     <div class="card-body">
         <?php if (! $siswa): ?>
             <p class="empty-state">Akun login Anda belum tertaut ke data profil siswa.</p>
         <?php else: ?>
-            <div style="display:flex; flex-wrap:wrap; gap:24px; align-items:flex-start;">
-                <div style="text-align:center;">
+            <div class="siswa-bio-layout">
+                <div class="siswa-bio-photo-box">
                     <img
                         src="<?= site_url('media/siswa/' . (int) $siswa['id']) ?>?v=<?= esc(urlencode((string) ($siswa['updated_at'] ?? '1'))) ?>"
                         alt="Foto <?= esc($siswa['nama']) ?>"
-                        style="width:140px; height:140px; object-fit:cover; border-radius:14px; border:2px solid var(--border); background:var(--surface-subtle);"
+                        class="siswa-bio-photo"
                     >
-                </div>
-                <div style="flex:1; min-width:260px;">
-                    <div class="form-row">
-                        <div style="margin-bottom:10px;"><strong>Nama Lengkap:</strong><br><?= esc($siswa['nama']) ?></div>
-                        <div style="margin-bottom:10px;"><strong>Jenis Kelamin:</strong><br><?= $siswa['jenis_kelamin'] === 'L' ? 'Laki-laki' : 'Perempuan' ?></div>
-                        <div style="margin-bottom:10px;"><strong>Tempat, Tanggal Lahir:</strong><br><?= esc($siswa['tempat_lahir'] ?? '-') ?><?= ! empty($siswa['tanggal_lahir']) ? ', ' . esc($siswa['tanggal_lahir']) : '' ?></div>
-                        <div style="margin-bottom:10px;"><strong>Agama:</strong><br><?= esc($siswa['agama'] ?? '-') ?></div>
-                        <div style="margin-bottom:10px;"><strong>Status:</strong><br><span class="badge badge-success"><?= esc($siswa['status']) ?></span></div>
-                        <div style="margin-bottom:10px;"><strong>Orang Tua / Wali:</strong><br><?= esc($siswa['nama_ortu'] ?? '-') ?></div>
-                        <div style="margin-bottom:10px;"><strong>No. HP Orang Tua:</strong><br><?= esc($siswa['no_hp_ortu'] ?? '-') ?></div>
-                        <div style="margin-bottom:10px;"><strong>Email Orang Tua:</strong><br><?= esc($siswa['email_ortu'] ?? '-') ?></div>
+                    <div style="text-align:center;">
+                        <div style="font-weight:700; font-size:15px; color:var(--text);"><?= esc($siswa['nama']) ?></div>
+                        <div style="font-size:12px; color:var(--text-muted); margin-top:2px;">
+                            <?= esc($kelasAktif['nama_kelas'] ?? 'Belum ditempatkan') ?>
+                        </div>
                     </div>
-                    <div style="margin-top:6px;">
-                        <strong>Alamat:</strong><br>
-                        <?= esc($siswa['alamat'] ?? '-') ?>
+                </div>
+
+                <div class="siswa-bio-grid">
+                    <div class="siswa-bio-item">
+                        <div class="siswa-bio-label">NIS / NISN</div>
+                        <div class="siswa-bio-value"><?= esc($siswa['nis'] ?? '-') ?> / <?= esc($siswa['nisn'] ?? '-') ?></div>
+                    </div>
+                    <div class="siswa-bio-item">
+                        <div class="siswa-bio-label">Jenis Kelamin</div>
+                        <div class="siswa-bio-value"><?= ($siswa['jenis_kelamin'] ?? '') === 'L' ? 'Laki-laki' : 'Perempuan' ?></div>
+                    </div>
+                    <div class="siswa-bio-item">
+                        <div class="siswa-bio-label">Tempat, Tanggal Lahir</div>
+                        <div class="siswa-bio-value">
+                            <?= esc($siswa['tempat_lahir'] ?? '-') ?><?= ! empty($siswa['tanggal_lahir']) ? ', ' . esc($siswa['tanggal_lahir']) : '' ?>
+                        </div>
+                    </div>
+                    <div class="siswa-bio-item">
+                        <div class="siswa-bio-label">Agama</div>
+                        <div class="siswa-bio-value"><?= esc($siswa['agama'] ?? '-') ?></div>
+                    </div>
+                    <div class="siswa-bio-item">
+                        <div class="siswa-bio-label">Orang Tua / Wali</div>
+                        <div class="siswa-bio-value"><?= esc($siswa['nama_ortu'] ?? '-') ?></div>
+                    </div>
+                    <div class="siswa-bio-item">
+                        <div class="siswa-bio-label">No. HP Orang Tua</div>
+                        <div class="siswa-bio-value"><?= esc($siswa['no_hp_ortu'] ?? '-') ?></div>
+                    </div>
+                    <div class="siswa-bio-item">
+                        <div class="siswa-bio-label">Email Orang Tua</div>
+                        <div class="siswa-bio-value"><?= esc($siswa['email_ortu'] ?? '-') ?></div>
+                    </div>
+                    <div class="siswa-bio-item siswa-bio-span2">
+                        <div class="siswa-bio-label">Alamat Lengkap</div>
+                        <div class="siswa-bio-value"><?= esc($siswa['alamat'] ?? '-') ?></div>
                     </div>
                 </div>
             </div>
         <?php endif; ?>
-    </div>
-</div>
-
-<div class="card">
-    <div class="card-header">
-        <h3>Jadwal Pelajaran (Senin–Jumat)</h3>
-        <a href="<?= site_url('siswa/jadwal') ?>" class="btn btn-secondary btn-sm">Lihat Jadwal Lengkap &rarr;</a>
-    </div>
-    <div class="table-responsive">
-        <table class="table">
-            <thead>
-                <tr>
-                    <th>Hari</th>
-                    <th>Waktu</th>
-                    <th>Mata Pelajaran</th>
-                    <th>Guru Pengampu</th>
-                    <th>Ruangan</th>
-                </tr>
-            </thead>
-            <tbody>
-                <?php if (empty($jadwalKelas)): ?>
-                    <tr>
-                        <td colspan="5" class="empty-state">Belum ada jadwal pelajaran pada tahun ajaran aktif.</td>
-                    </tr>
-                <?php else: ?>
-                    <?php foreach ($jadwalKelas as $jd): ?>
-                        <tr>
-                            <td><span class="badge badge-info"><?= esc(nama_hari_jadwal((int) $jd['hari'])) ?></span></td>
-                            <td><strong><?= esc(format_jam_jadwal($jd['jam_mulai']) . ' – ' . format_jam_jadwal($jd['jam_selesai'])) ?></strong></td>
-                            <td><?= esc($jd['nama_mapel']) ?></td>
-                            <td><?= esc($jd['nama_guru']) ?></td>
-                            <td><?= esc(! empty($jd['ruangan']) ? $jd['ruangan'] : '-') ?></td>
-                        </tr>
-                    <?php endforeach; ?>
-                <?php endif; ?>
-            </tbody>
-        </table>
     </div>
 </div>
 <?= $this->endSection() ?>

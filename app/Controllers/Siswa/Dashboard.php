@@ -15,43 +15,140 @@ class Dashboard extends BaseController
         $tahunAktif = $db->table('tahun_ajaran')->where('school_id', $schoolId)->where('is_aktif', 1)->get()->getRowArray();
         $siswa      = $db->table('siswa')->where('user_id', $userId)->where('school_id', $schoolId)->get()->getRowArray();
 
-        $kelasAktif  = null;
-        $jadwalKelas = [];
-        if ($siswa && $tahunAktif) {
-            $kelasAktif = $db->table('penempatan_kelas pk')
-                ->select('pk.kelas_id, k.nama_kelas, g.nama as wali_kelas')
-                ->join('kelas k', 'k.id = pk.kelas_id', 'inner')
-                ->join('guru g', 'g.id = k.wali_kelas_guru_id', 'left')
-                ->where('pk.school_id', $schoolId)
-                ->where('pk.siswa_id', (int) $siswa['id'])
-                ->where('pk.tahun_ajaran_id', (int) $tahunAktif['id'])
-                ->get()
-                ->getRowArray();
+        $kelasAktif          = null;
+        $jadwalKelas         = [];
+        $jadwalHariIni       = [];
+        $totalJadwalMingguan = 0;
+        $hariIni             = (int) date('N');
 
-            if ($kelasAktif) {
-                $jadwalKelas = $db->table('jadwal_pelajaran jp')
-                    ->select('jp.hari, jp.jam_mulai, jp.jam_selesai, jp.ruangan, m.nama_mapel, g.nama as nama_guru')
-                    ->join('pengajaran p', 'p.id = jp.pengajaran_id', 'inner')
-                    ->join('mata_pelajaran m', 'm.id = p.mapel_id', 'inner')
-                    ->join('guru g', 'g.id = p.guru_id', 'inner')
-                    ->where('jp.school_id', $schoolId)
-                    ->where('p.kelas_id', (int) $kelasAktif['kelas_id'])
-                    ->where('p.tahun_ajaran_id', (int) $tahunAktif['id'])
-                    ->orderBy('jp.hari', 'ASC')
-                    ->orderBy('jp.jam_mulai', 'ASC')
-                    ->limit(8)
+        $billingSummary = [
+            'total_tagihan'      => 0.0,
+            'total_terbayar'     => 0.0,
+            'sisa_tagihan'       => 0.0,
+            'jumlah_belum_lunas' => 0,
+            'tagihan_pending'    => [],
+        ];
+
+        $nilaiSummary = [
+            'jumlah_mapel' => 0,
+            'rata_rata'    => null,
+            'items'        => [],
+        ];
+
+        if ($siswa) {
+            $siswaId = (int) $siswa['id'];
+
+            if ($tahunAktif) {
+                $taId       = (int) $tahunAktif['id'];
+                $kelasAktif = $db->table('penempatan_kelas pk')
+                    ->select('pk.kelas_id, k.nama_kelas, g.nama as wali_kelas')
+                    ->join('kelas k', 'k.id = pk.kelas_id', 'inner')
+                    ->join('guru g', 'g.id = k.wali_kelas_guru_id', 'left')
+                    ->where('pk.school_id', $schoolId)
+                    ->where('pk.siswa_id', $siswaId)
+                    ->where('pk.tahun_ajaran_id', $taId)
+                    ->get()
+                    ->getRowArray();
+
+                if ($kelasAktif) {
+                    $kelasId             = (int) $kelasAktif['kelas_id'];
+                    $totalJadwalMingguan = $db->table('jadwal_pelajaran jp')
+                        ->join('pengajaran p', 'p.id = jp.pengajaran_id', 'inner')
+                        ->where('jp.school_id', $schoolId)
+                        ->where('p.kelas_id', $kelasId)
+                        ->where('p.tahun_ajaran_id', $taId)
+                        ->countAllResults();
+
+                    $jadwalKelas = $db->table('jadwal_pelajaran jp')
+                        ->select('jp.hari, jp.jam_mulai, jp.jam_selesai, jp.ruangan, m.nama_mapel, g.nama as nama_guru')
+                        ->join('pengajaran p', 'p.id = jp.pengajaran_id', 'inner')
+                        ->join('mata_pelajaran m', 'm.id = p.mapel_id', 'inner')
+                        ->join('guru g', 'g.id = p.guru_id', 'inner')
+                        ->where('jp.school_id', $schoolId)
+                        ->where('p.kelas_id', $kelasId)
+                        ->where('p.tahun_ajaran_id', $taId)
+                        ->orderBy('jp.hari', 'ASC')
+                        ->orderBy('jp.jam_mulai', 'ASC')
+                        ->limit(10)
+                        ->get()
+                        ->getResultArray();
+
+                    if ($hariIni >= 1 && $hariIni <= 5) {
+                        $jadwalHariIni = $db->table('jadwal_pelajaran jp')
+                            ->select('jp.hari, jp.jam_mulai, jp.jam_selesai, jp.ruangan, m.nama_mapel, g.nama as nama_guru')
+                            ->join('pengajaran p', 'p.id = jp.pengajaran_id', 'inner')
+                            ->join('mata_pelajaran m', 'm.id = p.mapel_id', 'inner')
+                            ->join('guru g', 'g.id = p.guru_id', 'inner')
+                            ->where('jp.school_id', $schoolId)
+                            ->where('p.kelas_id', $kelasId)
+                            ->where('p.tahun_ajaran_id', $taId)
+                            ->where('jp.hari', $hariIni)
+                            ->orderBy('jp.jam_mulai', 'ASC')
+                            ->get()
+                            ->getResultArray();
+                    }
+                }
+
+                $nilaiRows = $db->table('nilai_siswa n')
+                    ->select('n.nilai_akhir, n.predikat, m.nama_mapel')
+                    ->join('mata_pelajaran m', 'm.id = n.mapel_id', 'inner')
+                    ->where('n.school_id', $schoolId)
+                    ->where('n.siswa_id', $siswaId)
+                    ->where('n.tahun_ajaran_id', $taId)
+                    ->orderBy('m.nama_mapel', 'ASC')
                     ->get()
                     ->getResultArray();
+
+                $scores = [];
+                foreach ($nilaiRows as $nr) {
+                    if ($nr['nilai_akhir'] !== null) {
+                        $scores[] = (float) $nr['nilai_akhir'];
+                    }
+                }
+                $nilaiSummary['jumlah_mapel'] = count($scores);
+                $nilaiSummary['rata_rata']    = $scores !== [] ? round(array_sum($scores) / count($scores), 1) : null;
+                $nilaiSummary['items']        = array_slice($nilaiRows, 0, 6);
+            }
+
+            $tagihanRows = $db->table('tagihan_siswa')
+                ->select('id, keterangan, jenis, nominal_tagihan, total_terbayar, status_pembayaran')
+                ->where('school_id', $schoolId)
+                ->where('siswa_id', $siswaId)
+                ->where('status_pembayaran !=', 'dibatalkan')
+                ->orderBy("FIELD(status_pembayaran, 'belum_bayar', 'sebagian', 'lunas')", '', false)
+                ->orderBy('id', 'DESC')
+                ->get()
+                ->getResultArray();
+
+            foreach ($tagihanRows as $tr) {
+                $nom   = (float) ($tr['nominal_tagihan'] ?? 0);
+                $paid  = (float) ($tr['total_terbayar'] ?? 0);
+                $sisa  = max(0.0, $nom - $paid);
+                $billingSummary['total_tagihan']  += $nom;
+                $billingSummary['total_terbayar'] += $paid;
+                $billingSummary['sisa_tagihan']   += $sisa;
+                if (($tr['status_pembayaran'] ?? '') !== 'lunas' && $sisa > 0) {
+                    $billingSummary['jumlah_belum_lunas']++;
+                    if (count($billingSummary['tagihan_pending']) < 3) {
+                        $tr['sisa'] = $sisa;
+                        $billingSummary['tagihan_pending'][] = $tr;
+                    }
+                }
             }
         }
 
         return view('siswa/dashboard', [
-            'title'       => 'Dashboard Siswa',
-            'activeMenu'  => 'dashboard',
-            'tahunAktif'  => $tahunAktif,
-            'siswa'       => $siswa,
-            'kelasAktif'  => $kelasAktif,
-            'jadwalKelas' => $jadwalKelas,
+            'title'               => 'Dashboard Siswa',
+            'activeMenu'          => 'dashboard',
+            'tahunAktif'          => $tahunAktif,
+            'siswa'               => $siswa,
+            'kelasAktif'          => $kelasAktif,
+            'jadwalKelas'         => $jadwalKelas,
+            'jadwalHariIni'       => $jadwalHariIni,
+            'totalJadwalMingguan' => $totalJadwalMingguan,
+            'hariIni'             => $hariIni,
+            'billingSummary'      => $billingSummary,
+            'nilaiSummary'        => $nilaiSummary,
         ]);
     }
 }

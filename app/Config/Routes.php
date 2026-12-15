@@ -30,6 +30,10 @@ $routes->get('ppdb/([a-zA-Z0-9\-]+)', 'PpdbPortal::publicEntry/$1');
 $routes->get('ppdb/([a-zA-Z0-9\-]+)/([a-zA-Z0-9\-]+)', 'PpdbPortal::publicEntry/$1/$2');
 $routes->get('daftar-sekolah', 'Onboarding::index');
 $routes->post('daftar-sekolah', 'Onboarding::store');
+$routes->get('daftar-sekolah/check-availability', 'Onboarding::checkAvailability');
+$routes->get('daftar-sekolah/menunggu-verifikasi', 'Onboarding::pendingVerification');
+$routes->post('daftar-sekolah/kirim-ulang-verifikasi', 'Onboarding::resendVerification');
+$routes->get('auth/verify', 'Auth::verify');
 $routes->post('logout', 'Auth::logout');
 
 // Media Foto & Berkas Aman (anti-IDOR di Controller)
@@ -46,6 +50,7 @@ $routes->get('media/ppdb/pembayaran/(:num)', 'Media::ppdbPembayaran/$1', ['filte
 // Admin Routes (Role: admin)
 $routes->group('admin', ['filter' => 'role:admin'], static function (RouteCollection $routes) {
     $routes->get('dashboard', 'Admin\Dashboard::index');
+    $routes->post('tour/complete', 'Admin\Dashboard::completeTour');
 
     // Profil Sekolah & Langganan
     $routes->get('profil-sekolah', 'Admin\ProfilSekolah::index');
@@ -75,6 +80,8 @@ $routes->group('admin', ['filter' => 'role:admin'], static function (RouteCollec
     // Guru
     $routes->get('guru', 'Admin\Guru::index');
     $routes->get('guru/search', 'Admin\Guru::search');
+    $routes->get('guru/preview-nip', 'Admin\Guru::previewNip');
+    $routes->get('guru/check-nip', 'Admin\Guru::checkNip');
     $routes->get('guru/edit/(:num)', 'Admin\Guru::edit/$1');
     $routes->post('guru/store', 'Admin\Guru::store');
     $routes->post('guru/update/(:num)', 'Admin\Guru::update/$1');

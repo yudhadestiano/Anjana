@@ -43,7 +43,7 @@ class RoleFilter implements FilterInterface
             ! $user
             || (int) $user['is_active'] !== 1
             || (int) $user['school_id'] !== $sessSchoolId
-            || ($user['school_status'] ?? 'suspended') === 'suspended'
+            || in_array((string) ($user['school_status'] ?? 'suspended'), ['suspended', 'pending_verification'], true)
         ) {
             TenantContext::clear();
             $session->destroy();

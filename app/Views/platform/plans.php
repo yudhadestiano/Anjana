@@ -70,9 +70,10 @@
                     <label for="np_feat">Daftar Fitur (1 baris = 1 poin)</label>
                     <textarea id="np_feat" name="features_text" rows="3" class="form-control"></textarea>
                 </div>
-                <div style="display:flex; gap:14px; margin-bottom:14px;">
+                <div style="display:flex; flex-wrap:wrap; gap:14px; margin-bottom:14px;">
                     <label><input type="checkbox" name="is_active" value="1" checked> Aktif</label>
                     <label><input type="checkbox" name="is_public" value="1" checked> Tampil di Homepage</label>
+                    <label><input type="checkbox" name="show_on_registration" value="1" checked> Tampil di Form Daftar Sekolah</label>
                 </div>
                 <button type="submit" class="btn btn-primary btn-block">Simpan Master Paket Baru</button>
             </div>
@@ -85,9 +86,10 @@
             <div class="card">
                 <div class="card-header" style="display:flex; justify-content:space-between; align-items:center;">
                     <h3>Paket: <?= esc($pl['name']) ?> (<code><?= esc($pl['code']) ?></code>)</h3>
-                    <div style="display:flex; gap:6px;">
+                    <div style="display:flex; flex-wrap:wrap; gap:6px;">
                         <span class="badge <?= (int) $pl['is_active'] === 1 ? 'badge-success' : 'badge-danger' ?>"><?= (int) $pl['is_active'] === 1 ? 'Aktif' : 'Nonaktif' ?></span>
-                        <span class="badge <?= (int) $pl['is_public'] === 1 ? 'badge-info' : 'badge-muted' ?>"><?= (int) $pl['is_public'] === 1 ? 'Publik' : 'Privat' ?></span>
+                        <span class="badge <?= (int) $pl['is_public'] === 1 ? 'badge-info' : 'badge-muted' ?>"><?= (int) $pl['is_public'] === 1 ? 'Homepage' : 'Privat' ?></span>
+                        <span class="badge <?= (int) ($pl['show_on_registration'] ?? 1) === 1 ? 'badge-info' : 'badge-muted' ?>"><?= (int) ($pl['show_on_registration'] ?? 1) === 1 ? 'Form Daftar' : 'Non-Form' ?></span>
                     </div>
                 </div>
                 <form method="post" action="<?= site_url('platform/plans/update/' . (int) $pl['id']) ?>">
@@ -150,9 +152,10 @@
                             <textarea name="features_text" rows="3" class="form-control"><?= esc($pl['features_text'] ?? '') ?></textarea>
                         </div>
                         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
-                            <div style="display:flex; gap:14px;">
+                            <div style="display:flex; flex-wrap:wrap; gap:14px;">
                                 <label><input type="checkbox" name="is_active" value="1" <?= (int) $pl['is_active'] === 1 ? 'checked' : '' ?>> Aktif</label>
                                 <label><input type="checkbox" name="is_public" value="1" <?= (int) $pl['is_public'] === 1 ? 'checked' : '' ?>> Tampil di Homepage Anjana</label>
+                                <label><input type="checkbox" name="show_on_registration" value="1" <?= (int) ($pl['show_on_registration'] ?? 1) === 1 ? 'checked' : '' ?>> Tampil di Form Daftar Sekolah</label>
                             </div>
                             <button type="submit" class="btn btn-primary btn-sm">Simpan Perubahan Paket</button>
                         </div>

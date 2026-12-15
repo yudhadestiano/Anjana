@@ -275,10 +275,14 @@ $harga      = $sections['harga'] ?? [];
 
         <div class="pricing-items text-center">
             <div class="col-lg-12">
-                <div class="row">
+                <div class="row justify-content-center">
                     <?php
                     $totalPlans = count($plans);
-                    $colClass   = $totalPlans >= 4 ? 'col-lg-3 col-md-6 single-item mb-4' : 'col-lg-4 col-md-6 single-item mb-4';
+                    $colClass   = match (true) {
+                        $totalPlans >= 4 => 'col-lg-3 col-md-6 single-item mb-4',
+                        $totalPlans <= 2 => 'col-lg-5 col-md-6 single-item mb-4',
+                        default          => 'col-lg-4 col-md-6 single-item mb-4',
+                    };
                     ?>
                     <?php foreach ($plans as $plan): ?>
                         <?php
@@ -289,6 +293,7 @@ $harga      = $sections['harga'] ?? [];
                         $maxStudents  = $plan['max_students'] !== null && $plan['max_students'] !== '' ? (int) $plan['max_students'] : null;
                         $maxTeachers  = $plan['max_teachers'] !== null && $plan['max_teachers'] !== '' ? (int) $plan['max_teachers'] : null;
                         $features     = \App\Models\PlanModel::parseFeatures($plan['features_text'] ?? '');
+                        $isTrialPlan  = $priceMonthly <= 0 || $code === 'trial' || stripos((string) ($plan['name'] ?? ''), 'trial') !== false;
                         $isPopular    = strtolower((string) ($plan['badge_label'] ?? '')) === 'paling populer' || $code === 'pro';
                         $replaceVars  = [
                             '{nama}'       => (string) ($plan['name'] ?? ''),
@@ -300,7 +305,7 @@ $harga      = $sections['harga'] ?? [];
                         $customCtaLbl = trim((string) ($plan['cta_label'] ?? ''));
                         if ($customCtaLbl !== '') {
                             $planCtaText = strtr($customCtaLbl, $replaceVars);
-                        } elseif ($code === 'trial') {
+                        } elseif ($isTrialPlan) {
                             $trialBtnTpl = trim((string) ($harga['cta_trial_label'] ?? 'Mulai Trial Gratis'));
                             $planCtaText = strtr($trialBtnTpl !== '' ? $trialBtnTpl : 'Mulai Trial Gratis', $replaceVars);
                         } else {

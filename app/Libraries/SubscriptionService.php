@@ -118,7 +118,13 @@ class SubscriptionService
         $blockCode   = '';
         $blockReason = '';
 
-        if ($tenantStatus === 'suspended') {
+        if ($tenantStatus === 'pending_verification') {
+            $isBlocked   = true;
+            $blockCode   = 'PENDING_VERIFICATION';
+            $blockReason = 'Akun sekolah masih menunggu verifikasi email. Silakan cek email Anda dan klik tautan aktivasi.';
+            $statusLabel = 'Menunggu Verifikasi';
+            $badgeClass  = 'badge-warning';
+        } elseif ($tenantStatus === 'suspended') {
             $isBlocked   = true;
             $blockCode   = 'TENANT_SUSPENDED';
             $blockReason = 'Akun sekolah sedang dinonaktifkan (Suspended). Silakan hubungi tim Anjana.';
@@ -136,8 +142,12 @@ class SubscriptionService
 
         if ($isBlocked) {
             $showBanner    = true;
-            $bannerType    = 'danger';
-            $bannerTitle   = $blockCode === 'TENANT_SUSPENDED' ? 'Sekolah Dinonaktifkan' : 'Masa Aktif Langganan Berakhir';
+            $bannerType    = $blockCode === 'PENDING_VERIFICATION' ? 'warning' : 'danger';
+            $bannerTitle   = match ($blockCode) {
+                'PENDING_VERIFICATION' => 'Menunggu Verifikasi Email',
+                'TENANT_SUSPENDED'     => 'Sekolah Dinonaktifkan',
+                default                => 'Masa Aktif Langganan Berakhir',
+            };
             $bannerMessage = $blockReason;
         } elseif ($effectiveStatus === self::STATUS_PAST_DUE) {
             $showBanner    = true;

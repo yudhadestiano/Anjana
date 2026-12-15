@@ -21,7 +21,7 @@ $initialPanel      = $showSelectorFirst
     <meta http-equiv="X-UA-Compatible" content="ie=edge">
     <title><?= esc($title ?? ($mode === 'gtm' ? 'Login GTM Sales Team — Anjana' : 'Portal Internal Anjana — Admin & GTM')) ?></title>
 
-    <link href="https://fonts.googleapis.com/css2?family=Jost:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@iconscout/unicons@4.0.8/css/line.min.css">
     <link rel="stylesheet" href="<?= $geex ?>/vendor/css/bootstrap/bootstrap.css">
     <link rel="stylesheet" href="<?= $geex ?>/css/style.css?v=<?= @filemtime(FCPATH . 'assets/geex/css/style.css') ?: '1' ?>">
@@ -30,8 +30,8 @@ $initialPanel      = $showSelectorFirst
     <style>
         html { font-size: 16px; }
         body.authentication-page {
-            font-family: 'Jost', 'Segoe UI', system-ui, sans-serif;
-            background: #F8FAFC;
+            font-family: 'Plus Jakarta Sans', 'Segoe UI', system-ui, sans-serif;
+            background: linear-gradient(150deg, #EEF4FF 0%, #F7F5FF 55%, #FFF5EE 100%);
             margin: 0;
             color: #0F172A;
         }

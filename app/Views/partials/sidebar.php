@@ -36,7 +36,7 @@ $profil     = profil_sekolah();
                         </a>
                     </li>
                     <li class="geex-sidebar__menu__item">
-                        <a class="geex-sidebar__menu__link <?= $activeMenu === 'kelas' ? 'active' : '' ?>" href="<?= site_url('admin/kelas') ?>">
+                        <a id="tour-step-kelas" class="geex-sidebar__menu__link <?= $activeMenu === 'kelas' ? 'active' : '' ?>" href="<?= site_url('admin/kelas') ?>">
                             <i class="uil uil-building"></i>
                             <span>Kelas &amp; Wali Kelas</span>
                         </a>
@@ -60,7 +60,7 @@ $profil     = profil_sekolah();
                         </a>
                     </li>
                     <li class="geex-sidebar__menu__item">
-                        <a class="geex-sidebar__menu__link <?= $activeMenu === 'nilai' ? 'active' : '' ?>" href="<?= site_url('admin/nilai') ?>">
+                        <a id="tour-step-nilai" class="geex-sidebar__menu__link <?= $activeMenu === 'nilai' ? 'active' : '' ?>" href="<?= site_url('admin/nilai') ?>">
                             <i class="uil uil-chart-bar"></i>
                             <span>Rekap Data Nilai</span>
                         </a>
@@ -70,13 +70,13 @@ $profil     = profil_sekolah();
                 <div class="geex-nav-section">Data Civitas</div>
                 <ul class="geex-sidebar__menu">
                     <li class="geex-sidebar__menu__item">
-                        <a class="geex-sidebar__menu__link <?= $activeMenu === 'guru' ? 'active' : '' ?>" href="<?= site_url('admin/guru') ?>">
+                        <a id="tour-step-guru" class="geex-sidebar__menu__link <?= $activeMenu === 'guru' ? 'active' : '' ?>" href="<?= site_url('admin/guru') ?>">
                             <i class="uil uil-user"></i>
                             <span>Data Guru</span>
                         </a>
                     </li>
                     <li class="geex-sidebar__menu__item">
-                        <a class="geex-sidebar__menu__link <?= $activeMenu === 'siswa' ? 'active' : '' ?>" href="<?= site_url('admin/siswa') ?>">
+                        <a id="tour-step-siswa" class="geex-sidebar__menu__link <?= $activeMenu === 'siswa' ? 'active' : '' ?>" href="<?= site_url('admin/siswa') ?>">
                             <i class="uil uil-users-alt"></i>
                             <span>Data Siswa &amp; Kelas</span>
                         </a>
@@ -92,7 +92,7 @@ $profil     = profil_sekolah();
                 <div class="geex-nav-section">Pengaturan</div>
                 <ul class="geex-sidebar__menu">
                     <li class="geex-sidebar__menu__item">
-                        <a class="geex-sidebar__menu__link <?= $activeMenu === 'profil-sekolah' ? 'active' : '' ?>" href="<?= site_url('admin/profil-sekolah') ?>">
+                        <a id="tour-step-profil" class="geex-sidebar__menu__link <?= $activeMenu === 'profil-sekolah' ? 'active' : '' ?>" href="<?= site_url('admin/profil-sekolah') ?>">
                             <i class="uil uil-setting"></i>
                             <span>Profil Sekolah</span>
                         </a>

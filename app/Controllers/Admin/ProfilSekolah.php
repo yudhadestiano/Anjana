@@ -54,6 +54,7 @@ class ProfilSekolah extends BaseAdminController
             'login_subjudul_form'   => 'permit_empty|max_length[220]',
             'login_teks_tombol'     => 'permit_empty|max_length[50]',
             'login_catatan_bantuan' => 'permit_empty|max_length[220]',
+            'warna_tema'            => 'permit_empty|regex_match[/^#[0-9a-fA-F]{6}$/]',
         ];
 
         if (! $this->validate($rules)) {
@@ -73,6 +74,10 @@ class ProfilSekolah extends BaseAdminController
         $loginSubjudulForm   = trim((string) $this->request->getPost('login_subjudul_form'));
         $loginTeksTombol     = trim((string) $this->request->getPost('login_teks_tombol'));
         $loginCatatanBantuan = trim((string) $this->request->getPost('login_catatan_bantuan'));
+        $warnaTema           = trim((string) ($this->request->getPost('warna_tema') ?? ''));
+        if (preg_match('/^#[0-9a-fA-F]{6}$/', $warnaTema) !== 1) {
+            $warnaTema = '#19377D';
+        }
 
         if ($namaSekolah === '') {
             return redirect()->back()->withInput()->with('error', 'Nama sekolah wajib diisi.');
@@ -109,6 +114,7 @@ class ProfilSekolah extends BaseAdminController
             'email_sekolah'         => $emailSekolah !== '' ? $emailSekolah : null,
             'logo'                  => $logoUpload['filename'] ?? $oldLogo,
             'cap_sekolah'           => $capUpload['filename'] ?? $oldCap,
+            'warna_tema'            => $warnaTema,
             'login_judul_hero'      => $loginJudulHero !== '' ? $loginJudulHero : null,
             'login_deskripsi_hero'  => $loginDeskripsiHero !== '' ? $loginDeskripsiHero : null,
             'login_footer'          => $loginFooter !== '' ? $loginFooter : null,

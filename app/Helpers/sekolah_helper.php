@@ -27,6 +27,7 @@ if (! function_exists('profil_sekolah')) {
             'email_sekolah'         => '',
             'logo'                  => null,
             'cap_sekolah'           => null,
+            'warna_tema'            => '#19377D',
             'login_judul_hero'      => 'Halo, Selamat Datang!',
             'login_deskripsi_hero'  => 'Kelola administrasi akademik, nilai siswa, kehadiran, penggajian, dan keuangan sekolah secara terpadu, cepat, dan transparan.',
             'login_footer'          => '© ' . date('Y') . ' SIM Sekolah. All rights reserved.',
