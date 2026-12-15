@@ -42,6 +42,12 @@ $gtmRole       = (string) (session()->get('gtm_role') ?? 'sales');
                         </a>
                     </li>
                     <li class="geex-sidebar__menu__item">
+                        <a class="geex-sidebar__menu__link <?= ($activeMenu ?? '') === 'prospek' ? 'active' : '' ?>" href="<?= site_url('gtm/prospek') ?>">
+                            <i class="uil uil-sort-amount-down"></i>
+                            <span>Prospek Prioritas (0&ndash;100)</span>
+                        </a>
+                    </li>
+                    <li class="geex-sidebar__menu__item">
                         <a class="geex-sidebar__menu__link <?= ($activeMenu ?? '') === 'content' ? 'active' : '' ?>" href="<?= site_url('gtm/konten') ?>">
                             <i class="uil uil-megaphone"></i>
                             <span>Paket Konten GTM</span>

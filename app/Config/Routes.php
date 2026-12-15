@@ -245,6 +245,12 @@ $routes->match(['get', 'post'], 'gtm/logout', 'Gtm\Auth::logout');
 $routes->group('gtm', ['filter' => 'gtm'], static function (RouteCollection $routes) {
     $routes->get('/', 'Gtm\Dashboard::index');
     $routes->get('dashboard', 'Gtm\Dashboard::index');
+    $routes->get('prospek', 'Gtm\Prospek::index');
+    $routes->post('prospek/store', 'Gtm\Prospek::store');
+    $routes->get('prospek/edit/(:num)', 'Gtm\Prospek::edit/$1');
+    $routes->post('prospek/update/(:num)', 'Gtm\Prospek::update/$1');
+    $routes->post('prospek/status/(:num)', 'Gtm\Prospek::updateStatus/$1');
+    $routes->post('prospek/delete/(:num)', 'Gtm\Prospek::delete/$1');
     $routes->post('leads/store', 'Gtm\Dashboard::store');
     $routes->get('leads/(:num)', 'Gtm\Dashboard::show/$1');
     $routes->post('leads/update/(:num)', 'Gtm\Dashboard::update/$1');
