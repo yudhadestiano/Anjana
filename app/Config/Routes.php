@@ -100,6 +100,10 @@ $routes->group('admin', ['filter' => 'role:admin'], static function (RouteCollec
     // Siswa
     $routes->get('siswa', 'Admin\Siswa::index');
     $routes->get('siswa/search', 'Admin\Siswa::search');
+    $routes->get('siswa/import', 'Admin\Siswa::importForm');
+    $routes->get('siswa/import/template', 'Admin\Siswa::downloadImportTemplate');
+    $routes->post('siswa/import/preview', 'Admin\Siswa::importPreview');
+    $routes->post('siswa/import/commit', 'Admin\Siswa::importCommit');
     $routes->get('siswa/edit/(:num)', 'Admin\Siswa::edit/$1');
     $routes->post('siswa/store', 'Admin\Siswa::store');
     $routes->post('siswa/update/(:num)', 'Admin\Siswa::update/$1');

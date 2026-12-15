@@ -2,6 +2,9 @@
 
 namespace App\Controllers\Admin;
 
+use App\Libraries\GtmSpreadsheetReader;
+use App\Libraries\SiswaImportService;
+
 class Siswa extends BaseAdminController
 {
     public function index()
@@ -177,6 +180,230 @@ class Siswa extends BaseAdminController
             'penerimaanRows' => $penerimaanRows,
             'depositSaldo'   => (float) ($depRow['saldo'] ?? 0),
         ]);
+    }
+
+    public function importForm()
+    {
+        if ($this->request->getGet('reset') === '1') {
+            $this->clearStagedImport();
+
+            return redirect()->to(site_url('admin/siswa/import'));
+        }
+
+        $tahunAktif = $this->getActiveTahunAjaran();
+        $staged     = $this->loadStagedImport();
+        $preview    = null;
+        $detect     = null;
+        $headers    = [];
+        $fileName   = '';
+
+        if ($staged !== null) {
+            $headers  = $staged['headers'] ?? [];
+            $fileName = (string) ($staged['filename'] ?? '');
+            $detect   = $staged['detect'] ?? SiswaImportService::detectColumnMapping($headers);
+            $preview  = $staged['preview'] ?? null;
+        }
+
+        return view('admin/siswa/import', [
+            'title'         => 'Import Data Siswa (Excel / CSV)',
+            'activeMenu'    => 'siswa',
+            'tahunAktif'    => $tahunAktif,
+            'headers'       => $headers,
+            'fileName'      => $fileName,
+            'detect'        => $detect,
+            'preview'       => $preview,
+            'importSummary' => session()->getFlashdata('import_summary'),
+        ]);
+    }
+
+    public function downloadImportTemplate()
+    {
+        $format = strtolower(trim((string) ($this->request->getGet('format') ?? 'xlsx')));
+
+        if ($format === 'csv') {
+            $csv = SiswaImportService::buildCsvTemplate();
+
+            return $this->response
+                ->setHeader('Content-Type', 'text/csv; charset=UTF-8')
+                ->setHeader('Content-Disposition', 'attachment; filename="template_import_siswa_anjana.csv"')
+                ->setBody($csv);
+        }
+
+        $xlsx = SiswaImportService::buildXlsxTemplate();
+        if ($xlsx === null) {
+            $csv = SiswaImportService::buildCsvTemplate();
+
+            return $this->response
+                ->setHeader('Content-Type', 'text/csv; charset=UTF-8')
+                ->setHeader('Content-Disposition', 'attachment; filename="template_import_siswa_anjana.csv"')
+                ->setBody($csv);
+        }
+
+        return $this->response
+            ->setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+            ->setHeader('Content-Disposition', 'attachment; filename="template_import_siswa_anjana.xlsx"')
+            ->setBody($xlsx);
+    }
+
+    public function importPreview()
+    {
+        $tahunAktif = $this->getActiveTahunAjaran();
+        $isRemap    = $this->request->getPost('action_remap') === '1';
+
+        if ($isRemap) {
+            $staged = $this->loadStagedImport();
+            if ($staged === null) {
+                return redirect()->to(site_url('admin/siswa/import'))
+                    ->with('error', 'Sesi preview import sudah berakhir. Silakan unggah ulang file Excel/CSV Anda.');
+            }
+
+            $headers   = $staged['headers'] ?? [];
+            $rawRows   = $staged['raw_rows'] ?? [];
+            $fileName  = (string) ($staged['filename'] ?? '');
+            $overrides = $this->request->getPost('map');
+            $overrides = is_array($overrides) ? $overrides : [];
+        } else {
+            $file = $this->request->getFile('file_import');
+            if (! $file || ! $file->isValid() || $file->getError() === UPLOAD_ERR_NO_FILE) {
+                return redirect()->to(site_url('admin/siswa/import'))
+                    ->with('error', 'Pilih file Excel (.xlsx/.xls) atau .csv terlebih dahulu.');
+            }
+
+            if ($file->getSize() > 5 * 1024 * 1024) {
+                return redirect()->to(site_url('admin/siswa/import'))
+                    ->with('error', 'Ukuran file maksimal 5 MB.');
+            }
+
+            $ext = strtolower((string) $file->getClientExtension());
+            if (! in_array($ext, ['xlsx', 'xls', 'csv', 'tsv', 'txt'], true)) {
+                return redirect()->to(site_url('admin/siswa/import'))
+                    ->with('error', 'Format file harus .xlsx, .xls, atau .csv.');
+            }
+
+            $parsed = GtmSpreadsheetReader::readAssoc($file->getTempName(), $ext, 2000);
+            if ($parsed['error'] !== null) {
+                return redirect()->to(site_url('admin/siswa/import'))
+                    ->with('error', $parsed['error']);
+            }
+            if ($parsed['rows'] === []) {
+                return redirect()->to(site_url('admin/siswa/import'))
+                    ->with('error', 'File tidak berisi baris data siswa untuk diimpor.');
+            }
+
+            $headers   = $parsed['headers'];
+            $rawRows   = $parsed['rows'];
+            $fileName  = (string) $file->getClientName();
+            $overrides = [];
+        }
+
+        $detect  = SiswaImportService::detectColumnMapping($headers, $overrides);
+        $preview = SiswaImportService::buildPreview(
+            $this->db,
+            $this->schoolId,
+            $headers,
+            $rawRows,
+            $detect['mapping'],
+            $tahunAktif
+        );
+
+        $this->saveStagedImport([
+            'filename' => $fileName,
+            'headers'  => $headers,
+            'raw_rows' => $rawRows,
+            'detect'   => $detect,
+            'preview'  => $preview,
+        ]);
+
+        return redirect()->to(site_url('admin/siswa/import'));
+    }
+
+    public function importCommit()
+    {
+        $staged = $this->loadStagedImport();
+        if ($staged === null) {
+            return redirect()->to(site_url('admin/siswa/import'))
+                ->with('error', 'Data preview tidak ditemukan atau sudah kedaluwarsa. Unggah ulang file Anda.');
+        }
+
+        $detect  = $staged['detect'] ?? ['needsManualMapping' => true];
+        $preview = $staged['preview'] ?? ['validRows' => [], 'invalidCount' => 0, 'totalCount' => 0];
+        if (! empty($detect['needsManualMapping'])) {
+            return redirect()->to(site_url('admin/siswa/import'))
+                ->with('error', 'Pilih kolom Nama Lengkap terlebih dahulu sebelum melakukan import.');
+        }
+
+        $validRows = $preview['validRows'] ?? [];
+        if ($validRows === []) {
+            return redirect()->to(site_url('admin/siswa/import'))
+                ->with('error', 'Tidak ada baris valid untuk diimpor.');
+        }
+
+        $tahunAktif = $this->getActiveTahunAjaran();
+        $result     = SiswaImportService::executeBatchImport($this->db, $this->schoolId, $validRows, $tahunAktif);
+        $totalSkip  = (int) ($preview['invalidCount'] ?? 0) + (int) $result['skipped'];
+
+        $this->clearStagedImport();
+
+        return redirect()->to(site_url('admin/siswa/import'))
+            ->with('import_summary', [
+                'filename'       => (string) ($staged['filename'] ?? ''),
+                'total'          => (int) ($preview['totalCount'] ?? count($validRows)),
+                'imported'       => (int) $result['imported'],
+                'skipped'        => $totalSkip,
+                'classesCreated' => (int) $result['classesCreated'],
+                'errors'         => $result['errors'],
+            ])
+            ->with('success', 'Import selesai: ' . (int) $result['imported'] . ' siswa berhasil disimpan, ' . $totalSkip . ' baris dilewati.');
+    }
+
+    /**
+     * @param array<string, mixed> $payload
+     */
+    private function saveStagedImport(array $payload): void
+    {
+        $this->clearStagedImport();
+        $token = bin2hex(random_bytes(16));
+        $dir   = WRITEPATH . 'cache/siswa_import';
+        if (! is_dir($dir) && ! mkdir($dir, 0755, true) && ! is_dir($dir)) {
+            return;
+        }
+
+        $path = $dir . '/' . $this->schoolId . '_' . $token . '.json';
+        if (@file_put_contents($path, json_encode($payload, JSON_UNESCAPED_UNICODE)) !== false) {
+            session()->set('siswa_import_token', $token);
+        }
+    }
+
+    /**
+     * @return array<string, mixed>|null
+     */
+    private function loadStagedImport(): ?array
+    {
+        $token = (string) (session()->get('siswa_import_token') ?? '');
+        if ($token === '' || preg_match('/^[a-f0-9]{16,64}$/', $token) !== 1) {
+            return null;
+        }
+
+        $path = WRITEPATH . 'cache/siswa_import/' . $this->schoolId . '_' . $token . '.json';
+        if (! is_file($path)) {
+            return null;
+        }
+
+        $decoded = json_decode((string) file_get_contents($path), true);
+
+        return is_array($decoded) ? $decoded : null;
+    }
+
+    private function clearStagedImport(): void
+    {
+        $token = (string) (session()->get('siswa_import_token') ?? '');
+        if ($token !== '' && preg_match('/^[a-f0-9]{16,64}$/', $token) === 1) {
+            $path = WRITEPATH . 'cache/siswa_import/' . $this->schoolId . '_' . $token . '.json';
+            if (is_file($path)) {
+                @unlink($path);
+            }
+        }
+        session()->remove('siswa_import_token');
     }
 
     public function store()

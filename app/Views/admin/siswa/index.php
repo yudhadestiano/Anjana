@@ -37,7 +37,12 @@ $statusBadge = static function (string $s): string {
                 <a href="<?= site_url('admin/siswa') ?>" class="btn btn-secondary">Reset</a>
             <?php endif; ?>
         </form>
-        <button type="button" class="btn btn-primary" data-open-modal="modalTambahSiswa">+ Tambah Siswa</button>
+        <div style="display:flex; flex-wrap:wrap; align-items:center; gap:8px;">
+            <a href="<?= site_url('admin/siswa/import') ?>" class="btn btn-secondary" style="display:inline-flex; align-items:center; gap:6px;">
+                <i class="uil uil-upload"></i> Import Excel / CSV
+            </a>
+            <button type="button" class="btn btn-primary" data-open-modal="modalTambahSiswa">+ Tambah Siswa</button>
+        </div>
     </div>
 
     <div class="table-responsive">
