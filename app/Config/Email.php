@@ -6,8 +6,8 @@ use CodeIgniter\Config\BaseConfig;
 
 class Email extends BaseConfig
 {
-    public string $fromEmail  = '';
-    public string $fromName   = '';
+    public string $fromEmail  = 'onboarding@anjana.id';
+    public string $fromName   = 'Anjana Sekolah';
     public string $recipients = '';
 
     /**
@@ -18,7 +18,7 @@ class Email extends BaseConfig
     /**
      * The mail sending protocol: mail, sendmail, smtp
      */
-    public string $protocol = 'mail';
+    public string $protocol = 'smtp';
 
     /**
      * The server path to Sendmail.
@@ -28,7 +28,7 @@ class Email extends BaseConfig
     /**
      * SMTP Server Hostname
      */
-    public string $SMTPHost = '';
+    public string $SMTPHost = 'smtp.hostinger.com';
 
     /**
      * Which SMTP authentication method to use: login, plain
@@ -38,7 +38,7 @@ class Email extends BaseConfig
     /**
      * SMTP Username
      */
-    public string $SMTPUser = '';
+    public string $SMTPUser = 'onboarding@anjana.id';
 
     /**
      * SMTP Password
@@ -48,12 +48,12 @@ class Email extends BaseConfig
     /**
      * SMTP Port
      */
-    public int $SMTPPort = 25;
+    public int $SMTPPort = 465;
 
     /**
      * SMTP Timeout (in seconds)
      */
-    public int $SMTPTimeout = 5;
+    public int $SMTPTimeout = 15;
 
     /**
      * Enable persistent SMTP connections
@@ -64,10 +64,9 @@ class Email extends BaseConfig
      * SMTP Encryption.
      *
      * @var string '', 'tls' or 'ssl'. 'tls' will issue a STARTTLS command
-     *             to the server. 'ssl' means implicit SSL. Connection on port
-     *             465 should set this to ''.
+     *             to the server. 'ssl' means implicit SSL.
      */
-    public string $SMTPCrypto = 'tls';
+    public string $SMTPCrypto = 'ssl';
 
     /**
      * Enable word-wrap
@@ -82,7 +81,53 @@ class Email extends BaseConfig
     /**
      * Type of mail, either 'text' or 'html'
      */
-    public string $mailType = 'text';
+    public string $mailType = 'html';
+
+    public string $replyTo = 'onboarding@anjana.id';
+
+    public function __construct()
+    {
+        parent::__construct();
+
+        $env = static function (string $key, ?string $default = null): ?string {
+            if (function_exists('env')) {
+                $val = env($key);
+                if ($val !== null && $val !== '') {
+                    return (string) $val;
+                }
+            }
+            $val = $_ENV[$key] ?? $_SERVER[$key] ?? getenv($key);
+            if ($val !== false && $val !== null && $val !== '') {
+                return (string) $val;
+            }
+
+            return $default;
+        };
+
+        $this->protocol   = strtolower(trim((string) $env('SMTP_PROTOCOL', $this->protocol)));
+        $this->SMTPHost   = trim((string) $env('SMTP_HOST', $this->SMTPHost));
+        $this->SMTPPort   = (int) $env('SMTP_PORT', (string) $this->SMTPPort);
+        $this->SMTPCrypto = strtolower(trim((string) $env('SMTP_CRYPTO', $this->SMTPCrypto)));
+        $this->SMTPUser   = trim((string) $env('SMTP_USER', $this->SMTPUser));
+        $this->SMTPPass   = (string) $env('SMTP_PASS', $this->SMTPPass);
+        $this->replyTo    = trim((string) $env('MAIL_REPLY_TO', $this->replyTo));
+
+        $mailFrom = trim((string) $env('MAIL_FROM', ''));
+        if ($mailFrom !== '') {
+            if (preg_match('/^(.*)<([^>]+)>$/', $mailFrom, $m) === 1) {
+                $name = trim($m[1], " \t\n\r\0\x0B\"'");
+                $addr = trim($m[2]);
+                if (filter_var($addr, FILTER_VALIDATE_EMAIL) !== false) {
+                    $this->fromEmail = $addr;
+                }
+                if ($name !== '') {
+                    $this->fromName = $name;
+                }
+            } elseif (filter_var($mailFrom, FILTER_VALIDATE_EMAIL) !== false) {
+                $this->fromEmail = $mailFrom;
+            }
+        }
+    }
 
     /**
      * Character set (utf-8, iso-8859-1, etc.)

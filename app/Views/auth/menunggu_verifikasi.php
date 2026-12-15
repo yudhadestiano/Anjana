@@ -142,6 +142,12 @@ $devVerifyUrl  = session()->getFlashdata('dev_verify_url') ?? ($devVerifyUrl ?? 
         <?php if (session()->getFlashdata('error')): ?>
             <div class="alert alert-error"><?= esc(session()->getFlashdata('error')) ?></div>
         <?php endif; ?>
+        <?php if (session()->getFlashdata('mail_error')): ?>
+            <div class="alert alert-error">
+                <strong>Pengiriman Email Live Belum Berhasil:</strong><br>
+                <?= esc(session()->getFlashdata('mail_error')) ?>
+            </div>
+        <?php endif; ?>
 
         <div class="info-box">
             <strong>Langkah Aktivasi:</strong>

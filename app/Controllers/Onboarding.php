@@ -358,10 +358,16 @@ class Onboarding extends BaseController
         $verifyUrl = site_url('auth/verify?token=' . urlencode($verificationToken));
         $mailRes   = $this->sendVerificationEmail($emailSekolah, $namaSekolah, $slug, $planName, $trialDays, $verifyUrl);
 
-        $redirect = redirect()->to(site_url('daftar-sekolah/menunggu-verifikasi?school=' . urlencode($slug)))
-            ->with('success', 'Pendaftaran sekolah "' . $namaSekolah . '" berhasil! Silakan cek email ' . $emailSekolah . ' dan klik tautan aktivasi (berlaku 24 jam).');
+        if (! empty($mailRes['ok'])) {
+            return redirect()->to(site_url('daftar-sekolah/menunggu-verifikasi?school=' . urlencode($slug)))
+                ->with('success', 'Pendaftaran sekolah "' . $namaSekolah . '" berhasil! Silakan cek inbox email ' . $emailSekolah . ' dari onboarding@anjana.id dan klik tautan aktivasi (berlaku 24 jam).');
+        }
 
-        if (ENVIRONMENT === 'development' && empty($mailRes['ok'])) {
+        $redirect = redirect()->to(site_url('daftar-sekolah/menunggu-verifikasi?school=' . urlencode($slug)))
+            ->with('success', 'Pendaftaran sekolah "' . $namaSekolah . '" berhasil disimpan dengan status menunggu verifikasi.')
+            ->with('mail_error', (string) ($mailRes['error'] ?? 'Pengiriman email SMTP belum aktif.'));
+
+        if (ENVIRONMENT === 'development') {
             $redirect->with('dev_verify_url', $verifyUrl);
         }
 
@@ -433,11 +439,16 @@ class Onboarding extends BaseController
         $trialDays = max(1, (int) ($planMeta['trial_days'] ?? SubscriptionService::DEFAULT_TRIAL_DAYS));
         $verifyUrl = site_url('auth/verify?token=' . urlencode($newToken));
 
-        $mailRes  = $this->sendVerificationEmail($email, (string) $school['nama_sekolah'], $slug, $planName, $trialDays, $verifyUrl);
-        $redirect = redirect()->to(site_url('daftar-sekolah/menunggu-verifikasi?school=' . urlencode($slug)))
-            ->with('success', 'Tautan aktivasi baru telah dikirim ke ' . $email . ' (berlaku 24 jam).');
+        $mailRes = $this->sendVerificationEmail($email, (string) $school['nama_sekolah'], $slug, $planName, $trialDays, $verifyUrl);
+        if (! empty($mailRes['ok'])) {
+            return redirect()->to(site_url('daftar-sekolah/menunggu-verifikasi?school=' . urlencode($slug)))
+                ->with('success', 'Tautan aktivasi baru telah dikirim ke inbox ' . $email . ' via onboarding@anjana.id (berlaku 24 jam).');
+        }
 
-        if (ENVIRONMENT === 'development' && empty($mailRes['ok'])) {
+        $redirect = redirect()->to(site_url('daftar-sekolah/menunggu-verifikasi?school=' . urlencode($slug)))
+            ->with('mail_error', (string) ($mailRes['error'] ?? 'Gagal mengirim email verifikasi.'));
+
+        if (ENVIRONMENT === 'development') {
             $redirect->with('dev_verify_url', $verifyUrl);
         }
 
