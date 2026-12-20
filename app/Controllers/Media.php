@@ -300,6 +300,63 @@ class Media extends BaseController
             ->setBody((string) file_get_contents($filePath));
     }
 
+    public function izinSiswa(int $izinId)
+    {
+        $db       = \Config\Database::connect();
+        $schoolId = $this->currentSchoolId();
+        $role     = (string) session()->get('role');
+        $userId   = (int) session()->get('user_id');
+
+        if (! $db->tableExists('presensi_siswa_izin')) {
+            return $this->response->setStatusCode(404)->setBody('Berkas izin tidak ditemukan.');
+        }
+
+        $row = $db->table('presensi_siswa_izin')
+            ->where('id', $izinId)
+            ->where('school_id', $schoolId)
+            ->get()
+            ->getRowArray();
+
+        if (! $row || empty($row['lampiran_path'])) {
+            return $this->response->setStatusCode(404)->setBody('Lampiran izin siswa tidak ditemukan.');
+        }
+
+        if ($role === 'siswa') {
+            $siswa = $db->table('siswa')->select('id')->where('school_id', $schoolId)->where('user_id', $userId)->get()->getRowArray();
+            if (! $siswa || (int) $siswa['id'] !== (int) $row['siswa_id']) {
+                return $this->response->setStatusCode(403)->setBody('Forbidden');
+            }
+        } elseif ($role === 'wali_murid') {
+            $parent = $db->table('parents')->select('id')->where('school_id', $schoolId)->where('user_id', $userId)->get()->getRowArray();
+            $child  = $parent
+                ? $db->table('siswa')->select('id')->where('school_id', $schoolId)->where('parent_id', (int) $parent['id'])->where('id', (int) $row['siswa_id'])->get()->getRowArray()
+                : null;
+            if (! $child) {
+                return $this->response->setStatusCode(403)->setBody('Forbidden');
+            }
+        } elseif (! in_array($role, ['admin', 'guru', 'guru_bk', 'kepala_sekolah', 'yayasan'], true)) {
+            return $this->response->setStatusCode(403)->setBody('Forbidden');
+        }
+
+        $safeName = basename((string) $row['lampiran_path']);
+        $filePath = resolve_tenant_upload_path($schoolId, 'izin_siswa', $safeName);
+        if ($safeName === '' || $filePath === null || ! is_file($filePath)) {
+            return $this->response->setStatusCode(404)->setBody('File lampiran izin tidak ditemukan.');
+        }
+
+        $mime = $this->detectMime($filePath);
+        if (! in_array($mime, ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'], true)) {
+            return $this->response->setStatusCode(415)->setBody('Format lampiran izin tidak valid.');
+        }
+
+        return $this->response
+            ->setHeader('Content-Type', $mime)
+            ->setHeader('Content-Disposition', 'inline; filename="' . $safeName . '"')
+            ->setHeader('X-Content-Type-Options', 'nosniff')
+            ->setHeader('Cache-Control', 'private, max-age=600')
+            ->setBody((string) file_get_contents($filePath));
+    }
+
     public function guruTtd(int $guruId)
     {
         $db       = \Config\Database::connect();

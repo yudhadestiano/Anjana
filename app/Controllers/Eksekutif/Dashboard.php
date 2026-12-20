@@ -130,4 +130,169 @@ class Dashboard extends BaseController
             'auditLogs'       => $auditLogs,
         ]);
     }
+
+    /**
+     * Laporan Eksekutif Bulanan 1 Halaman A4 siap cetak untuk Rapat Kepala Sekolah & Yayasan.
+     */
+    public function cetakLaporan()
+    {
+        $db       = \Config\Database::connect();
+        $schoolId = $this->currentSchoolId();
+        $profil   = profil_sekolah(true);
+
+        $bulan = max(1, min(12, (int) ($this->request->getGet('bulan') ?? date('n'))));
+        $tahun = max(2020, min(2040, (int) ($this->request->getGet('tahun') ?? date('Y'))));
+        $start = sprintf('%04d-%02d-01', $tahun, $bulan);
+        $end   = date('Y-m-t', strtotime($start));
+
+        $tahunAktif = $db->table('tahun_ajaran')
+            ->where('school_id', $schoolId)
+            ->where('is_aktif', 1)
+            ->orderBy('id', 'DESC')
+            ->get()
+            ->getRowArray();
+        $taId = $tahunAktif ? (int) $tahunAktif['id'] : 0;
+
+        $totalSiswa = (int) $db->table('siswa')->where('school_id', $schoolId)->where('status', 'aktif')->countAllResults();
+        $totalGuru  = (int) $db->table('guru')->where('school_id', $schoolId)->where('status', 'aktif')->countAllResults();
+        $totalKelas = $taId > 0
+            ? (int) $db->table('kelas')->where('school_id', $schoolId)->where('tahun_ajaran_id', $taId)->countAllResults()
+            : 0;
+
+        // Keuangan bulan terpilih
+        $masukBulan = 0.0;
+        if ($db->tableExists('pembayaran_penerimaan')) {
+            $r = $db->table('pembayaran_penerimaan')
+                ->selectSum('total_diterima', 'tot')
+                ->where('school_id', $schoolId)
+                ->where('status_verifikasi', 'verified')
+                ->where('tanggal_bayar >=', $start . ' 00:00:00')
+                ->where('tanggal_bayar <=', $end . ' 23:59:59')
+                ->get()
+                ->getRowArray();
+            $masukBulan += (float) ($r['tot'] ?? 0);
+        }
+        if ($db->tableExists('pembayaran_transaksi')) {
+            $ptBuilder = $db->table('pembayaran_transaksi')
+                ->selectSum('jumlah_bayar', 'tot')
+                ->where('school_id', $schoolId)
+                ->where('status', 'valid')
+                ->where('tanggal_bayar >=', $start . ' 00:00:00')
+                ->where('tanggal_bayar <=', $end . ' 23:59:59');
+            if ($db->fieldExists('penerimaan_id', 'pembayaran_transaksi')) {
+                $ptBuilder->where('penerimaan_id IS NULL', null, false);
+            }
+            $r = $ptBuilder->get()->getRowArray();
+            $masukBulan += (float) ($r['tot'] ?? 0);
+        }
+
+        $tunggakanSpp = 0.0;
+        if ($db->tableExists('tagihan_siswa')) {
+            $r = $db->table('tagihan_siswa')
+                ->select('SUM(GREATEST(0, nominal_tagihan - total_terbayar)) as tot', false)
+                ->where('school_id', $schoolId)
+                ->whereIn('status_pembayaran', ['belum_bayar', 'sebagian'])
+                ->get()
+                ->getRowArray();
+            $tunggakanSpp = (float) ($r['tot'] ?? 0);
+        }
+
+        $gajiBulan = 0.0;
+        if ($db->tableExists('penggajian_guru')) {
+            $r = $db->table('penggajian_guru')
+                ->selectSum('total_dibayar', 'tot')
+                ->where('school_id', $schoolId)
+                ->where('bulan', $bulan)
+                ->where('tahun', $tahun)
+                ->where('status', 'dibayar')
+                ->get()
+                ->getRowArray();
+            $gajiBulan = (float) ($r['tot'] ?? 0);
+        }
+
+        $opexBulan = 0.0;
+        if ($db->tableExists('pengeluaran_sekolah')) {
+            $r = $db->table('pengeluaran_sekolah')
+                ->selectSum('nominal', 'tot')
+                ->where('school_id', $schoolId)
+                ->where('status', 'valid')
+                ->where('tanggal_transaksi >=', $start)
+                ->where('tanggal_transaksi <=', $end)
+                ->get()
+                ->getRowArray();
+            $opexBulan = (float) ($r['tot'] ?? 0);
+        }
+
+        // Presensi siswa & guru bulan terpilih
+        $absenSiswa = ['hadir' => 0, 'terlambat' => 0, 'izin' => 0, 'sakit' => 0, 'alpa' => 0];
+        if ($db->tableExists('presensi_siswa')) {
+            $rows = $db->table('presensi_siswa')
+                ->select('status, COUNT(*) as cnt')
+                ->where('school_id', $schoolId)
+                ->where('tanggal >=', $start)
+                ->where('tanggal <=', $end)
+                ->groupBy('status')
+                ->get()
+                ->getResultArray();
+            foreach ($rows as $row) {
+                $st = (string) ($row['status'] ?? '');
+                if (isset($absenSiswa[$st])) {
+                    $absenSiswa[$st] = (int) $row['cnt'];
+                }
+            }
+        }
+
+        $absenGuruHadir = $db->tableExists('presensi_guru')
+            ? (int) $db->table('presensi_guru')->where('school_id', $schoolId)->where('tanggal >=', $start)->where('tanggal <=', $end)->whereIn('status', ['hadir', 'terlambat'])->countAllResults()
+            : 0;
+
+        // Akademik & PPDB
+        $avgNilai = null;
+        $totalNilaiInput = 0;
+        if ($taId > 0 && $db->tableExists('nilai_siswa')) {
+            $nRow = $db->table('nilai_siswa')
+                ->selectAvg('nilai_akhir', 'rata')
+                ->selectCount('id', 'cnt')
+                ->where('school_id', $schoolId)
+                ->where('tahun_ajaran_id', $taId)
+                ->get()
+                ->getRowArray();
+            $avgNilai        = ($nRow && $nRow['rata'] !== null) ? round((float) $nRow['rata'], 2) : null;
+            $totalNilaiInput = (int) ($nRow['cnt'] ?? 0);
+        }
+
+        $ppdbTotal    = $db->tableExists('ppdb_applicants') ? (int) $db->table('ppdb_applicants')->where('school_id', $schoolId)->where('status !=', 'draft')->countAllResults() : 0;
+        $ppdbAccepted = $db->tableExists('ppdb_applicants') ? (int) $db->table('ppdb_applicants')->where('school_id', $schoolId)->whereIn('status', ['accepted', 're_registration'])->countAllResults() : 0;
+
+        // Kesiswaan & BK bulan terpilih
+        $bkPelanggaran = $db->tableExists('kesiswaan_catatan')
+            ? (int) $db->table('kesiswaan_catatan')->where('school_id', $schoolId)->where('jenis', 'pelanggaran')->where('tanggal >=', $start)->where('tanggal <=', $end)->countAllResults()
+            : 0;
+        $bkPrestasi = $db->tableExists('kesiswaan_catatan')
+            ? (int) $db->table('kesiswaan_catatan')->where('school_id', $schoolId)->where('jenis', 'prestasi')->where('tanggal >=', $start)->where('tanggal <=', $end)->countAllResults()
+            : 0;
+
+        return view('eksekutif/laporan_cetak', [
+            'title'           => 'Laporan Eksekutif Yayasan — ' . ($profil['nama_sekolah'] ?? 'Sekolah'),
+            'profil'          => $profil,
+            'tahunAktif'      => $tahunAktif,
+            'bulan'           => $bulan,
+            'tahun'           => $tahun,
+            'totalSiswa'      => $totalSiswa,
+            'totalGuru'       => $totalGuru,
+            'totalKelas'      => $totalKelas,
+            'masukBulan'      => $masukBulan,
+            'tunggakanSpp'    => $tunggakanSpp,
+            'gajiBulan'       => $gajiBulan,
+            'opexBulan'       => $opexBulan,
+            'absenSiswa'      => $absenSiswa,
+            'absenGuruHadir'  => $absenGuruHadir,
+            'avgNilai'        => $avgNilai,
+            'totalNilaiInput' => $totalNilaiInput,
+            'ppdbTotal'       => $ppdbTotal,
+            'ppdbAccepted'    => $ppdbAccepted,
+            'bkPelanggaran'   => $bkPelanggaran,
+            'bkPrestasi'      => $bkPrestasi,
+        ]);
+    }
 }

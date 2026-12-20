@@ -181,4 +181,24 @@ class Home extends BaseController
             ->setHeader('Cache-Control', 'public, max-age=1800')
             ->setBody((string) json_encode($manifest, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT));
     }
+
+    public function proposal()
+    {
+        $students = (int) ($this->request->getGet('students') ?? 300);
+        if ($students < 50) {
+            $students = 50;
+        } elseif ($students > 2000) {
+            $students = 2000;
+        }
+
+        $cms   = AnjanaCms::getHomepagePayload();
+        $plans = (new PlanModel())->getPublicPlans();
+
+        return view('landing/proposal_pdf', [
+            'title'    => 'Proposal Penawaran Resmi Anjana SaaS untuk Sekolah & Yayasan',
+            'students' => $students,
+            'cms'      => $cms,
+            'plans'    => $plans,
+        ]);
+    }
 }

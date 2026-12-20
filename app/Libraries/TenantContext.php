@@ -145,6 +145,7 @@ class TenantContext
             'ppdb_admin'     => site_url('admin/ppdb'),
             'finance'        => site_url('finance/dashboard'),
             'guru'           => site_url('guru/dashboard'),
+            'guru_bk'        => site_url('bk/dashboard'),
             'siswa'          => site_url('siswa/dashboard'),
             'kepala_sekolah' => site_url('eksekutif/dashboard'),
             'yayasan'        => site_url('eksekutif/dashboard'),

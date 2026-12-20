@@ -310,6 +310,8 @@ class Auth extends BaseController
             return 'Panitia PPDB (' . $fallback . ')';
         } elseif ($role === 'finance') {
             return 'Staff Finance';
+        } elseif ($role === 'guru_bk') {
+            return 'Guru BK (' . $fallback . ')';
         } elseif ($role === 'kepala_sekolah') {
             return 'Kepala Sekolah (' . $fallback . ')';
         } elseif ($role === 'yayasan') {

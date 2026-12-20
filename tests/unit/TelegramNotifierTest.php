@@ -157,4 +157,60 @@ final class TelegramNotifierTest extends CIUnitTestCase
         $this->assertTrue((bool) ($demoOffRes['skipped'] ?? false));
         $this->assertCount(3, $captured);
     }
+
+    public function testNotifyPaymentProofPaidAndDailyDigestAndRescue(): void
+    {
+        $db       = Database::connect('default');
+        $captured = [];
+
+        $notifier = new TelegramNotifier($db, static function (string $url, array $payload) use (&$captured): array {
+            $captured[] = ['url' => $url, 'payload' => $payload];
+
+            return ['ok' => true, 'status' => 200];
+        });
+
+        $notifier->saveSettings([
+            'telegram_enabled'          => '1',
+            'telegram_bot_token'        => '12345:TEST_TOKEN',
+            'telegram_chat_id'          => '-100777999',
+            'telegram_notify_payment'   => '1',
+            'telegram_notify_rescue'    => '1',
+            'telegram_last_digest_date' => '',
+        ]);
+
+        // Temp JPEG file to test sendPhoto multipart path
+        $tmpImg = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'anjana_tg_proof_' . uniqid('', true) . '.jpg';
+        file_put_contents($tmpImg, 'dummy-jpg-bytes');
+
+        try {
+            $school = [
+                'id'           => 99,
+                'nama_sekolah' => 'SMK Taruna Nusantara',
+                'slug'         => 'smk-taruna',
+                'no_telp'      => '081999888777',
+            ];
+            $order = [
+                'order_code'    => 'ORD-TEST01',
+                'plan_code'     => 'hemat',
+                'billing_cycle' => 'monthly',
+                'amount'        => 50000,
+            ];
+
+            $proofRes = $notifier->notifyPaymentProofUploaded($school, $order, $tmpImg);
+            $this->assertTrue($proofRes['ok']);
+            $this->assertStringContainsString('/sendPhoto', $captured[0]['url']);
+            $this->assertStringContainsString('ORD-TEST01', $captured[0]['payload']['caption']);
+            $this->assertStringContainsString('https://wa.me/6281999888777', $captured[0]['payload']['caption']);
+
+            $paidRes = $notifier->notifyOrderPaid($school, $order, 'QRIS Webhook', '2027-01-21 00:00:00');
+            $this->assertTrue($paidRes['ok']);
+            $this->assertStringContainsString('AKTIF BERBAYAR', $captured[1]['payload']['text']);
+
+            $digestSum = $notifier->runDailyDigestAndRescue(time(), true);
+            $this->assertTrue($digestSum['digest_sent']);
+            $this->assertStringContainsString('RINGKASAN HARIAN SAAS ANJANA', $captured[count($captured) - 1]['payload']['text']);
+        } finally {
+            @unlink($tmpImg);
+        }
+    }
 }

@@ -41,6 +41,8 @@ class Telegram extends BaseController
             'telegram_notify_verify'      => $this->request->getPost('telegram_notify_verify') === '1' ? '1' : '0',
             'telegram_notify_demo_login'  => $this->request->getPost('telegram_notify_demo_login') === '1' ? '1' : '0',
             'telegram_notify_trial_login' => $this->request->getPost('telegram_notify_trial_login') === '1' ? '1' : '0',
+            'telegram_notify_payment'     => $this->request->getPost('telegram_notify_payment') === '1' ? '1' : '0',
+            'telegram_notify_rescue'      => $this->request->getPost('telegram_notify_rescue') === '1' ? '1' : '0',
         ];
 
         (new TelegramNotifier())->saveSettings($pairs);
@@ -92,5 +94,23 @@ class Telegram extends BaseController
 
         return redirect()->to(site_url('platform/telegram'))
             ->with('error', 'Gagal mengirim pesan uji coba ke Telegram: ' . $err);
+    }
+
+    public function digest()
+    {
+        $summary = (new TelegramNotifier())->runDailyDigestAndRescue(null, true);
+        if (($summary['skipped_reason'] ?? '') !== '') {
+            return redirect()->to(site_url('platform/telegram'))
+                ->with('error', (string) $summary['skipped_reason']);
+        }
+
+        return redirect()->to(site_url('platform/telegram'))
+            ->with('success', sprintf(
+                'Ringkasan harian & cek pending selesai: %d rescue pending (>30 menit) terkirim, ringkasan harian %s (%d trial <=3 hari, %d order pending).',
+                (int) ($summary['rescue_sent'] ?? 0),
+                ! empty($summary['digest_sent']) ? 'terkirim' : 'tidak terkirim',
+                (int) ($summary['expiring_count'] ?? 0),
+                (int) ($summary['pending_orders'] ?? 0)
+            ));
     }
 }

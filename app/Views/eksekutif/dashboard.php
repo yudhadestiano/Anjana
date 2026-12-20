@@ -1,6 +1,19 @@
 <?= $this->extend('layouts/main') ?>
 
 <?= $this->section('content') ?>
+<div class="card" style="margin-bottom:18px; border:1px solid #93c5fd; background:linear-gradient(135deg, #eff6ff 0%, #ffffff 100%);">
+    <div class="card-body" style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; padding:14px 18px;">
+        <div>
+            <strong style="font-size:15px; color:#1e3a8a;">Siap Rapat Pengurus Yayasan / Evaluasi Bulanan?</strong>
+            <div style="font-size:13px; color:#475569;">Unduh ringkasan eksekutif 1 halaman A4 (Kas SPP, Tunggakan, Gaji, OPEX, Kehadiran &amp; Poin Kesiswaan) dalam sekali klik.</div>
+        </div>
+        <div style="display:flex; flex-wrap:wrap; gap:8px;">
+            <a href="<?= site_url('eksekutif/laporan/cetak') ?>" target="_blank" class="btn btn-primary btn-sm">Cetak Laporan Eksekutif Yayasan (PDF A4) &nearr;</a>
+            <a href="<?= site_url('admin/kesiswaan') ?>" class="btn btn-secondary btn-sm">Pantau Kesiswaan &amp; BK</a>
+        </div>
+    </div>
+</div>
+
 <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap:16px; margin-bottom:20px;">
     <div class="card"><div class="card-body">
         <div style="font-size:12.5px; color:var(--text-muted);">Civitas Aktif</div>

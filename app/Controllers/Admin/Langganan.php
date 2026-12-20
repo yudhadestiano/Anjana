@@ -188,6 +188,18 @@ class Langganan extends BaseAdminController
                 'updated_at'       => date('Y-m-d H:i:s'),
             ]);
 
+        // Kirim foto/PDF bukti transfer & rincian order ke Telegram Owner (non-blocking)
+        try {
+            $schoolRow = $this->db->table('schools')->where('id', $this->schoolId)->get()->getRowArray() ?: profil_sekolah(true);
+            (new \App\Libraries\TelegramNotifier($this->db))->notifyPaymentProofUploaded(
+                $schoolRow,
+                $order,
+                $dir . DIRECTORY_SEPARATOR . $newName
+            );
+        } catch (\Throwable $e) {
+            log_message('warning', '[Langganan] Telegram uploadProof notify error: ' . $e->getMessage());
+        }
+
         return redirect()->to(site_url('admin/langganan'))
             ->with('success', 'Bukti transfer untuk ' . $order['order_code'] . ' berhasil diunggah. Tim Anjana akan segera memverifikasi.');
     }
@@ -347,6 +359,12 @@ class Langganan extends BaseAdminController
         $this->db->transCommit();
 
         ActivityAuditService::log($schoolId, 'langganan', 'schools', $schoolId, 'activate_subscription', 'Paket ' . $order['plan_code'] . ' aktif s.d. ' . $newEnd . ' via ' . $sourceNote, null, ['plan' => $order['plan_code'], 'current_period_end' => $newEnd], null, null, $this->db);
+
+        try {
+            (new \App\Libraries\TelegramNotifier($this->db))->notifyOrderPaid($school, $order, $sourceNote, $newEnd);
+        } catch (\Throwable $e) {
+            log_message('warning', '[Langganan] Telegram orderPaid notify error: ' . $e->getMessage());
+        }
 
         return true;
     }

@@ -144,6 +144,73 @@
         <?php endif; ?>
     </form>
 </div>
+
+<!-- Antrean Pengajuan Izin / Sakit Online dari Portal Wali & Siswa -->
+<div class="card" id="izin-online" style="margin-top:20px;">
+    <div class="card-header" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+        <div>
+            <h3>Persetujuan Izin / Sakit Online Orang Tua &amp; Siswa</h3>
+            <small style="color:var(--text-muted);">Begitu disetujui, status Izin/Sakit otomatis tercatat pada presensi harian &amp; rekap Rapor KKTP siswa.</small>
+        </div>
+    </div>
+    <div class="table-responsive">
+        <table class="table">
+            <thead>
+            <tr>
+                <th>Siswa</th>
+                <th>Jenis &amp; Tanggal</th>
+                <th>Alasan &amp; Lampiran</th>
+                <th>Status</th>
+                <th>Aksi</th>
+            </tr>
+            </thead>
+            <tbody>
+            <?php if (empty($izinQueue)): ?>
+                <tr><td colspan="5" class="empty-state">Belum ada pengajuan izin atau sakit online dari portal wali/siswa.</td></tr>
+            <?php else: ?>
+                <?php foreach ($izinQueue as $iz): ?>
+                    <?php $stIz = (string) ($iz['status'] ?? 'pending'); ?>
+                    <tr>
+                        <td>
+                            <strong><?= esc($iz['nama_siswa']) ?></strong><br>
+                            <small style="color:var(--text-muted);">NIS: <code><?= esc($iz['nis']) ?></code> &bull; via <?= esc($iz['submitted_role'] === 'siswa' ? 'Portal Siswa' : 'Portal Wali') ?></small>
+                        </td>
+                        <td>
+                            <span class="badge <?= $iz['jenis'] === 'sakit' ? 'badge-warning' : 'badge-info' ?>"><?= esc(strtoupper((string) $iz['jenis'])) ?></span><br>
+                            <small><?= esc($iz['tanggal_mulai']) ?><?= $iz['tanggal_selesai'] !== $iz['tanggal_mulai'] ? ' s.d. ' . esc($iz['tanggal_selesai']) : '' ?></small>
+                        </td>
+                        <td>
+                            <div style="font-size:13px;"><?= esc($iz['alasan']) ?></div>
+                            <?php if (! empty($iz['lampiran_path'])): ?>
+                                <a href="<?= site_url('media/izin-siswa/' . (int) $iz['id']) ?>" target="_blank" class="btn btn-outline-primary btn-sm" style="margin-top:5px;">Lihat Surat / Foto</a>
+                            <?php endif; ?>
+                        </td>
+                        <td>
+                            <span class="badge <?= $stIz === 'approved' ? 'badge-success' : ($stIz === 'rejected' ? 'badge-danger' : 'badge-warning') ?>">
+                                <?= esc(strtoupper($stIz)) ?>
+                            </span>
+                            <?php if (! empty($iz['catatan_reviewer'])): ?>
+                                <br><small style="color:var(--text-muted);"><?= esc($iz['catatan_reviewer']) ?></small>
+                            <?php endif; ?>
+                        </td>
+                        <td>
+                            <?php if ($stIz === 'pending' && ! empty($izinReviewBaseUrl)): ?>
+                                <form method="post" action="<?= esc(rtrim((string) $izinReviewBaseUrl, '/') . '/' . (int) $iz['id']) ?>" style="display:flex; flex-wrap:wrap; gap:6px;">
+                                    <?= csrf_field() ?>
+                                    <button type="submit" name="decision" value="approved" class="btn btn-success btn-sm">Setujui &amp; Sync</button>
+                                    <button type="submit" name="decision" value="rejected" class="btn btn-outline-danger btn-sm">Tolak</button>
+                                </form>
+                            <?php else: ?>
+                                <small style="color:var(--text-muted);"><?= esc(! empty($iz['reviewed_at']) ? substr((string) $iz['reviewed_at'], 0, 16) : '-') ?></small>
+                            <?php endif; ?>
+                        </td>
+                    </tr>
+                <?php endforeach; ?>
+            <?php endif; ?>
+            </tbody>
+        </table>
+    </div>
+</div>
 <?= $this->endSection() ?>
 
 <?= $this->section('scripts') ?>

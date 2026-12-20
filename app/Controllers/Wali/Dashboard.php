@@ -4,9 +4,11 @@ namespace App\Controllers\Wali;
 
 use App\Controllers\BaseController;
 use App\Libraries\FinanceSppProofService;
+use App\Libraries\KesiswaanService;
 use App\Libraries\PenilaianService;
 use App\Libraries\SchoolAnnouncementService;
 use App\Libraries\StudentAttendanceService;
+use App\Libraries\StudentLeaveService;
 
 /**
  * Portal Wali Murid Multi-Anak (mendukung anak kembar / kakak-adik dari 1 baris parents).
@@ -52,6 +54,8 @@ class Dashboard extends BaseController
         $raporData       = null;
         $selectedTaId    = 0;
         $presensiSummary = ['counts' => ['hadir' => 0, 'terlambat' => 0, 'izin' => 0, 'sakit' => 0, 'alpa' => 0], 'recent' => []];
+        $izinList        = [];
+        $bkSummary       = ['poin_pelanggaran' => 0, 'poin_prestasi' => 0, 'stage' => 'Tertib / Aman', 'badge' => 'badge-success', 'recent' => []];
 
         if ($activeChild) {
             $sid = (int) $activeChild['id'];
@@ -75,10 +79,12 @@ class Dashboard extends BaseController
                     ->getResultArray();
             }
 
-            $taAktif      = $db->table('tahun_ajaran')->where('school_id', $schoolId)->where('is_aktif', 1)->get()->getRowArray();
-            $selectedTaId = $taAktif ? (int) $taAktif['id'] : 0;
-            $raporData    = (new PenilaianService($db))->buildRaporPayload($schoolId, $sid, $selectedTaId);
+            $taAktif         = $db->table('tahun_ajaran')->where('school_id', $schoolId)->where('is_aktif', 1)->get()->getRowArray();
+            $selectedTaId    = $taAktif ? (int) $taAktif['id'] : 0;
+            $raporData       = (new PenilaianService($db))->buildRaporPayload($schoolId, $sid, $selectedTaId);
             $presensiSummary = StudentAttendanceService::getStudentAttendanceSummary($db, $schoolId, $sid, 12);
+            $izinList        = StudentLeaveService::getForStudent($db, $schoolId, $sid, 10);
+            $bkSummary       = KesiswaanService::getStudentPointsSummary($db, $schoolId, $sid, $selectedTaId);
         }
 
         return view('wali/dashboard', [
@@ -92,10 +98,49 @@ class Dashboard extends BaseController
             'raporData'       => $raporData,
             'selectedTaId'    => $selectedTaId,
             'presensiSummary' => $presensiSummary,
+            'izinList'        => $izinList,
+            'bkSummary'       => $bkSummary,
             'pengumuman'      => SchoolAnnouncementService::getForRole($db, $schoolId, 'wali_murid', 5),
             'profil'          => profil_sekolah(),
             'qrisUrl'         => sekolah_qris_url(),
         ]);
+    }
+
+    public function submitIzin()
+    {
+        $db       = \Config\Database::connect();
+        $userId   = (int) session()->get('user_id');
+        $schoolId = $this->currentSchoolId();
+        $siswaId  = (int) ($this->request->getPost('siswa_id') ?? 0);
+
+        $parent = $db->table('parents')->where('school_id', $schoolId)->where('user_id', $userId)->get()->getRowArray();
+        $child  = $parent
+            ? $db->table('siswa')->where('school_id', $schoolId)->where('parent_id', (int) $parent['id'])->where('id', $siswaId)->get()->getRowArray()
+            : null;
+
+        if (! $child) {
+            return redirect()->to(site_url('wali/dashboard'))->with('error', 'Data anak tidak valid untuk akun Wali Murid Anda.');
+        }
+
+        $taAktif = $db->table('tahun_ajaran')->where('school_id', $schoolId)->where('is_aktif', 1)->get()->getRowArray();
+        $taId    = $taAktif ? (int) $taAktif['id'] : 0;
+
+        $res = StudentLeaveService::submitLeave(
+            $db,
+            $schoolId,
+            $taId,
+            $siswaId,
+            $userId,
+            'wali_murid',
+            (string) ($this->request->getPost('jenis') ?? 'izin'),
+            trim((string) ($this->request->getPost('tanggal_mulai') ?? date('Y-m-d'))),
+            trim((string) ($this->request->getPost('tanggal_selesai') ?? date('Y-m-d'))),
+            trim((string) ($this->request->getPost('alasan') ?? '')),
+            $this->request->getFile('lampiran')
+        );
+
+        return redirect()->to(site_url('wali/dashboard?siswa_id=' . $siswaId))
+            ->with(! empty($res['ok']) ? 'success' : 'error', (string) ($res['message'] ?? 'Selesai.'));
     }
 
     public function uploadBukti()

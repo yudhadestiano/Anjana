@@ -11,14 +11,7 @@
 <body>
 <?php
 $role = $role ?? (string) session()->get('role');
-$backUrl = match ($role) {
-    'admin'      => site_url('admin/dashboard'),
-    'ppdb_admin' => site_url('admin/ppdb'),
-    'finance'    => site_url('finance/dashboard'),
-    'guru'       => site_url('guru/dashboard'),
-    'siswa'      => site_url('siswa/dashboard'),
-    default      => site_url('login'),
-};
+$backUrl = \App\Libraries\TenantContext::dashboardPathForRole((string) $role);
 ?>
 <div class="auth-wrapper">
     <div class="auth-card" style="text-align: center;">

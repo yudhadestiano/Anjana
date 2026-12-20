@@ -9,6 +9,7 @@ $profil     = profil_sekolah();
             <?php
             $homePath = match ($role) {
                 'ppdb_admin'              => 'admin/ppdb',
+                'guru_bk'                 => 'bk/dashboard',
                 'kepala_sekolah', 'yayasan' => 'eksekutif/dashboard',
                 'wali_murid'              => 'wali/dashboard',
                 default                   => ($role ?: 'admin') . '/dashboard',
@@ -105,6 +106,12 @@ $profil     = profil_sekolah();
                         <a class="geex-sidebar__menu__link <?= $activeMenu === 'presensi-siswa' ? 'active' : '' ?>" href="<?= site_url('admin/presensi-siswa') ?>">
                             <i class="uil uil-qrcode-scan"></i>
                             <span>Presensi &amp; QR Siswa</span>
+                        </a>
+                    </li>
+                    <li class="geex-sidebar__menu__item">
+                        <a class="geex-sidebar__menu__link <?= $activeMenu === 'kesiswaan' ? 'active' : '' ?>" href="<?= site_url('admin/kesiswaan') ?>">
+                            <i class="uil uil-shield-exclamation"></i>
+                            <span>Kesiswaan &amp; Poin BK</span>
                         </a>
                     </li>
                     <li class="geex-sidebar__menu__item">
@@ -225,6 +232,41 @@ $profil     = profil_sekolah();
                     </li>
                 </ul>
 
+            <?php elseif ($role === 'guru_bk'): ?>
+                <div class="geex-nav-section">Portal Konseling &amp; BK</div>
+                <ul class="geex-sidebar__menu">
+                    <li class="geex-sidebar__menu__item">
+                        <a class="geex-sidebar__menu__link <?= $activeMenu === 'bk-dashboard' ? 'active' : '' ?>" href="<?= site_url('bk/dashboard') ?>">
+                            <i class="uil uil-estate"></i>
+                            <span>Dashboard BK &amp; Pembinaan</span>
+                        </a>
+                    </li>
+                    <li class="geex-sidebar__menu__item">
+                        <a class="geex-sidebar__menu__link" href="<?= site_url('bk/dashboard') ?>#radar-presensi">
+                            <i class="uil uil-exclamation-triangle"></i>
+                            <span>Radar Terlambat &amp; Alpa</span>
+                        </a>
+                    </li>
+                    <li class="geex-sidebar__menu__item">
+                        <a class="geex-sidebar__menu__link" href="<?= site_url('bk/dashboard') ?>#izin-siswa">
+                            <i class="uil uil-file-check-alt"></i>
+                            <span>Persetujuan Izin Siswa</span>
+                        </a>
+                    </li>
+                    <li class="geex-sidebar__menu__item">
+                        <a class="geex-sidebar__menu__link" href="<?= site_url('bk/dashboard') ?>#catat-poin">
+                            <i class="uil uil-shield-exclamation"></i>
+                            <span>Catat Pelanggaran &amp; Prestasi</span>
+                        </a>
+                    </li>
+                    <li class="geex-sidebar__menu__item">
+                        <a class="geex-sidebar__menu__link" href="<?= site_url('bk/dashboard') ?>#rekap-poin">
+                            <i class="uil uil-print"></i>
+                            <span>Surat Panggilan Ortu (A4)</span>
+                        </a>
+                    </li>
+                </ul>
+
             <?php elseif (in_array($role, ['kepala_sekolah', 'yayasan'], true)): ?>
                 <div class="geex-nav-section"><?= $role === 'yayasan' ? 'Panel Yayasan' : 'Panel Kepala Sekolah' ?></div>
                 <ul class="geex-sidebar__menu">
@@ -232,6 +274,18 @@ $profil     = profil_sekolah();
                         <a class="geex-sidebar__menu__link <?= $activeMenu === 'dashboard' ? 'active' : '' ?>" href="<?= site_url('eksekutif/dashboard') ?>">
                             <i class="uil uil-estate"></i>
                             <span>Ringkasan Eksekutif</span>
+                        </a>
+                    </li>
+                    <li class="geex-sidebar__menu__item">
+                        <a class="geex-sidebar__menu__link" href="<?= site_url('eksekutif/laporan/cetak') ?>" target="_blank">
+                            <i class="uil uil-print"></i>
+                            <span>Laporan Yayasan (A4)</span>
+                        </a>
+                    </li>
+                    <li class="geex-sidebar__menu__item">
+                        <a class="geex-sidebar__menu__link <?= $activeMenu === 'kesiswaan' ? 'active' : '' ?>" href="<?= site_url('admin/kesiswaan') ?>">
+                            <i class="uil uil-shield-exclamation"></i>
+                            <span>Kesiswaan &amp; Poin BK</span>
                         </a>
                     </li>
                     <li class="geex-sidebar__menu__item">

@@ -21,9 +21,48 @@ $bulanIndo = [
 
 <!-- 1. TOP GEEX INDEX-4 SUMMARY CARDS & BALANCE/STATUS CARD -->
 <?php
-$subInfo = school_subscription();
-$geexImg = base_url('assets/geex/img');
+$subInfo       = school_subscription();
+$geexImg       = base_url('assets/geex/img');
+$isTrialMode   = ($subInfo['effective_status'] ?? '') === \App\Libraries\SubscriptionService::STATUS_TRIAL;
+$hasSampleData = ! empty($hasSampleData);
+$isEmptySchool = ((int) $totalSiswaAktif === 0 && (int) $totalGuru === 0);
 ?>
+<?php if ($hasSampleData || ($isTrialMode && $isEmptySchool)): ?>
+<div class="card" style="margin-bottom:18px; border:1px solid #93c5fd; background:linear-gradient(135deg, #eff6ff 0%, #ffffff 100%);">
+    <div class="card-body" style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:14px; padding:16px 20px;">
+        <div style="max-width:680px;">
+            <?php if ($hasSampleData): ?>
+                <div style="font-weight:800; font-size:15px; color:#1e3a8a; margin-bottom:4px;">
+                    Mode Simulasi Aktif: 5 Siswa Contoh, Nilai Rapor &amp; Tagihan SPP Siap Diuji
+                </div>
+                <div style="font-size:13px; color:#475569; line-height:1.5;">
+                    Coba cetak Rapor A4 di menu <strong>Nilai &amp; Rapor</strong> atau cek penagihan di portal. Jika sudah siap mengisi data asli sekolah, bersihkan data simulasi dalam 1 klik.
+                </div>
+            <?php else: ?>
+                <div style="font-weight:800; font-size:15px; color:#1e3a8a; margin-bottom:4px;">
+                    Sekolah Baru Masih Kosong? Coba Fitur Lengkap dengan 5 Data Contoh Otomatis
+                </div>
+                <div style="font-size:13px; color:#475569; line-height:1.5;">
+                    Muat 5 siswa simulasi beserta kelas, 3 mata pelajaran, nilai rapor siap cetak A4, dan tagihan SPP dalam sekali klik — bisa dihapus kapan saja tanpa mengganggu data asli.
+                </div>
+            <?php endif; ?>
+        </div>
+        <div style="display:flex; flex-wrap:wrap; gap:8px;">
+            <?php if ($hasSampleData): ?>
+                <form method="post" action="<?= site_url('admin/simulasi/hapus') ?>" onsubmit="return confirm('Hapus seluruh data simulasi (SIM-*)? Data asli sekolah tidak akan terhapus.');">
+                    <?= csrf_field() ?>
+                    <button type="submit" class="btn btn-outline-danger btn-sm">Hapus Data Simulasi</button>
+                </form>
+            <?php else: ?>
+                <form method="post" action="<?= site_url('admin/simulasi/muat') ?>">
+                    <?= csrf_field() ?>
+                    <button type="submit" class="btn btn-primary btn-sm">Isi 5 Data Contoh Otomatis</button>
+                </form>
+            <?php endif; ?>
+        </div>
+    </div>
+</div>
+<?php endif; ?>
 <div class="geex-content__summary">
     <div class="geex-content__summary__count">
         <a href="<?= site_url('admin/siswa') ?>" class="geex-content__summary__count__single primay-bg">

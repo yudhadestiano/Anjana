@@ -9,6 +9,7 @@ namespace App\Controllers\Admin;
 class Staff extends BaseAdminController
 {
     private const ASSIGNABLE_ROLES = [
+        'guru_bk'        => 'Guru BK / Konseling (Radar Presensi, Izin & Poin Siswa)',
         'ppdb_admin'     => 'Admin PPDB (Panitia Penerimaan Siswa Baru)',
         'finance'        => 'Staff Finance (SPP, Gaji, OPEX & CAPEX)',
         'kepala_sekolah' => 'Kepala Sekolah (Monitoring & Approval Read-Only)',
@@ -20,8 +21,8 @@ class Staff extends BaseAdminController
         $staff = $this->db->table('users')
             ->select('id, school_id, username, role, is_active, last_login, created_at')
             ->where('school_id', $this->schoolId)
-            ->whereIn('role', ['admin', 'ppdb_admin', 'finance', 'kepala_sekolah', 'yayasan'])
-            ->orderBy("FIELD(role, 'admin', 'kepala_sekolah', 'yayasan', 'ppdb_admin', 'finance')", '', false)
+            ->whereIn('role', ['admin', 'guru_bk', 'ppdb_admin', 'finance', 'kepala_sekolah', 'yayasan'])
+            ->orderBy("FIELD(role, 'admin', 'kepala_sekolah', 'yayasan', 'guru_bk', 'ppdb_admin', 'finance')", '', false)
             ->orderBy('username', 'ASC')
             ->get()
             ->getResultArray();

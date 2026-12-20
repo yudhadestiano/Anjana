@@ -39,15 +39,17 @@ $routes->get('auth/verify', 'Auth::verify');
 $routes->match(['get', 'post'], 'logout', 'Auth::logout');
 $routes->get('privasi', 'Legal::privacy');
 $routes->get('syarat-ketentuan', 'Legal::terms');
+$routes->get('proposal-yayasan', 'Home::proposal');
 $routes->post('payment/webhook/subscription', 'Admin\Langganan::webhook');
 
 // Media Foto & Berkas Aman (anti-IDOR di Controller)
 $routes->get('media/sekolah/logo', 'Media::sekolahLogo');
 $routes->get('media/sekolah/favicon', 'Media::sekolahFavicon');
 $routes->get('media/sekolah/qris', 'Media::sekolahQris');
-$routes->get('media/sekolah/cap', 'Media::sekolahCap', ['filter' => 'role:admin,guru,siswa,finance,ppdb_admin,kepala_sekolah,yayasan']);
+$routes->get('media/sekolah/cap', 'Media::sekolahCap', ['filter' => 'role:admin,guru,guru_bk,siswa,finance,ppdb_admin,kepala_sekolah,yayasan']);
 $routes->get('favicon.ico', 'Media::sekolahFavicon');
 $routes->get('media/spp-bukti/(:num)', 'Media::sppBukti/$1', ['filter' => 'role:admin,finance,siswa,wali_murid']);
+$routes->get('media/izin-siswa/(:num)', 'Media::izinSiswa/$1', ['filter' => 'role:admin,guru,guru_bk,kepala_sekolah,yayasan,siswa,wali_murid']);
 $routes->get('media/siswa/(:num)', 'Media::siswaFoto/$1', ['filter' => 'role:admin,guru,siswa']);
 $routes->get('media/guru/foto/(:num)', 'Media::guruFoto/$1', ['filter' => 'role:admin,guru,finance']);
 $routes->get('media/guru/cv/(:num)', 'Media::guruCv/$1', ['filter' => 'role:admin,guru']);
@@ -59,6 +61,8 @@ $routes->get('media/ppdb/pembayaran/(:num)', 'Media::ppdbPembayaran/$1', ['filte
 $routes->group('admin', ['filter' => 'role:admin'], static function (RouteCollection $routes) {
     $routes->get('dashboard', 'Admin\Dashboard::index');
     $routes->post('tour/complete', 'Admin\Dashboard::completeTour');
+    $routes->post('simulasi/muat', 'Admin\Dashboard::loadSampleData');
+    $routes->post('simulasi/hapus', 'Admin\Dashboard::clearSampleData');
 
     // Profil Sekolah & Langganan
     $routes->get('profil-sekolah', 'Admin\ProfilSekolah::index');
@@ -156,6 +160,7 @@ $routes->group('admin', ['filter' => 'role:admin'], static function (RouteCollec
     $routes->get('presensi-siswa', 'Admin\PresensiSiswa::index');
     $routes->post('presensi-siswa/simpan', 'Admin\PresensiSiswa::simpan');
     $routes->post('presensi-siswa/scan', 'Admin\PresensiSiswa::scan');
+    $routes->post('presensi-siswa/izin/(:num)', 'Admin\PresensiSiswa::reviewLeave/$1');
     $routes->get('presensi-siswa/kartu', 'Admin\PresensiSiswa::kartu');
     $routes->get('pengumuman', 'Admin\Pengumuman::index');
     $routes->post('pengumuman/store', 'Admin\Pengumuman::store');
@@ -241,13 +246,29 @@ $routes->group('guru', ['filter' => 'role:guru'], static function (RouteCollecti
     $routes->get('presensi-siswa', 'Guru\PresensiSiswa::index');
     $routes->post('presensi-siswa/simpan', 'Guru\PresensiSiswa::simpan');
     $routes->post('presensi-siswa/scan', 'Guru\PresensiSiswa::scan');
+    $routes->post('presensi-siswa/izin/(:num)', 'Guru\PresensiSiswa::reviewLeave/$1');
 });
 
-// Presensi Guru, Jurnal Mengajar & Ekspor Backup (Admin, Kepala Sekolah, & Yayasan)
+// Portal Guru BK / Konseling (Role: guru_bk — Privasi BK terpisah dari Guru Mapel)
+$routes->group('bk', ['filter' => 'role:guru_bk'], static function (RouteCollection $routes) {
+    $routes->get('dashboard', 'Bk\Dashboard::index');
+    $routes->post('catatan/store', 'Bk\Dashboard::storeCatatan');
+    $routes->post('kategori/store', 'Bk\Dashboard::storeCategory');
+    $routes->post('catatan/hapus/(:num)', 'Bk\Dashboard::deleteCatatan/$1');
+    $routes->post('izin/(:num)', 'Bk\Dashboard::reviewLeave/$1');
+    $routes->get('surat/(:num)', 'Bk\Dashboard::cetakSurat/$1');
+});
+
+// Presensi Guru, Jurnal Mengajar, Kesiswaan & Ekspor Backup (Admin, Kepala Sekolah, & Yayasan)
 $routes->group('admin', ['filter' => 'role:admin,kepala_sekolah,yayasan'], static function (RouteCollection $routes) {
     $routes->get('presensi-guru', 'Admin\Presensi::index');
     $routes->post('presensi-guru/izin/(:num)', 'Admin\Presensi::reviewLeave/$1');
     $routes->get('jurnal', 'Admin\Jurnal::index');
+    $routes->get('kesiswaan', 'Admin\Kesiswaan::index');
+    $routes->post('kesiswaan/store', 'Admin\Kesiswaan::store');
+    $routes->post('kesiswaan/kategori', 'Admin\Kesiswaan::storeCategory');
+    $routes->post('kesiswaan/hapus/(:num)', 'Admin\Kesiswaan::delete/$1');
+    $routes->get('kesiswaan/surat/(:num)', 'Admin\Kesiswaan::cetakSurat/$1');
     $routes->get('ekspor', 'Admin\Ekspor::index');
     $routes->get('ekspor/unduh/([a-z0-9_]+)', 'Admin\Ekspor::download/$1');
     $routes->post('ekspor/pdp-request', 'Admin\Ekspor::submitPdpRequest');
@@ -257,12 +278,14 @@ $routes->group('admin', ['filter' => 'role:admin,kepala_sekolah,yayasan'], stati
 // Dashboard Eksekutif (Role: kepala_sekolah, yayasan)
 $routes->group('eksekutif', ['filter' => 'role:kepala_sekolah,yayasan'], static function (RouteCollection $routes) {
     $routes->get('dashboard', 'Eksekutif\Dashboard::index');
+    $routes->get('laporan/cetak', 'Eksekutif\Dashboard::cetakLaporan');
 });
 
 // Portal Orang Tua / Wali Murid (Role: wali_murid)
 $routes->group('wali', ['filter' => 'role:wali_murid'], static function (RouteCollection $routes) {
     $routes->get('dashboard', 'Wali\Dashboard::index');
     $routes->post('pembayaran/upload-bukti', 'Wali\Dashboard::uploadBukti');
+    $routes->post('izin/ajukan', 'Wali\Dashboard::submitIzin');
     $routes->get('rapor/cetak/(:num)', 'Wali\Dashboard::cetakRapor/$1');
 });
 
@@ -272,6 +295,7 @@ $routes->group('siswa', ['filter' => 'role:siswa'], static function (RouteCollec
     $routes->get('jadwal', 'Siswa\Jadwal::index');
     $routes->get('pembayaran', 'Siswa\Pembayaran::index');
     $routes->post('pembayaran/upload-bukti', 'Siswa\Pembayaran::uploadBukti');
+    $routes->post('izin/ajukan', 'Siswa\Dashboard::submitIzin');
     $routes->get('nilai', 'Siswa\Nilai::index');
     $routes->get('nilai/cetak', 'Siswa\Nilai::cetak');
 });
@@ -305,6 +329,7 @@ $routes->group('platform', ['filter' => 'platform'], static function (RouteColle
     $routes->get('telegram', 'Platform\Telegram::index');
     $routes->post('telegram/save', 'Platform\Telegram::save');
     $routes->post('telegram/test', 'Platform\Telegram::test');
+    $routes->post('telegram/digest', 'Platform\Telegram::digest');
     $routes->get('cms/([a-z0-9_]+)', 'Platform\Cms::edit/$1');
     $routes->post('cms/([a-z0-9_]+)/update', 'Platform\Cms::updateSection/$1');
     $routes->post('cms/([a-z0-9_]+)/items/store', 'Platform\Cms::storeItem/$1');

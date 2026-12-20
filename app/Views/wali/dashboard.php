@@ -186,6 +186,96 @@
         </div>
     <?php endif; ?>
 
+    <!-- Ringkasan Poin Kesiswaan/BK & Pengajuan Izin Online -->
+    <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap:18px; margin-bottom:20px;">
+        <div class="card" style="margin-bottom:0;" id="wali-izin-online">
+            <div class="card-header">
+                <h3 style="margin:0;">Ajukan Izin / Sakit Anak (<?= esc($activeChild['nama']) ?>)</h3>
+            </div>
+            <div class="card-body">
+                <form method="post" action="<?= site_url('wali/izin/ajukan') ?>" enctype="multipart/form-data">
+                    <?= csrf_field() ?>
+                    <input type="hidden" name="siswa_id" value="<?= (int) $activeChild['id'] ?>">
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label for="wali_izin_jenis">Jenis *</label>
+                            <select id="wali_izin_jenis" name="jenis" class="form-control">
+                                <option value="sakit">Sakit</option>
+                                <option value="izin">Izin Keperluan Keluarga / Lainnya</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label for="wali_izin_lampiran">Foto Surat / Keterangan (Opsional)</label>
+                            <input type="file" id="wali_izin_lampiran" name="lampiran" class="form-control" accept="image/jpeg,image/png,image/webp,application/pdf">
+                        </div>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label for="wali_izin_mulai">Tanggal Mulai *</label>
+                            <input type="date" id="wali_izin_mulai" name="tanggal_mulai" class="form-control" value="<?= date('Y-m-d') ?>" required>
+                        </div>
+                        <div class="form-group">
+                            <label for="wali_izin_selesai">Tanggal Selesai *</label>
+                            <input type="date" id="wali_izin_selesai" name="tanggal_selesai" class="form-control" value="<?= date('Y-m-d') ?>" required>
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label for="wali_izin_alasan">Alasan / Keterangan *</label>
+                        <textarea id="wali_izin_alasan" name="alasan" rows="2" class="form-control" placeholder="Contoh: Demam sejak semalam, istirahat di rumah..." required></textarea>
+                    </div>
+                    <button type="submit" class="btn btn-primary btn-sm">Kirim Pengajuan Izin ke Wali Kelas</button>
+                </form>
+
+                <?php if (! empty($izinList)): ?>
+                    <div style="margin-top:14px; padding-top:12px; border-top:1px dashed var(--border); font-size:12.5px;">
+                        <strong style="display:block; margin-bottom:6px;">Riwayat Pengajuan Terbaru:</strong>
+                        <?php foreach (array_slice($izinList, 0, 4) as $iz): ?>
+                            <?php $stIz = (string) ($iz['status'] ?? 'pending'); ?>
+                            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:5px;">
+                                <span><strong><?= esc(strtoupper((string) $iz['jenis'])) ?></strong> (<?= esc($iz['tanggal_mulai']) ?>) &mdash; <?= esc(mb_substr((string) $iz['alasan'], 0, 45)) ?></span>
+                                <span class="badge <?= $stIz === 'approved' ? 'badge-success' : ($stIz === 'rejected' ? 'badge-danger' : 'badge-warning') ?>"><?= esc(strtoupper($stIz)) ?></span>
+                            </div>
+                        <?php endforeach; ?>
+                    </div>
+                <?php endif; ?>
+            </div>
+        </div>
+
+        <div class="card" style="margin-bottom:0;">
+            <div class="card-header" style="display:flex; justify-content:space-between; align-items:center;">
+                <h3 style="margin:0;">Catatan Sikap, Prestasi &amp; Poin BK</h3>
+                <span class="badge <?= esc($bkSummary['badge'] ?? 'badge-success') ?>"><?= esc($bkSummary['stage'] ?? 'Tertib / Aman') ?></span>
+            </div>
+            <div class="card-body">
+                <div style="display:flex; gap:12px; margin-bottom:12px;">
+                    <div style="flex:1; padding:10px 12px; border-radius:10px; background:#ecfdf5; border:1px solid #a7f3d0;">
+                        <small style="color:#047857; font-weight:700;">Poin Prestasi</small>
+                        <div style="font-size:20px; font-weight:800; color:#065f46;"><?= (int) ($bkSummary['poin_prestasi'] ?? 0) ?></div>
+                    </div>
+                    <div style="flex:1; padding:10px 12px; border-radius:10px; background:#fef2f2; border:1px solid #fecaca;">
+                        <small style="color:#b91c1c; font-weight:700;">Poin Pelanggaran</small>
+                        <div style="font-size:20px; font-weight:800; color:#991b1b;"><?= (int) ($bkSummary['poin_pelanggaran'] ?? 0) ?></div>
+                    </div>
+                </div>
+                <?php if (empty($bkSummary['recent'])): ?>
+                    <p style="margin:0; font-size:13px; color:var(--text-muted);">Belum ada catatan pelanggaran maupun prestasi pada periode aktif.</p>
+                <?php else: ?>
+                    <?php foreach (array_slice($bkSummary['recent'], 0, 5) as $bk): ?>
+                        <div style="display:flex; justify-content:space-between; gap:8px; padding:6px 0; border-bottom:1px dashed var(--border); font-size:12.5px;">
+                            <div>
+                                <strong><?= esc($bk['judul']) ?></strong><br>
+                                <small style="color:var(--text-muted);"><?= esc($bk['tanggal']) ?><?= ! empty($bk['tindak_lanjut']) ? ' • ' . esc($bk['tindak_lanjut']) : '' ?></small>
+                            </div>
+                            <span class="badge <?= $bk['jenis'] === 'prestasi' ? 'badge-success' : 'badge-danger' ?>" style="align-self:center;">
+                                <?= $bk['jenis'] === 'prestasi' ? '+' : '-' ?><?= (int) $bk['poin'] ?>
+                            </span>
+                        </div>
+                    <?php endforeach; ?>
+                <?php endif; ?>
+            </div>
+        </div>
+    </div>
+
     <?php if (! empty($penerimaan)): ?>
         <div class="card">
             <div class="card-header"><h3>Status Bukti Transfer &amp; Verifikasi</h3></div>

@@ -32,6 +32,7 @@
                         $isManageable = in_array((string) $u['role'], array_keys($assignableRoles), true);
                         $badgeClass   = match ($u['role']) {
                             'admin'      => 'badge-info',
+                            'guru_bk'    => 'badge-danger',
                             'ppdb_admin' => 'badge-primary',
                             'finance'    => 'badge-warning',
                             default      => 'badge-muted',

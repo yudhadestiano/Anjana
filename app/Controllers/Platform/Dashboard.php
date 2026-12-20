@@ -570,6 +570,17 @@ class Dashboard extends BaseController
             . 'Portal Sekolah: <a href="' . esc(site_url('s/' . $school['slug'] . '/login')) . '">' . esc(site_url('s/' . $school['slug'] . '/login')) . '</a>'
         );
 
+        try {
+            (new \App\Libraries\TelegramNotifier($db))->notifyOrderPaid(
+                $school,
+                $order,
+                'Disetujui Owner Anjana (' . $order['order_code'] . ')',
+                $newEnd
+            );
+        } catch (\Throwable $e) {
+            log_message('warning', '[PlatformDashboard] Telegram approveOrder notify error: ' . $e->getMessage());
+        }
+
         return redirect()->to(site_url('platform/dashboard'))
             ->with('success', 'Order ' . $order['order_code'] . ' disetujui. Paket sekolah aktif hingga ' . $newEnd . '.');
     }

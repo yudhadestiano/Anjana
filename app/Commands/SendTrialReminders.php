@@ -43,6 +43,21 @@ class SendTrialReminders extends BaseCommand
         $service = new TrialEmailService();
         $summary = $service->processDueReminders($dryRun, $nowTs);
 
+        if (! $dryRun) {
+            try {
+                $tgSum = (new \App\Libraries\TelegramNotifier())->runDailyDigestAndRescue($nowTs, false);
+                CLI::write(sprintf(
+                    '[Anjana Telegram] rescue_sent=%d | digest_sent=%s | expiring=%d | pending_orders=%d',
+                    (int) ($tgSum['rescue_sent'] ?? 0),
+                    ! empty($tgSum['digest_sent']) ? 'yes' : 'no',
+                    (int) ($tgSum['expiring_count'] ?? 0),
+                    (int) ($tgSum['pending_orders'] ?? 0)
+                ), 'cyan');
+            } catch (\Throwable $e) {
+                CLI::error('[Anjana Telegram] Gagal memproses rescue/digest: ' . $e->getMessage());
+            }
+        }
+
         foreach ($summary['results'] as $item) {
             $label = sprintf(
                 'School #%d | Stage: %s | Email: %s',

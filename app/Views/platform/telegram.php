@@ -87,11 +87,27 @@ $lastAt         = trim((string) ($tg['last_at'] ?? ''));
                             </span>
                         </label>
 
-                        <label style="display:flex; align-items:flex-start; gap:10px; margin-bottom:0; cursor:pointer;">
+                        <label style="display:flex; align-items:flex-start; gap:10px; margin-bottom:9px; cursor:pointer;">
                             <input type="checkbox" name="telegram_notify_trial_login" value="1" <?= ! empty($tg['notify_trial_login']) ? 'checked' : '' ?> style="margin-top:3px;">
                             <span>
                                 <strong>Aktivitas Login Sekolah Berstatus Trial</strong><br>
                                 <small style="color:var(--text-muted);">Saat admin/guru dari sekolah yang masih dalam masa Trial login ke portal mereka.</small>
+                            </span>
+                        </label>
+
+                        <label style="display:flex; align-items:flex-start; gap:10px; margin-bottom:9px; cursor:pointer;">
+                            <input type="checkbox" name="telegram_notify_payment" value="1" <?= ! empty($tg['notify_payment']) ? 'checked' : '' ?> style="margin-top:3px;">
+                            <span>
+                                <strong>Bukti Transfer &amp; Pembayaran Sukses</strong><br>
+                                <small style="color:var(--text-muted);">Kirim foto/PDF bukti bayar saat sekolah upload di menu Langganan serta alert saat order lunas/aktif.</small>
+                            </span>
+                        </label>
+
+                        <label style="display:flex; align-items:flex-start; gap:10px; margin-bottom:0; cursor:pointer;">
+                            <input type="checkbox" name="telegram_notify_rescue" value="1" <?= ! empty($tg['notify_rescue']) ? 'checked' : '' ?> style="margin-top:3px;">
+                            <span>
+                                <strong>Rescue Pending Verifikasi (&gt;30 Menit) &amp; Ringkasan Harian</strong><br>
+                                <small style="color:var(--text-muted);">Peringatan sekolah yang belum klik link email verifikasi &amp; ringkasan trial menjelang berakhir (H-3 s.d. H-0).</small>
                             </span>
                         </label>
                     </div>
@@ -103,13 +119,22 @@ $lastAt         = trim((string) ($tg['last_at'] ?? ''));
 
                 <hr style="margin:18px 0;">
 
-                <form method="post" action="<?= site_url('platform/telegram/test') ?>" style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px;">
+                <form method="post" action="<?= site_url('platform/telegram/test') ?>" style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px; margin-bottom:14px;">
                     <?= csrf_field() ?>
                     <div>
                         <strong style="font-size:13.5px;">Uji Coba Koneksi Bot</strong><br>
                         <small style="color:var(--text-muted);">Simpan terlebih dahulu di atas, lalu klik tombol di kanan untuk tes kirim pesan ke Telegram Anda.</small>
                     </div>
                     <button type="submit" class="btn btn-outline-primary btn-sm">Kirim Pesan Uji Coba &rarr;</button>
+                </form>
+
+                <form method="post" action="<?= site_url('platform/telegram/digest') ?>" style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px; padding-top:12px; border-top:1px dashed var(--border, #cbd5e1);">
+                    <?= csrf_field() ?>
+                    <div>
+                        <strong style="font-size:13.5px;">Rescue Pending &amp; Ringkasan Trial Harian</strong><br>
+                        <small style="color:var(--text-muted);">Kirim ringkasan sekolah belum verifikasi (&gt;30 menit), order pending, &amp; Trial H-3 ke Telegram sekarang.</small>
+                    </div>
+                    <button type="submit" class="btn btn-outline-secondary btn-sm">Kirim Ringkasan Sekarang</button>
                 </form>
             </div>
         </div>

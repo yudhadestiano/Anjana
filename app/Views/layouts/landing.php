@@ -1763,62 +1763,154 @@ $topbarWaUrl = 'https://wa.me/' . ($topbarWaDigits !== '' ? $topbarWaDigits : '6
         }
         /* Trust Strip Standar Indonesia */
         .anjana-trust-strip-section {
-            padding: 34px 0;
-            background: #ffffff;
+            padding: 58px 0 62px;
+            background: linear-gradient(180deg, #ffffff 0%, #f1f5f9 100%);
             border-bottom: 1px solid #e2e8f0;
+        }
+        .anjana-trust-head {
+            text-align: center;
+            max-width: 680px;
+            margin: 0 auto 28px;
+        }
+        .anjana-trust-eyebrow {
+            display: inline-flex;
+            align-items: center;
+            gap: 7px;
+            padding: 5px 14px;
+            border-radius: 999px;
+            background: rgba(25, 55, 125, 0.08);
+            border: 1px solid rgba(37, 99, 235, 0.16);
+            color: #19377d;
+            font-size: 11.5px;
+            font-weight: 800;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            margin-bottom: 10px;
+        }
+        .anjana-trust-head h3 {
+            margin: 0;
+            font-size: 23px;
+            font-weight: 800;
+            color: #0f172a;
+            line-height: 1.3;
         }
         .anjana-trust-grid {
             display: grid;
             grid-template-columns: repeat(4, minmax(0, 1fr));
-            gap: 16px;
+            gap: 18px;
         }
         .anjana-trust-card {
+            position: relative;
             display: flex;
-            align-items: flex-start;
-            gap: 12px;
-            padding: 16px 15px;
-            border-radius: 14px;
-            background: #f8fafc;
+            flex-direction: column;
+            justify-content: space-between;
+            gap: 16px;
+            padding: 22px 20px 18px;
+            border-radius: 18px;
+            background: #ffffff;
             border: 1px solid #e2e8f0;
-            transition: border-color 0.2s ease, transform 0.2s ease;
+            border-top-width: 4px;
+            box-shadow: 0 10px 26px rgba(15, 23, 42, 0.05);
+            transition: transform 0.22s ease, box-shadow 0.22s ease, border-color 0.22s ease;
+            height: 100%;
         }
         .anjana-trust-card:hover {
-            border-color: #93c5fd;
-            transform: translateY(-2px);
+            transform: translateY(-4px);
+            box-shadow: 0 18px 36px rgba(15, 23, 42, 0.1);
+        }
+        .anjana-trust-card.is-blue { border-top-color: #2563eb; }
+        .anjana-trust-card.is-emerald { border-top-color: #10b981; }
+        .anjana-trust-card.is-violet { border-top-color: #7c3aed; }
+        .anjana-trust-card.is-orange { border-top-color: #fe551f; }
+        .anjana-trust-top {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            margin-bottom: 14px;
         }
         .anjana-trust-ico {
-            width: 38px;
-            height: 38px;
-            border-radius: 10px;
-            background: linear-gradient(135deg, #19377D 0%, #2563EB 100%);
+            width: 44px;
+            height: 44px;
+            border-radius: 12px;
             color: #ffffff;
             display: inline-flex;
             align-items: center;
             justify-content: center;
-            font-size: 16px;
+            font-size: 18px;
             flex-shrink: 0;
         }
+        .anjana-trust-card.is-blue .anjana-trust-ico {
+            background: linear-gradient(135deg, #19377D 0%, #2563EB 100%);
+            box-shadow: 0 8px 18px rgba(37, 99, 235, 0.26);
+        }
+        .anjana-trust-card.is-emerald .anjana-trust-ico {
+            background: linear-gradient(135deg, #059669 0%, #10b981 100%);
+            box-shadow: 0 8px 18px rgba(16, 185, 129, 0.26);
+        }
+        .anjana-trust-card.is-violet .anjana-trust-ico {
+            background: linear-gradient(135deg, #6d28d9 0%, #8b5cf6 100%);
+            box-shadow: 0 8px 18px rgba(124, 58, 237, 0.26);
+        }
+        .anjana-trust-card.is-orange .anjana-trust-ico {
+            background: linear-gradient(135deg, #ea580c 0%, #fe551f 100%);
+            box-shadow: 0 8px 18px rgba(254, 85, 31, 0.26);
+        }
+        .anjana-trust-tag {
+            padding: 4px 10px;
+            border-radius: 999px;
+            font-size: 10.5px;
+            font-weight: 800;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+            white-space: nowrap;
+        }
+        .anjana-trust-card.is-blue .anjana-trust-tag { background: #eff6ff; color: #1d4ed8; }
+        .anjana-trust-card.is-emerald .anjana-trust-tag { background: #ecfdf5; color: #047857; }
+        .anjana-trust-card.is-violet .anjana-trust-tag { background: #f5f3ff; color: #6d28d9; }
+        .anjana-trust-card.is-orange .anjana-trust-tag { background: #fff7ed; color: #c2410c; }
         .anjana-trust-card h5 {
-            margin: 0 0 3px;
-            font-size: 14px;
+            margin: 0 0 7px;
+            font-size: 16px;
             font-weight: 800;
             color: #0f172a;
             line-height: 1.3;
         }
         .anjana-trust-card p {
             margin: 0;
-            font-size: 12.5px;
+            font-size: 13.5px;
             color: #475569;
-            line-height: 1.45;
+            line-height: 1.58;
         }
-        @media (max-width: 991px) {
+        .anjana-trust-foot {
+            padding-top: 12px;
+            border-top: 1px dashed #e2e8f0;
+            font-size: 12px;
+            font-weight: 700;
+            color: #334155;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+        .anjana-trust-card.is-blue .anjana-trust-foot i { color: #2563eb; }
+        .anjana-trust-card.is-emerald .anjana-trust-foot i { color: #10b981; }
+        .anjana-trust-card.is-violet .anjana-trust-foot i { color: #7c3aed; }
+        .anjana-trust-card.is-orange .anjana-trust-foot i { color: #fe551f; }
+        @media (max-width: 1199px) {
             .anjana-trust-grid {
                 grid-template-columns: repeat(2, minmax(0, 1fr));
             }
         }
         @media (max-width: 575px) {
+            .anjana-trust-strip-section {
+                padding: 44px 0 46px;
+            }
+            .anjana-trust-head h3 {
+                font-size: 20px;
+            }
             .anjana-trust-grid {
                 grid-template-columns: 1fr;
+                gap: 14px;
             }
         }
 

@@ -231,7 +231,24 @@ class Dashboard extends BaseAdminController
             'kelasRingkasan'         => $kelasRingkasan,
             'ulangTahun'             => $ulangTahun,
             'bulanIni'               => $bulanIni,
+            'hasSampleData'          => (new \App\Libraries\TrialSampleService($this->db))->hasSampleData($this->schoolId),
         ]);
+    }
+
+    public function loadSampleData()
+    {
+        $res = (new \App\Libraries\TrialSampleService($this->db))->seedSampleForSchool($this->schoolId);
+
+        return redirect()->to(site_url('admin/dashboard'))
+            ->with(! empty($res['ok']) ? 'success' : 'error', (string) ($res['message'] ?? 'Selesai.'));
+    }
+
+    public function clearSampleData()
+    {
+        $res = (new \App\Libraries\TrialSampleService($this->db))->clearSampleForSchool($this->schoolId);
+
+        return redirect()->to(site_url('admin/dashboard'))
+            ->with(! empty($res['ok']) ? 'success' : 'error', (string) ($res['message'] ?? 'Selesai.'));
     }
 
     public function completeTour()

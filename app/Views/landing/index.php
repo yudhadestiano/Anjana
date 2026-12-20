@@ -566,34 +566,58 @@ $firstShowcase = $showcaseTabs[0];
 <!-- Start Trust Strip Standar Indonesia -->
 <section id="kepercayaan-indonesia" class="anjana-trust-strip-section" aria-label="Standar Kesiapan Sekolah Indonesia">
     <div class="container">
+        <div class="anjana-trust-head">
+            <span class="anjana-trust-eyebrow"><i class="fas fa-award"></i> Dirancang Khusus untuk Sekolah Indonesia</span>
+            <h3>Standar Resmi Akademik, Migrasi Data &amp; Keamanan Yayasan</h3>
+        </div>
+
         <div class="anjana-trust-grid">
-            <div class="anjana-trust-card">
-                <span class="anjana-trust-ico"><i class="fas fa-graduation-cap"></i></span>
+            <div class="anjana-trust-card is-blue">
                 <div>
-                    <h5>Sesuai Kurikulum Merdeka (KKTP)</h5>
-                    <p>Bobot Formatif, Sumatif, Proyek &amp; deskripsi capaian kompetensi otomatis.</p>
+                    <div class="anjana-trust-top">
+                        <span class="anjana-trust-ico"><i class="fas fa-graduation-cap"></i></span>
+                        <span class="anjana-trust-tag">Akademik Resmi</span>
+                    </div>
+                    <h5>Kurikulum Merdeka KKTP</h5>
+                    <p>Bobot Formatif, Sumatif, Proyek &amp; deskripsi capaian terhitung otomatis tanpa rumus manual.</p>
                 </div>
+                <div class="anjana-trust-foot"><i class="fas fa-check-circle"></i> Kunci Periode &amp; Predikat</div>
             </div>
-            <div class="anjana-trust-card">
-                <span class="anjana-trust-ico"><i class="fas fa-file-excel"></i></span>
+
+            <div class="anjana-trust-card is-emerald">
                 <div>
-                    <h5>Siap Import Excel Dapodik</h5>
-                    <p>Migrasi ratusan siswa &amp; guru dalam menit lengkap dengan auto-NIS &amp; NIP.</p>
+                    <div class="anjana-trust-top">
+                        <span class="anjana-trust-ico"><i class="fas fa-file-excel"></i></span>
+                        <span class="anjana-trust-tag">Migrasi Cepat</span>
+                    </div>
+                    <h5>Import Excel Dapodik</h5>
+                    <p>Unggah ratusan data siswa &amp; guru dalam hitungan menit lengkap dengan auto-generate NIS &amp; NIP.</p>
                 </div>
+                <div class="anjana-trust-foot"><i class="fas fa-check-circle"></i> Koreksi &amp; Ekspor Data Gagal</div>
             </div>
-            <div class="anjana-trust-card">
-                <span class="anjana-trust-ico"><i class="fas fa-shield-alt"></i></span>
+
+            <div class="anjana-trust-card is-violet">
                 <div>
-                    <h5>Isolasi Data Per Sekolah (UU PDP)</h5>
-                    <p>Setiap sekolah terpisah per tenant, aman dan hak akses peran terstruktur.</p>
+                    <div class="anjana-trust-top">
+                        <span class="anjana-trust-ico"><i class="fas fa-shield-alt"></i></span>
+                        <span class="anjana-trust-tag">Privasi UU PDP</span>
+                    </div>
+                    <h5>Isolasi Data Per Sekolah</h5>
+                    <p>Data setiap sekolah terpisah per tenant, aman dengan pembagian hak akses 5 peran terstruktur.</p>
                 </div>
+                <div class="anjana-trust-foot"><i class="fas fa-check-circle"></i> Hak Backup Data Penuh</div>
             </div>
-            <div class="anjana-trust-card">
-                <span class="anjana-trust-ico"><i class="fas fa-stamp"></i></span>
+
+            <div class="anjana-trust-card is-orange">
                 <div>
-                    <h5>Dokumen Resmi A4 Siap Cetak</h5>
-                    <p>Rapor PDF &amp; kartu pelajar QR lengkap dengan logo, watermark &amp; cap sekolah.</p>
+                    <div class="anjana-trust-top">
+                        <span class="anjana-trust-ico"><i class="fas fa-stamp"></i></span>
+                        <span class="anjana-trust-tag">Siap Cetak A4</span>
+                    </div>
+                    <h5>Dokumen Resmi Berstempel</h5>
+                    <p>Cetak Rapor PDF A4 &amp; Kartu Pelajar QR lengkap dengan logo, watermark, TTD, dan cap sekolah.</p>
                 </div>
+                <div class="anjana-trust-foot"><i class="fas fa-check-circle"></i> Siap PDF Tanpa Edit Ulang</div>
             </div>
         </div>
     </div>
@@ -732,6 +756,9 @@ $firstShowcase = $showcaseTabs[0];
 
                 <a href="<?= site_url('daftar-sekolah?plan=starter') ?>" class="anjana-calc-cta">
                     <i class="fas fa-bolt"></i> Klaim Trial 14 Hari Sekarang
+                </a>
+                <a href="<?= site_url('proposal-yayasan?students=300') ?>" id="anjanaCalcProposalLink" style="display:flex; justify-content:center; align-items:center; gap:7px; margin-top:10px; padding:10px 14px; border-radius:999px; border:1.5px solid #cbd5e1; color:#1e3a8a; font-size:13px; font-weight:700; text-decoration:none; background:#f8fafc;">
+                    <i class="fas fa-file-pdf" style="color:#dc2626;"></i> Unduh Proposal Yayasan (PDF A4)
                 </a>
             </div>
         </div>
@@ -1150,6 +1177,10 @@ document.addEventListener('DOMContentLoaded', function () {
         if (calcAnj) calcAnj.textContent = formatRpId(anjanaCost) + ' / bln';
         if (calcSaveM) calcSaveM.textContent = formatRpId(saveMonth) + ' / bln';
         if (calcSaveY) calcSaveY.textContent = 'Setara hemat ' + formatRpId(saveYear) + ' per tahun';
+        var propLink = document.getElementById('anjanaCalcProposalLink');
+        if (propLink) {
+            propLink.setAttribute('href', '<?= site_url('proposal-yayasan') ?>?students=' + encodeURIComponent(count));
+        }
 
         calcPresets.forEach(function (btn) {
             btn.classList.toggle('is-active', parseInt(btn.getAttribute('data-calc-students'), 10) === count);

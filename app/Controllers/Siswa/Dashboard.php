@@ -3,8 +3,10 @@
 namespace App\Controllers\Siswa;
 
 use App\Controllers\BaseController;
+use App\Libraries\KesiswaanService;
 use App\Libraries\SchoolAnnouncementService;
 use App\Libraries\StudentAttendanceService;
+use App\Libraries\StudentLeaveService;
 
 class Dashboard extends BaseController
 {
@@ -39,9 +41,14 @@ class Dashboard extends BaseController
 
         $presensiSummary = ['counts' => ['hadir' => 0, 'terlambat' => 0, 'izin' => 0, 'sakit' => 0, 'alpa' => 0], 'recent' => []];
         $qrToken         = '';
+        $izinList        = [];
+        $bkSummary       = ['poin_pelanggaran' => 0, 'poin_prestasi' => 0, 'stage' => 'Tertib / Aman', 'badge' => 'badge-success', 'recent' => []];
 
         if ($siswa) {
             $siswaId = (int) $siswa['id'];
+            $taIdAct = $tahunAktif ? (int) $tahunAktif['id'] : 0;
+            $izinList  = StudentLeaveService::getForStudent($db, $schoolId, $siswaId, 10);
+            $bkSummary = KesiswaanService::getStudentPointsSummary($db, $schoolId, $siswaId, $taIdAct);
 
             if ($tahunAktif) {
                 $taId       = (int) $tahunAktif['id'];
@@ -160,7 +167,41 @@ class Dashboard extends BaseController
             'nilaiSummary'        => $nilaiSummary,
             'presensiSummary'     => $presensiSummary,
             'qrToken'             => $qrToken,
+            'izinList'            => $izinList,
+            'bkSummary'           => $bkSummary,
             'pengumuman'          => $pengumuman,
         ]);
+    }
+
+    public function submitIzin()
+    {
+        $db       = \Config\Database::connect();
+        $userId   = (int) session()->get('user_id');
+        $schoolId = $this->currentSchoolId();
+        $siswa    = $db->table('siswa')->where('user_id', $userId)->where('school_id', $schoolId)->get()->getRowArray();
+
+        if (! $siswa) {
+            return redirect()->to(site_url('siswa/dashboard'))->with('error', 'Profil siswa belum tertaut ke akun Anda.');
+        }
+
+        $tahunAktif = $db->table('tahun_ajaran')->where('school_id', $schoolId)->where('is_aktif', 1)->get()->getRowArray();
+        $taId       = $tahunAktif ? (int) $tahunAktif['id'] : 0;
+
+        $res = StudentLeaveService::submitLeave(
+            $db,
+            $schoolId,
+            $taId,
+            (int) $siswa['id'],
+            $userId,
+            'siswa',
+            (string) ($this->request->getPost('jenis') ?? 'izin'),
+            trim((string) ($this->request->getPost('tanggal_mulai') ?? date('Y-m-d'))),
+            trim((string) ($this->request->getPost('tanggal_selesai') ?? date('Y-m-d'))),
+            trim((string) ($this->request->getPost('alasan') ?? '')),
+            $this->request->getFile('lampiran')
+        );
+
+        return redirect()->to(site_url('siswa/dashboard'))
+            ->with(! empty($res['ok']) ? 'success' : 'error', (string) ($res['message'] ?? 'Selesai.'));
     }
 }

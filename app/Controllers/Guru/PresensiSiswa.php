@@ -4,6 +4,7 @@ namespace App\Controllers\Guru;
 
 use App\Controllers\BaseController;
 use App\Libraries\StudentAttendanceService;
+use App\Libraries\StudentLeaveService;
 
 class PresensiSiswa extends BaseController
 {
@@ -34,10 +35,24 @@ class PresensiSiswa extends BaseController
             'students'        => $data['students'],
             'counts'          => $data['counts'],
             'filterUrl'       => site_url('guru/presensi-siswa'),
-            'saveUrl'         => site_url('guru/presensi-siswa/simpan'),
-            'scanUrl'         => site_url('guru/presensi-siswa/scan'),
-            'kartuUrl'        => '',
+            'saveUrl'           => site_url('guru/presensi-siswa/simpan'),
+            'scanUrl'           => site_url('guru/presensi-siswa/scan'),
+            'kartuUrl'          => '',
+            'izinQueue'         => StudentLeaveService::getPendingAndRecentForSchool($db, $schoolId, 25),
+            'izinReviewBaseUrl' => site_url('guru/presensi-siswa/izin'),
         ]);
+    }
+
+    public function reviewLeave(int $izinId)
+    {
+        $db       = \Config\Database::connect();
+        $schoolId = $this->currentSchoolId();
+        $decision = (string) ($this->request->getPost('decision') ?? '');
+        $note     = trim((string) ($this->request->getPost('catatan_reviewer') ?? ''));
+        $res      = StudentLeaveService::reviewLeave($db, $schoolId, $izinId, $decision, (int) session()->get('user_id'), $note);
+
+        return redirect()->to(site_url('guru/presensi-siswa'))
+            ->with(! empty($res['ok']) ? 'success' : 'error', (string) ($res['message'] ?? 'Selesai.'));
     }
 
     public function simpan()
