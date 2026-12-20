@@ -26,6 +26,7 @@
                 <tr>
                     <th>Tahun Ajaran</th>
                     <th>Nama Kelas</th>
+                    <th>Fase</th>
                     <th>Wali Kelas</th>
                     <th>Jumlah Siswa</th>
                     <th>Aksi</th>
@@ -41,6 +42,7 @@
                         <tr>
                             <td><?= esc($row['ta_nama'] . ' (' . ucfirst($row['ta_semester']) . ')') ?></td>
                             <td><strong><?= esc($row['nama_kelas']) ?></strong></td>
+                            <td><span class="badge badge-info"><?= esc(! empty($row['fase']) ? 'Fase ' . $row['fase'] : 'Otomatis') ?></span></td>
                             <td><?= esc($row['wali_kelas_nama'] ?? 'Belum ditentukan') ?></td>
                             <td><?= (int) $row['jumlah_siswa'] ?> siswa</td>
                             <td class="actions-cell">
@@ -50,6 +52,7 @@
                                     data-id="<?= (int) $row['id'] ?>"
                                     data-ta="<?= (int) $row['tahun_ajaran_id'] ?>"
                                     data-nama="<?= esc($row['nama_kelas'], 'attr') ?>"
+                                    data-fase="<?= esc((string) ($row['fase'] ?? ''), 'attr') ?>"
                                     data-wali="<?= esc((string) ($row['wali_kelas_guru_id'] ?? ''), 'attr') ?>"
                                 >
                                     Edit
@@ -86,6 +89,15 @@
                 <div class="form-group">
                     <label for="kls_nama">Nama Kelas</label>
                     <input type="text" id="kls_nama" name="nama_kelas" class="form-control" placeholder="Contoh: X-IPA-1" maxlength="50" required>
+                </div>
+                <div class="form-group">
+                    <label for="kls_fase">Fase Kurikulum Merdeka (Opsional)</label>
+                    <select id="kls_fase" name="fase" class="form-control">
+                        <option value="">Otomatis dari Kelas/Jenjang</option>
+                        <?php foreach (['Fondasi', 'A', 'B', 'C', 'D', 'E', 'F'] as $fs): ?>
+                            <option value="<?= $fs ?>">Fase <?= $fs ?></option>
+                        <?php endforeach; ?>
+                    </select>
                 </div>
                 <div class="form-group">
                     <label for="kls_wali">Wali Kelas (Opsional)</label>
@@ -132,6 +144,15 @@
                     <input type="text" id="edit_kls_nama" name="nama_kelas" class="form-control" maxlength="50" required>
                 </div>
                 <div class="form-group">
+                    <label for="edit_kls_fase">Fase Kurikulum Merdeka (Opsional)</label>
+                    <select id="edit_kls_fase" name="fase" class="form-control">
+                        <option value="">Otomatis dari Kelas/Jenjang</option>
+                        <?php foreach (['Fondasi', 'A', 'B', 'C', 'D', 'E', 'F'] as $fs): ?>
+                            <option value="<?= $fs ?>">Fase <?= $fs ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+                <div class="form-group">
                     <label for="edit_kls_wali">Wali Kelas</label>
                     <select id="edit_kls_wali" name="wali_kelas_guru_id" class="form-control">
                         <option value="">-- Belum ditentukan --</option>
@@ -160,6 +181,7 @@ document.querySelectorAll('.js-edit-kelas').forEach((btn) => {
         document.getElementById('formEditKelas').action = '<?= site_url('admin/kelas/update') ?>/' + d.id;
         document.getElementById('edit_kls_ta').value = d.ta || '';
         document.getElementById('edit_kls_nama').value = d.nama || '';
+        document.getElementById('edit_kls_fase').value = d.fase || '';
         document.getElementById('edit_kls_wali').value = d.wali || '';
         window.openModal('modalEditKelas');
     });

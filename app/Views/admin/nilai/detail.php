@@ -199,7 +199,7 @@ $ek1      = $ekskul[1] ?? ['nama_ekskul' => '', 'predikat' => 'Baik', 'keteranga
             <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(260px, 1fr)); gap:12px; margin-bottom:14px;">
                 <div>
                     <label style="font-size:12px; font-weight:600;">Ekstrakurikuler 1</label>
-                    <div style="display:flex; gap:8px;">
+                    <div style="display:flex; gap:8px; margin-bottom:6px;">
                         <input type="text" name="ekstrakurikuler[0][nama_ekskul]" class="form-control" placeholder="cth: Pramuka" value="<?= esc((string) ($ek0['nama_ekskul'] ?? '')) ?>" <?= $isLocked ? 'disabled' : '' ?>>
                         <select name="ekstrakurikuler[0][predikat]" class="form-control" style="max-width:140px;" <?= $isLocked ? 'disabled' : '' ?>>
                             <?php foreach (['Sangat Baik', 'Baik', 'Cukup', 'Kurang'] as $po): ?>
@@ -207,10 +207,11 @@ $ek1      = $ekskul[1] ?? ['nama_ekskul' => '', 'predikat' => 'Baik', 'keteranga
                             <?php endforeach; ?>
                         </select>
                     </div>
+                    <input type="text" name="ekstrakurikuler[0][keterangan]" class="form-control" placeholder="Keterangan capaian ekskul 1..." value="<?= esc((string) ($ek0['keterangan'] ?? '')) ?>" <?= $isLocked ? 'disabled' : '' ?>>
                 </div>
                 <div>
                     <label style="font-size:12px; font-weight:600;">Ekstrakurikuler 2 (Opsional)</label>
-                    <div style="display:flex; gap:8px;">
+                    <div style="display:flex; gap:8px; margin-bottom:6px;">
                         <input type="text" name="ekstrakurikuler[1][nama_ekskul]" class="form-control" placeholder="cth: Futsal / Karya Ilmiah" value="<?= esc((string) ($ek1['nama_ekskul'] ?? '')) ?>" <?= $isLocked ? 'disabled' : '' ?>>
                         <select name="ekstrakurikuler[1][predikat]" class="form-control" style="max-width:140px;" <?= $isLocked ? 'disabled' : '' ?>>
                             <?php foreach (['Sangat Baik', 'Baik', 'Cukup', 'Kurang'] as $po): ?>
@@ -218,7 +219,13 @@ $ek1      = $ekskul[1] ?? ['nama_ekskul' => '', 'predikat' => 'Baik', 'keteranga
                             <?php endforeach; ?>
                         </select>
                     </div>
+                    <input type="text" name="ekstrakurikuler[1][keterangan]" class="form-control" placeholder="Keterangan capaian ekskul 2..." value="<?= esc((string) ($ek1['keterangan'] ?? '')) ?>" <?= $isLocked ? 'disabled' : '' ?>>
                 </div>
+            </div>
+
+            <div style="margin-bottom:14px;">
+                <label style="font-size:12px; font-weight:600;">Kokurikuler / Penguatan Profil Lulusan (P5)</label>
+                <textarea name="kokurikuler" class="form-control" rows="2" placeholder="Pada semester ini, ananda menunjukkan capaian yang baik dalam penguatan profil lulusan..." <?= $isLocked ? 'disabled' : '' ?>><?= esc($recap['kokurikuler'] ?? '') ?></textarea>
             </div>
 
             <div style="display:grid; grid-template-columns:2fr 1fr; gap:12px; margin-bottom:14px;">
@@ -230,6 +237,11 @@ $ek1      = $ekskul[1] ?? ['nama_ekskul' => '', 'predikat' => 'Baik', 'keteranga
                     <label style="font-size:12px; font-weight:600;">Keputusan Periode</label>
                     <input type="text" name="keputusan_periode" class="form-control" placeholder="cth: Naik ke Kelas VIII" value="<?= esc($recap['keputusan_periode']) ?>" <?= $isLocked ? 'disabled' : '' ?>>
                 </div>
+            </div>
+
+            <div style="margin-bottom:14px;">
+                <label style="font-size:12px; font-weight:600;">Tanggapan Orang Tua / Wali Murid (Opsional — dikosongkan untuk ditulis tangan di kertas)</label>
+                <textarea name="tanggapan_ortu" class="form-control" rows="2" placeholder="Kosongkan bila diisi langsung secara tertulis oleh orang tua pada lembar rapor..." <?= $isLocked ? 'disabled' : '' ?>><?= esc($recap['tanggapan_ortu'] ?? '') ?></textarea>
             </div>
 
             <?php if (! $isLocked): ?>

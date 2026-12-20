@@ -23,6 +23,7 @@
                 <tr>
                     <th>Kode Mapel</th>
                     <th>Nama Mata Pelajaran</th>
+                    <th>Kategori Rapor</th>
                     <th>Status</th>
                     <th>Aksi</th>
                 </tr>
@@ -38,6 +39,11 @@
                             <td><code><?= esc($row['kode_mapel']) ?></code></td>
                             <td><strong><?= esc($row['nama_mapel']) ?></strong></td>
                             <td>
+                                <span class="badge <?= ($row['kategori'] ?? 'wajib') === 'pilihan' ? 'badge-info' : 'badge-muted' ?>">
+                                    <?= ($row['kategori'] ?? 'wajib') === 'pilihan' ? 'Pilihan / Mulok' : 'Wajib' ?>
+                                </span>
+                            </td>
+                            <td>
                                 <span class="badge <?= $row['status'] === 'aktif' ? 'badge-success' : 'badge-muted' ?>">
                                     <?= esc($row['status']) ?>
                                 </span>
@@ -49,6 +55,7 @@
                                     data-id="<?= (int) $row['id'] ?>"
                                     data-kode="<?= esc($row['kode_mapel'], 'attr') ?>"
                                     data-nama="<?= esc($row['nama_mapel'], 'attr') ?>"
+                                    data-kategori="<?= esc($row['kategori'] ?? 'wajib', 'attr') ?>"
                                     data-status="<?= esc($row['status'], 'attr') ?>"
                                 >
                                     Edit
@@ -87,6 +94,13 @@
                     <input type="text" id="mapel_nama" name="nama_mapel" class="form-control" placeholder="Contoh: Fisika" maxlength="100" required>
                 </div>
                 <div class="form-group">
+                    <label for="mapel_kategori">Kelompok di Rapor</label>
+                    <select id="mapel_kategori" name="kategori" class="form-control">
+                        <option value="wajib">Mata Pelajaran Wajib</option>
+                        <option value="pilihan">Mata Pelajaran Pilihan / Mulok</option>
+                    </select>
+                </div>
+                <div class="form-group">
                     <label for="mapel_status">Status</label>
                     <select id="mapel_status" name="status" class="form-control" required>
                         <option value="aktif">Aktif</option>
@@ -121,6 +135,13 @@
                     <input type="text" id="edit_mapel_nama" name="nama_mapel" class="form-control" maxlength="100" required>
                 </div>
                 <div class="form-group">
+                    <label for="edit_mapel_kategori">Kelompok di Rapor</label>
+                    <select id="edit_mapel_kategori" name="kategori" class="form-control">
+                        <option value="wajib">Mata Pelajaran Wajib</option>
+                        <option value="pilihan">Mata Pelajaran Pilihan / Mulok</option>
+                    </select>
+                </div>
+                <div class="form-group">
                     <label for="edit_mapel_status">Status</label>
                     <select id="edit_mapel_status" name="status" class="form-control" required>
                         <option value="aktif">Aktif</option>
@@ -145,6 +166,7 @@ document.querySelectorAll('.js-edit-mapel').forEach((btn) => {
         document.getElementById('formEditMapel').action = '<?= site_url('admin/mapel/update') ?>/' + d.id;
         document.getElementById('edit_mapel_kode').value = d.kode || '';
         document.getElementById('edit_mapel_nama').value = d.nama || '';
+        document.getElementById('edit_mapel_kategori').value = d.kategori || 'wajib';
         document.getElementById('edit_mapel_status').value = d.status || 'aktif';
         window.openModal('modalEditMapel');
     });

@@ -1,24 +1,61 @@
 <?php
-$profil       = profil_sekolah();
-$capUrl       = sekolah_cap_url();
-$tanggalCetak = $tanggalCetak ?? date('Y-m-d');
+$profil        = profil_sekolah();
+$capUrl        = sekolah_cap_url();
+$tanggalCetak  = $tanggalCetak ?? date('Y-m-d');
 $periodeStatus = $rapor['periode_status'] ?? ['status' => 'draft', 'is_locked' => false];
-$isFinal      = ! empty($periodeStatus['is_locked']);
-$kehadiran    = $rapor['kehadiran'] ?? ['sakit' => 0, 'izin' => 0, 'tanpa_keterangan' => 0];
-$sikap        = $rapor['sikap'] ?? ['spiritual' => '-', 'sosial' => '-', 'catatan' => ''];
-$ekskulList   = $rapor['ekstrakurikuler'] ?? [];
-$catatanWali  = trim((string) ($rapor['catatan_wali_kelas'] ?? ''));
-$keputusan    = trim((string) ($rapor['keputusan_periode'] ?? ''));
+$isFinal       = ! empty($periodeStatus['is_locked']);
+$kehadiran     = $rapor['kehadiran'] ?? ['sakit' => 0, 'izin' => 0, 'tanpa_keterangan' => 0];
+$sikap         = $rapor['sikap'] ?? ['spiritual' => 'Baik', 'sosial' => 'Baik', 'catatan' => ''];
+$ekskulList    = $rapor['ekstrakurikuler'] ?? [];
+$kokurikuler   = trim((string) ($rapor['kokurikuler'] ?? ''));
+$catatanWali   = trim((string) ($rapor['catatan_wali_kelas'] ?? ''));
+$keputusan     = trim((string) ($rapor['keputusan_periode'] ?? ''));
+$tanggapanOrtu = trim((string) ($rapor['tanggapan_ortu'] ?? ''));
 
-$totalNilai = 0.0;
-$countNilai = 0;
+$semesterRaw   = strtolower((string) ($tahunCetak['semester'] ?? 'ganjil'));
+$semesterRoman = $semesterRaw === 'genap' ? 'II (Genap)' : 'I (Ganjil)';
+$faseLabel     = trim((string) ($kelasAktif['fase_efektif'] ?? ($kelasAktif['fase'] ?? '')));
+if ($faseLabel === '') {
+    $faseLabel = '-';
+}
+
+$wajibList   = [];
+$pilihanList = [];
+$totalNilai  = 0.0;
+$countNilai  = 0;
+
 foreach ($nilaiList as $nl) {
     if ($nl['nilai_akhir'] !== null) {
         $totalNilai += (float) $nl['nilai_akhir'];
         $countNilai++;
     }
+    if (strtolower((string) ($nl['kategori'] ?? 'wajib')) === 'pilihan') {
+        $pilihanList[] = $nl;
+    } else {
+        $wajibList[] = $nl;
+    }
 }
 $rataNilai = $countNilai > 0 ? round($totalNilai / $countNilai, 2) : null;
+
+$renderCapaian = static function (array $row): string {
+    $unggul = trim((string) ($row['deskripsi_keunggulan'] ?? ''));
+    $tingkat = trim((string) ($row['deskripsi_peningkatan'] ?? ''));
+    $catatan = trim((string) ($row['catatan'] ?? ''));
+
+    $html = '';
+    if ($unggul !== '') {
+        $html .= '<div class="capaian-p">' . esc($unggul) . '</div>';
+    }
+    if ($tingkat !== '') {
+        $prefix = stripos($tingkat, 'perlu peningkatan') === 0 ? '' : '<strong>Perlu peningkatan dalam hal:</strong> ';
+        $html .= '<div class="capaian-p capaian-up">' . $prefix . esc($tingkat) . '</div>';
+    }
+    if ($html === '') {
+        $html = '<div class="capaian-p">' . esc($catatan !== '' ? $catatan : '-') . '</div>';
+    }
+
+    return $html;
+};
 ?>
 <!DOCTYPE html>
 <html lang="id">
@@ -32,10 +69,10 @@ $rataNilai = $countNilai > 0 ? round($totalNilai / $countNilai, 2) : null;
         body {
             margin: 0;
             background: #e2e8f0;
-            color: #0f172a;
-            font-family: 'Times New Roman', Georgia, serif;
-            font-size: 13px;
-            line-height: 1.42;
+            color: #111827;
+            font-family: 'Georgia', 'Times New Roman', serif;
+            font-size: 12.5px;
+            line-height: 1.45;
         }
         .rapor-toolbar {
             max-width: 820px;
@@ -66,8 +103,8 @@ $rataNilai = $countNilai > 0 ? round($totalNilai / $countNilai, 2) : null;
             text-decoration: none;
         }
         .rapor-btn-primary {
-            background: #2563eb;
-            border-color: #2563eb;
+            background: #1d4ed8;
+            border-color: #1d4ed8;
             color: #ffffff;
         }
         .rapor-status-pill {
@@ -91,11 +128,11 @@ $rataNilai = $countNilai > 0 ? round($totalNilai / $countNilai, 2) : null;
             overflow: hidden;
             width: 100%;
             max-width: 820px;
-            min-height: 1080px;
+            min-height: 1120px;
             margin: 14px auto 32px;
-            padding: 32px 42px;
+            padding: 28px 38px 34px;
             background: #ffffff;
-            box-shadow: 0 10px 30px rgba(15, 23, 42, 0.14);
+            box-shadow: 0 12px 32px rgba(15, 23, 42, 0.14);
         }
         .rapor-sheet > *:not(.logo-watermark):not(.draft-watermark) {
             position: relative;
@@ -106,92 +143,203 @@ $rataNilai = $countNilai > 0 ? round($totalNilai / $countNilai, 2) : null;
             top: 50%;
             left: 50%;
             transform: translate(-50%, -50%);
-            width: 340px;
-            height: 340px;
+            width: 350px;
+            height: 350px;
             object-fit: contain;
-            opacity: 0.08;
-            filter: grayscale(20%);
+            opacity: 0.085;
+            filter: grayscale(15%);
             pointer-events: none;
             user-select: none;
             z-index: 0;
         }
         .draft-watermark {
             position: absolute;
-            top: 22%;
+            top: 18%;
             left: 50%;
             transform: translate(-50%, -50%) rotate(-18deg);
-            font-size: 62px;
+            font-size: 56px;
             font-weight: 800;
             letter-spacing: 8px;
-            color: rgba(217, 119, 6, 0.07);
+            color: rgba(217, 119, 6, 0.065);
             pointer-events: none;
             user-select: none;
             z-index: 1;
         }
-        .kop-wrap {
+
+        /* Kop Ringkas + Garis Aksentuasi Sekolah */
+        .kop-compact {
             display: flex;
             align-items: center;
-            gap: 18px;
+            gap: 14px;
             padding-bottom: 10px;
-            border-bottom: 3px double #0f172a;
-            margin-bottom: 14px;
-        }
-        .kop-logo { width: 72px; height: 72px; object-fit: contain; flex-shrink: 0; }
-        .kop-text { flex: 1; text-align: center; }
-        .kop-text h1 { margin: 0 0 3px; font-size: 18px; font-weight: 700; text-transform: uppercase; }
-        .kop-text p { margin: 2px 0; font-size: 12px; }
-        .rapor-title { text-align: center; margin: 10px 0 14px; }
-        .rapor-title h2 { margin: 0; font-size: 15px; font-weight: 700; text-transform: uppercase; }
-        .rapor-title p { margin: 2px 0 0; font-size: 12.5px; font-weight: 700; text-transform: uppercase; }
-        .rapor-meta {
-            display: flex;
-            justify-content: space-between;
-            flex-wrap: wrap;
-            gap: 10px;
+            border-bottom: 2px solid #0f172a;
             margin-bottom: 12px;
-            padding: 8px 12px;
-            border: 1px solid #cbd5e1;
-            background: #f8fafc;
         }
-        .section-heading {
-            font-size: 13px;
+        .kop-logo { width: 52px; height: 52px; object-fit: contain; flex-shrink: 0; }
+        .kop-info { flex: 1; }
+        .kop-info h1 {
+            margin: 0 0 2px;
+            font-size: 16px;
             font-weight: 700;
-            text-transform: uppercase;
-            margin: 14px 0 6px;
             letter-spacing: 0.3px;
+            text-transform: uppercase;
+            color: #0f172a;
         }
-        .rapor-table {
+        .kop-info p { margin: 0; font-size: 11px; color: #334155; }
+
+        /* Identitas Murid 2 Kolom ala Kurikulum Merdeka */
+        .identitas-grid {
+            display: grid;
+            grid-template-columns: 1.35fr 1fr;
+            gap: 18px;
+            margin-bottom: 14px;
+            font-size: 12px;
+        }
+        .identitas-table {
             width: 100%;
             border-collapse: collapse;
-            margin-bottom: 12px;
         }
-        .rapor-table th, .rapor-table td {
-            border: 1px solid #0f172a;
+        .identitas-table td {
+            padding: 2px 4px 2px 0;
+            vertical-align: top;
+        }
+        .identitas-table td.lbl { width: 104px; color: #334155; }
+        .identitas-table td.sep { width: 12px; text-align: center; }
+        .identitas-table td.val { font-weight: 600; color: #0f172a; }
+
+        .rapor-main-heading {
+            text-align: center;
+            font-size: 14px;
+            font-weight: 700;
+            letter-spacing: 0.6px;
+            text-transform: uppercase;
+            margin: 6px 0 10px;
+            color: #0f172a;
+        }
+
+        /* Tabel Kurikulum Merdeka Rapi */
+        .km-table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-bottom: 14px;
+        }
+        .km-table th, .km-table td {
+            border: 1px solid #1e293b;
             padding: 6px 8px;
             vertical-align: top;
         }
-        .rapor-table th { background: #f8fafc; text-align: center; font-weight: 700; }
+        .km-table th {
+            background: #e2e8f0;
+            color: #0f172a;
+            font-weight: 700;
+            text-align: center;
+            font-size: 12px;
+        }
+        .km-subhead td {
+            background: #f1f5f9;
+            font-weight: 700;
+            font-size: 12px;
+            color: #0f172a;
+            padding: 5px 8px;
+        }
         .text-center { text-align: center; }
-        .two-col-grid {
-            display: grid;
-            grid-template-columns: 1fr 1fr;
-            gap: 14px;
+        .nilai-angka {
+            font-size: 14px;
+            font-weight: 700;
+            color: #0f172a;
         }
-        .notes-box {
-            border: 1px solid #0f172a;
+        .nilai-meta-pill {
+            display: inline-block;
+            margin-top: 3px;
+            padding: 1px 6px;
+            border-radius: 999px;
+            font-family: 'Segoe UI', system-ui, sans-serif;
+            font-size: 9.5px;
+            font-weight: 600;
+            background: #f1f5f9;
+            border: 1px solid #cbd5e1;
+            color: #334155;
+        }
+        .capaian-p { margin: 0; font-size: 11.8px; text-align: left; }
+        .capaian-up { margin-top: 4px; color: #1e293b; }
+
+        /* Kotak Kokurikuler, Catatan Wali, Tanggapan Ortu */
+        .km-box {
+            border: 1px solid #1e293b;
+            margin-bottom: 14px;
+            page-break-inside: avoid;
+            break-inside: avoid;
+        }
+        .km-box-header {
+            background: #e2e8f0;
+            border-bottom: 1px solid #1e293b;
+            padding: 5px 10px;
+            text-align: center;
+            font-weight: 700;
+            font-size: 12px;
+            color: #0f172a;
+        }
+        .km-box-body {
             padding: 8px 10px;
-            min-height: 52px;
-            margin-bottom: 10px;
+            font-size: 12px;
+            min-height: 54px;
         }
-        .rapor-sign-row { display: flex; justify-content: flex-end; margin-top: 24px; page-break-inside: avoid; break-inside: avoid; }
-        .rapor-sign-block { width: 290px; text-align: left; }
-        .rapor-sign-area { position: relative; height: 92px; margin: 6px 0; display: flex; align-items: center; }
+        .km-two-col {
+            display: grid;
+            grid-template-columns: 0.9fr 1.6fr;
+            gap: 14px;
+            align-items: stretch;
+            margin-bottom: 14px;
+            page-break-inside: avoid;
+            break-inside: avoid;
+        }
+        .absen-table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+        .absen-table td {
+            padding: 5px 8px;
+            border-top: 1px solid #cbd5e1;
+            font-size: 12px;
+        }
+        .absen-table tr:first-child td { border-top: none; }
+
+        /* Tanda Tangan Orang Tua (Kiri) & Wali Kelas + Cap + TTD Digital (Kanan) */
+        .sign-grid {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-end;
+            gap: 20px;
+            margin-top: 22px;
+            page-break-inside: avoid;
+            break-inside: avoid;
+        }
+        .sign-parent {
+            width: 220px;
+            text-align: left;
+            font-size: 12px;
+        }
+        .sign-parent-space {
+            height: 86px;
+        }
+        .rapor-sign-block {
+            width: 290px;
+            text-align: left;
+            font-size: 12px;
+        }
+        .rapor-sign-area {
+            position: relative;
+            height: 92px;
+            margin: 4px 0;
+            display: flex;
+            align-items: center;
+        }
         .rapor-cap-img, .rapor-cap-svg {
             position: absolute;
             left: -26px;
             top: 2px;
-            width: 88px;
-            height: 88px;
+            width: 86px;
+            height: 86px;
             object-fit: contain;
             opacity: 0.86;
             pointer-events: none;
@@ -215,7 +363,7 @@ $rataNilai = $countNilai > 0 ? round($totalNilai / $countNilai, 2) : null;
             padding: 6px 10px;
             border: 1px solid #cbd5e1;
             border-radius: 6px;
-            background: rgba(248, 250, 252, 0.92);
+            background: rgba(248, 250, 252, 0.94);
             font-family: 'Segoe UI', system-ui, sans-serif;
         }
         .rapor-ttd-digital-meta {
@@ -228,14 +376,46 @@ $rataNilai = $countNilai > 0 ? round($totalNilai / $countNilai, 2) : null;
             color: #0f172a;
             font-size: 10px;
         }
-        #toolbarContainer, #debug-icon, #debug-bar, #debugbar_loader { display: none !important; visibility: hidden !important; }
+
+        /* Footer Halaman Rapor */
+        .rapor-page-footer {
+            margin-top: 24px;
+            padding-top: 6px;
+            border-top: 1px solid #cbd5e1;
+            display: flex;
+            justify-content: space-between;
+            font-size: 10.5px;
+            color: #475569;
+        }
+
+        #toolbarContainer, #debug-icon, #debug-bar, #debugbar_loader {
+            display: none !important;
+            visibility: hidden !important;
+        }
         @media print {
             @page { size: A4 portrait; margin: 10mm 12mm; }
             body { background: #ffffff; }
             .no-print, #toolbarContainer, #debug-icon, #debug-bar, #debugbar_loader { display: none !important; }
-            .rapor-sheet { margin: 0; padding: 0; box-shadow: none; min-height: auto; max-width: 100%; overflow: visible; }
-            .logo-watermark { position: fixed; top: 50%; left: 50%; opacity: 0.08 !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-            .rapor-table th, .rapor-meta, .rapor-ttd-digital-box { background: #f8fafc !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+            .rapor-sheet {
+                margin: 0;
+                padding: 0;
+                box-shadow: none;
+                min-height: auto;
+                max-width: 100%;
+                overflow: visible;
+            }
+            .logo-watermark {
+                position: fixed;
+                top: 50%;
+                left: 50%;
+                opacity: 0.085 !important;
+                -webkit-print-color-adjust: exact;
+                print-color-adjust: exact;
+            }
+            .km-table th, .km-subhead td, .km-box-header, .nilai-meta-pill, .rapor-ttd-digital-box {
+                -webkit-print-color-adjust: exact;
+                print-color-adjust: exact;
+            }
         }
     </style>
 </head>
@@ -254,7 +434,7 @@ $rataNilai = $countNilai > 0 ? round($totalNilai / $countNilai, 2) : null;
         <?php endif; ?>
         <label for="tanggalCetak" style="font-size:12.5px; color:#475569;">Tanggal Rapor:</label>
         <input type="date" id="tanggalCetak" name="tanggal" class="rapor-date-input" value="<?= esc($tanggalCetak) ?>" onchange="this.form.submit()">
-        <button type="button" class="rapor-btn rapor-btn-primary" onclick="window.print()">Cetak / Simpan PDF</button>
+        <button type="button" class="rapor-btn rapor-btn-primary" onclick="window.print()">Cetak / Simpan PDF A4</button>
     </form>
 </div>
 
@@ -264,175 +444,253 @@ $rataNilai = $countNilai > 0 ? round($totalNilai / $countNilai, 2) : null;
         <div class="draft-watermark">DRAFT RAPOR</div>
     <?php endif; ?>
 
-    <div class="kop-wrap">
+    <!-- Kop Sekolah Ringkas -->
+    <div class="kop-compact">
         <img src="<?= esc(sekolah_logo_url()) ?>" alt="Logo <?= esc($profil['nama_sekolah']) ?>" class="kop-logo">
-        <div class="kop-text">
+        <div class="kop-info">
             <h1><?= esc($profil['nama_sekolah']) ?></h1>
             <p>
-                Alamat: <?= esc(! empty($profil['alamat_sekolah']) ? $profil['alamat_sekolah'] : '-') ?>
-                <?php if (! empty($profil['no_telp'])): ?>
-                    &bull; Telp. <?= esc($profil['no_telp']) ?>
-                <?php endif; ?>
+                <?= esc(! empty($profil['alamat_sekolah']) ? $profil['alamat_sekolah'] : 'Alamat Sekolah') ?>
+                <?php if (! empty($profil['no_telp'])): ?> &bull; Telp. <?= esc($profil['no_telp']) ?><?php endif; ?>
+                <?php if (! empty($profil['email_sekolah'])): ?> &bull; <?= esc($profil['email_sekolah']) ?><?php endif; ?>
             </p>
-            <p>Email: <?= esc(! empty($profil['email_sekolah']) ? $profil['email_sekolah'] : '-') ?></p>
         </div>
     </div>
 
-    <div class="rapor-title">
-        <h2>LAPORAN HASIL BELAJAR &amp; PERKEMBANGAN PESERTA DIDIK</h2>
-        <p>SEMESTER <?= esc(strtoupper((string) ($tahunCetak['semester'] ?? 'BERJALAN'))) ?> &bull; TAHUN PELAJARAN <?= esc((string) ($tahunCetak['nama'] ?? '-')) ?></p>
+    <!-- Identitas Murid 2 Kolom (Kurikulum Merdeka) -->
+    <div class="identitas-grid">
+        <table class="identitas-table">
+            <tr>
+                <td class="lbl">Nama Murid</td>
+                <td class="sep">:</td>
+                <td class="val"><?= esc(strtoupper((string) $siswa['nama'])) ?></td>
+            </tr>
+            <tr>
+                <td class="lbl">NIS / NISN</td>
+                <td class="sep">:</td>
+                <td class="val"><?= esc($siswa['nis']) ?><?= ! empty($siswa['nisn']) ? ' / ' . esc($siswa['nisn']) : '' ?></td>
+            </tr>
+            <tr>
+                <td class="lbl">Sekolah</td>
+                <td class="sep">:</td>
+                <td class="val"><?= esc(strtoupper((string) $profil['nama_sekolah'])) ?></td>
+            </tr>
+            <tr>
+                <td class="lbl">Alamat</td>
+                <td class="sep">:</td>
+                <td class="val"><?= esc(! empty($profil['alamat_sekolah']) ? $profil['alamat_sekolah'] : '-') ?></td>
+            </tr>
+        </table>
+        <table class="identitas-table">
+            <tr>
+                <td class="lbl">Kelas</td>
+                <td class="sep">:</td>
+                <td class="val"><?= esc($kelasAktif['nama_kelas'] ?? '-') ?></td>
+            </tr>
+            <tr>
+                <td class="lbl">Fase</td>
+                <td class="sep">:</td>
+                <td class="val"><?= esc($faseLabel) ?></td>
+            </tr>
+            <tr>
+                <td class="lbl">Semester</td>
+                <td class="sep">:</td>
+                <td class="val"><?= esc($semesterRoman) ?></td>
+            </tr>
+            <tr>
+                <td class="lbl">Tahun Ajaran</td>
+                <td class="sep">:</td>
+                <td class="val"><?= esc((string) ($tahunCetak['nama'] ?? '-')) ?></td>
+            </tr>
+        </table>
     </div>
 
-    <div class="rapor-meta">
-        <div>
-            <strong>Nama Peserta Didik</strong> : <?= esc($siswa['nama']) ?><br>
-            <strong>NIS / NISN</strong> : <?= esc($siswa['nis']) ?><?= ! empty($siswa['nisn']) ? ' / ' . esc($siswa['nisn']) : '' ?>
-        </div>
-        <div style="text-align:right;">
-            <strong>Kelas</strong> : <?= esc($kelasAktif['nama_kelas'] ?? '-') ?><br>
-            <strong>Status Dokumen</strong> : <?= $isFinal ? 'Final Tervalidasi' : 'Draft Sementara' ?>
-        </div>
-    </div>
+    <div class="rapor-main-heading">LAPORAN HASIL BELAJAR</div>
 
-    <div class="section-heading">A. Capaian Kompetensi Akademik</div>
-    <table class="rapor-table">
+    <!-- Tabel Hasil Belajar (Wajib & Pilihan + Capaian Kompetensi) -->
+    <table class="km-table">
         <thead>
             <tr>
                 <th style="width:36px;">No</th>
                 <th style="width:175px;">Mata Pelajaran</th>
-                <th style="width:58px;">KKTP</th>
-                <th style="width:66px;">Nilai</th>
-                <th style="width:92px;">Predikat</th>
-                <th>Deskripsi Capaian Kompetensi</th>
+                <th style="width:94px;">Nilai Akhir</th>
+                <th>Capaian Kompetensi</th>
             </tr>
         </thead>
         <tbody>
             <?php if ($nilaiList === []): ?>
                 <tr>
-                    <td colspan="6" class="text-center">Belum ada nilai yang diinput pada periode ini.</td>
+                    <td colspan="4" class="text-center">Belum ada nilai yang diinput pada periode ini.</td>
                 </tr>
             <?php else: ?>
-                <?php foreach ($nilaiList as $i => $row): ?>
-                    <?php
-                    $kkm = (int) ($row['kkm_efektif'] ?? ($row['kkm'] ?? 75));
-                    $predDisplay = $row['predikat_tampil'] ?? ($row['predikat'] ?? '-');
-                    $descKeunggulan = trim((string) ($row['deskripsi_keunggulan'] ?? ''));
-                    $descPeningkatan = trim((string) ($row['deskripsi_peningkatan'] ?? ''));
-                    $catatanFallback = trim((string) ($row['catatan'] ?? ''));
-                    $isLengkap = ! isset($row['is_lengkap']) || (int) $row['is_lengkap'] === 1;
-                    ?>
-                    <tr>
-                        <td class="text-center"><?= $i + 1 ?></td>
-                        <td>
-                            <strong><?= esc($row['nama_mapel']) ?></strong>
-                            <?php if (! $isLengkap): ?>
-                                <div style="font-size:10.5px; color:#92400e;">(Komponen belum lengkap)</div>
-                            <?php endif; ?>
-                        </td>
-                        <td class="text-center"><?= $kkm ?></td>
-                        <td class="text-center"><strong><?= $row['nilai_akhir'] !== null ? esc(number_format((float) $row['nilai_akhir'], 2)) : '-' ?></strong></td>
-                        <td class="text-center"><strong><?= esc($predDisplay) ?></strong></td>
-                        <td style="font-size:12px;">
-                            <?php if ($descKeunggulan !== ''): ?>
-                                <div><strong>Menguasai:</strong> <?= esc($descKeunggulan) ?></div>
-                            <?php endif; ?>
-                            <?php if ($descPeningkatan !== ''): ?>
-                                <div style="margin-top:2px;"><strong>Perlu Ditingkatkan:</strong> <?= esc($descPeningkatan) ?></div>
-                            <?php endif; ?>
-                            <?php if ($descKeunggulan === '' && $descPeningkatan === ''): ?>
-                                <div><?= esc($catatanFallback !== '' ? $catatanFallback : '-') ?></div>
-                            <?php endif; ?>
-                        </td>
+                <?php if ($wajibList !== []): ?>
+                    <tr class="km-subhead">
+                        <td colspan="4">Mata Pelajaran Wajib</td>
                     </tr>
-                <?php endforeach; ?>
+                    <?php foreach ($wajibList as $idx => $row): ?>
+                        <?php
+                        $kkm = (int) ($row['kkm_efektif'] ?? ($row['kkm'] ?? 75));
+                        $predHuruf = (string) ($row['predikat'] ?? '-');
+                        $isLengkap = ! isset($row['is_lengkap']) || (int) $row['is_lengkap'] === 1;
+                        ?>
+                        <tr>
+                            <td class="text-center"><?= $idx + 1 ?></td>
+                            <td>
+                                <strong><?= esc($row['nama_mapel']) ?></strong>
+                                <?php if (! $isLengkap): ?>
+                                    <div style="font-size:10px; color:#92400e;">(Komponen belum lengkap)</div>
+                                <?php endif; ?>
+                            </td>
+                            <td class="text-center">
+                                <div class="nilai-angka">
+                                    <?= $row['nilai_akhir'] !== null ? esc(number_format((float) $row['nilai_akhir'], 0)) : '-' ?>
+                                </div>
+                                <span class="nilai-meta-pill"><?= esc($predHuruf) ?> &bull; KKTP <?= $kkm ?></span>
+                            </td>
+                            <td><?= $renderCapaian($row) ?></td>
+                        </tr>
+                    <?php endforeach; ?>
+                <?php endif; ?>
+
+                <?php if ($pilihanList !== []): ?>
+                    <tr class="km-subhead">
+                        <td colspan="4">Mata Pelajaran Pilihan</td>
+                    </tr>
+                    <?php foreach ($pilihanList as $idx => $row): ?>
+                        <?php
+                        $kkm = (int) ($row['kkm_efektif'] ?? ($row['kkm'] ?? 75));
+                        $predHuruf = (string) ($row['predikat'] ?? '-');
+                        $isLengkap = ! isset($row['is_lengkap']) || (int) $row['is_lengkap'] === 1;
+                        ?>
+                        <tr>
+                            <td class="text-center"><?= $idx + 1 ?></td>
+                            <td>
+                                <strong><?= esc($row['nama_mapel']) ?></strong>
+                                <?php if (! $isLengkap): ?>
+                                    <div style="font-size:10px; color:#92400e;">(Komponen belum lengkap)</div>
+                                <?php endif; ?>
+                            </td>
+                            <td class="text-center">
+                                <div class="nilai-angka">
+                                    <?= $row['nilai_akhir'] !== null ? esc(number_format((float) $row['nilai_akhir'], 0)) : '-' ?>
+                                </div>
+                                <span class="nilai-meta-pill"><?= esc($predHuruf) ?> &bull; KKTP <?= $kkm ?></span>
+                            </td>
+                            <td><?= $renderCapaian($row) ?></td>
+                        </tr>
+                    <?php endforeach; ?>
+                <?php endif; ?>
+
                 <tr>
-                    <td colspan="3" class="text-center"><strong>Jumlah / Rata-Rata Nilai</strong></td>
+                    <td colspan="2" class="text-center"><strong>Jumlah / Rata-Rata Nilai Akhir</strong></td>
                     <td class="text-center">
-                        <strong><?= $countNilai > 0 ? esc(number_format($totalNilai, 2)) : '-' ?></strong>
-                        <div style="font-size:11px;">Rata: <?= $rataNilai !== null ? esc(number_format($rataNilai, 2)) : '-' ?></div>
+                        <strong><?= $rataNilai !== null ? esc(number_format($rataNilai, 2)) : '-' ?></strong>
+                        <div style="font-size:10px; color:#475569;">Total: <?= esc(number_format($totalNilai, 0)) ?></div>
                     </td>
-                    <td colspan="2" class="text-center">
-                        <?= $countNilai ?> mata pelajaran dinilai
+                    <td style="font-size:11.5px; color:#334155;">
+                        <?= $countNilai ?> mata pelajaran dinilai &bull;
+                        Sikap Spiritual: <strong><?= esc($sikap['spiritual'] ?: 'Baik') ?></strong> &bull;
+                        Sikap Sosial: <strong><?= esc($sikap['sosial'] ?: 'Baik') ?></strong>
                     </td>
                 </tr>
             <?php endif; ?>
         </tbody>
     </table>
 
-    <div class="two-col-grid">
-        <div>
-            <div class="section-heading">B. Sikap &amp; Pembinaan Karakter</div>
-            <table class="rapor-table">
-                <tbody>
-                    <tr>
-                        <th style="width:140px; text-align:left;">Sikap Spiritual</th>
-                        <td><strong><?= esc($sikap['spiritual'] ?: 'Baik') ?></strong></td>
-                    </tr>
-                    <tr>
-                        <th style="text-align:left;">Sikap Sosial</th>
-                        <td><strong><?= esc($sikap['sosial'] ?: 'Baik') ?></strong></td>
-                    </tr>
-                </tbody>
-            </table>
-        </div>
-        <div>
-            <div class="section-heading">C. Rekap Ketidakhadiran</div>
-            <table class="rapor-table">
-                <tbody>
-                    <tr>
-                        <th style="width:160px; text-align:left;">Sakit</th>
-                        <td><?= (int) ($kehadiran['sakit'] ?? 0) ?> hari</td>
-                    </tr>
-                    <tr>
-                        <th style="text-align:left;">Izin</th>
-                        <td><?= (int) ($kehadiran['izin'] ?? 0) ?> hari</td>
-                    </tr>
-                    <tr>
-                        <th style="text-align:left;">Tanpa Keterangan</th>
-                        <td><?= (int) ($kehadiran['tanpa_keterangan'] ?? 0) ?> hari</td>
-                    </tr>
-                </tbody>
-            </table>
+    <!-- Kokurikuler -->
+    <div class="km-box">
+        <div class="km-box-header">Kokurikuler</div>
+        <div class="km-box-body">
+            <?= $kokurikuler !== ''
+                ? nl2br(esc($kokurikuler))
+                : 'Pada semester ini, ananda menunjukkan perkembangan positif dalam kegiatan penguatan profil lulusan dan karakter peserta didik di lingkungan sekolah.' ?>
         </div>
     </div>
 
-    <div class="section-heading">D. Kegiatan Ekstrakurikuler</div>
-    <table class="rapor-table">
+    <!-- Ekstrakurikuler -->
+    <table class="km-table">
         <thead>
             <tr>
                 <th style="width:36px;">No</th>
-                <th style="width:220px;">Kegiatan Ekstrakurikuler</th>
-                <th style="width:130px;">Predikat</th>
+                <th style="width:190px;">Ekstrakurikuler</th>
                 <th>Keterangan</th>
             </tr>
         </thead>
         <tbody>
             <?php if ($ekskulList === []): ?>
                 <tr>
-                    <td colspan="4" class="text-center">Belum ada catatan keikutsertaan ekstrakurikuler pada periode ini.</td>
+                    <td colspan="3" class="text-center">Belum ada catatan keikutsertaan ekstrakurikuler pada periode ini.</td>
                 </tr>
             <?php else: ?>
                 <?php foreach ($ekskulList as $idx => $ek): ?>
                     <tr>
                         <td class="text-center"><?= $idx + 1 ?></td>
-                        <td><strong><?= esc($ek['nama_ekskul']) ?></strong></td>
-                        <td class="text-center"><?= esc($ek['predikat']) ?></td>
-                        <td><?= esc(! empty($ek['keterangan']) ? $ek['keterangan'] : '-') ?></td>
+                        <td>
+                            <strong><?= esc(strtoupper((string) $ek['nama_ekskul'])) ?></strong>
+                            <div style="font-size:10.5px; color:#334155;">Predikat: <?= esc($ek['predikat']) ?></div>
+                        </td>
+                        <td style="font-size:11.8px;">
+                            <?= esc(! empty($ek['keterangan']) ? $ek['keterangan'] : ('Mengikuti kegiatan ekstrakurikuler ' . $ek['nama_ekskul'] . ' dengan predikat ' . $ek['predikat'] . '.')) ?>
+                        </td>
                     </tr>
                 <?php endforeach; ?>
             <?php endif; ?>
         </tbody>
     </table>
 
-    <div class="section-heading">E. Catatan Wali Kelas &amp; Keputusan Periode</div>
-    <div class="notes-box">
-        <div><?= $catatanWali !== '' ? nl2br(esc($catatanWali)) : 'Pertahankan motivasi belajar, kedisiplinan, dan keaktifan dalam kegiatan akademik maupun non-akademik.' ?></div>
-        <?php if ($keputusan !== ''): ?>
-            <div style="margin-top:6px;"><strong>Keputusan:</strong> <?= esc($keputusan) ?></div>
-        <?php endif; ?>
+    <!-- Ketidakhadiran & Catatan Wali Kelas Sejajar -->
+    <div class="km-two-col">
+        <div class="km-box" style="margin-bottom:0;">
+            <div class="km-box-header">Ketidakhadiran</div>
+            <table class="absen-table">
+                <tr>
+                    <td style="width:128px;">Sakit</td>
+                    <td style="width:14px;">:</td>
+                    <td><strong><?= (int) ($kehadiran['sakit'] ?? 0) ?></strong> hari</td>
+                </tr>
+                <tr>
+                    <td>Izin</td>
+                    <td>:</td>
+                    <td><strong><?= (int) ($kehadiran['izin'] ?? 0) ?></strong> hari</td>
+                </tr>
+                <tr>
+                    <td>Tanpa Keterangan</td>
+                    <td>:</td>
+                    <td><strong><?= (int) ($kehadiran['tanpa_keterangan'] ?? 0) ?></strong> hari</td>
+                </tr>
+            </table>
+        </div>
+
+        <div class="km-box" style="margin-bottom:0;">
+            <div class="km-box-header">Catatan Wali Kelas</div>
+            <div class="km-box-body">
+                <?= $catatanWali !== ''
+                    ? nl2br(esc($catatanWali))
+                    : 'Ananda menunjukkan partisipasi aktif dalam pembelajaran serta menjaga sikap dan kedisiplinan. Pertahankan semangat belajarnya.' ?>
+                <?php if ($keputusan !== ''): ?>
+                    <div style="margin-top:6px;"><strong>Keputusan:</strong> <?= esc($keputusan) ?></div>
+                <?php endif; ?>
+            </div>
+        </div>
     </div>
 
-    <div class="rapor-sign-row">
+    <!-- Tanggapan Orang Tua / Wali Murid -->
+    <div class="km-box">
+        <div class="km-box-header">Tanggapan Orang Tua/Wali Murid</div>
+        <div class="km-box-body" style="min-height:74px;">
+            <?= $tanggapanOrtu !== '' ? nl2br(esc($tanggapanOrtu)) : '' ?>
+        </div>
+    </div>
+
+    <!-- Tanda Tangan: Orang Tua (Kiri) + Wali Kelas dengan TTD Digital & Cap Sekolah (Kanan) -->
+    <div class="sign-grid">
+        <div class="sign-parent">
+            <div>Mengetahui,</div>
+            <div><strong>Orang Tua / Wali Murid</strong></div>
+            <div class="sign-parent-space"></div>
+            <div>( ........................................ )</div>
+        </div>
+
         <div class="rapor-sign-block">
             <div>Tanggal: <?= esc(format_tanggal_indonesia($tanggalCetak)) ?></div>
             <div><strong><?= esc($jabatanSigner) ?></strong></div>
@@ -491,6 +749,11 @@ $rataNilai = $countNilai > 0 ? round($totalNilai / $countNilai, 2) : null;
             <div><strong><u><?= esc(! empty($signer['nama']) ? $signer['nama'] : '-') ?></u></strong></div>
             <div>NIP. <?= esc(! empty($signer['nip']) ? $signer['nip'] : '-') ?></div>
         </div>
+    </div>
+
+    <div class="rapor-page-footer">
+        <span><?= esc($kelasAktif['nama_kelas'] ?? '-') ?> &nbsp;|&nbsp; <?= esc(strtoupper((string) $siswa['nama'])) ?> &nbsp;|&nbsp; <?= esc($siswa['nis']) ?></span>
+        <span>Rapor Resmi <?= esc($profil['nama_sekolah']) ?> &bull; <?= $isFinal ? 'Dokumen Final' : 'Draft' ?></span>
     </div>
 </div>
 </body>

@@ -96,8 +96,9 @@ $mapelNama = $selectedPengajaran['nama_mapel'] ?? 'Mata Pelajaran';
                     <strong>Proyek <?= $wP ?>%</strong><?= $wP === 0 ? ' (opsional)' : '' ?>
                     &bull; KKTP/KKM: <strong><?= $kkmVal ?></strong>
                     &bull; Mode Pembulatan: <strong><?= esc($rndMode) ?></strong>.
-                    <span style="display:inline-block;">Komponen kosong tidak dianggap 0, melainkan ditandai <em>Belum Lengkap</em>.</span>
+                    <span style="display:inline-block;">Batas nilai tiap komponen: <strong>0&ndash;100</strong>. Komponen kosong tidak dianggap 0, melainkan ditandai <em>Belum Lengkap</em>.</span>
                 </div>
+                <span id="scoreLimitNotice" style="display:none; font-size:12px; font-weight:600; color:#b45309;">Nilai maksimal yang diperbolehkan adalah 100.</span>
             </div>
 
             <div class="table-responsive">
@@ -387,8 +388,44 @@ $mapelNama = $selectedPengajaran['nama_mapel'] ?? 'Mata Pelajaran';
         }
     }
 
+    var limitNotice = document.getElementById('scoreLimitNotice');
+    var limitTimer = null;
+
+    function enforceScoreBounds(inp) {
+        var raw = String(inp.value || '').replace(',', '.').trim();
+        if (raw === '') return;
+        var val = parseFloat(raw);
+        if (isNaN(val)) {
+            inp.value = '';
+            return;
+        }
+        if (val > 100) {
+            inp.value = '100';
+            if (limitNotice) {
+                limitNotice.style.display = 'inline-block';
+                clearTimeout(limitTimer);
+                limitTimer = setTimeout(function () {
+                    limitNotice.style.display = 'none';
+                }, 2500);
+            }
+        } else if (val < 0) {
+            inp.value = '0';
+        }
+    }
+
     document.querySelectorAll('#guruNilaiTable .score-input').forEach(function (inp) {
+        inp.addEventListener('keydown', function (e) {
+            if (['e', 'E', '+', '-'].indexOf(e.key) !== -1) {
+                e.preventDefault();
+            }
+        });
         inp.addEventListener('input', function () {
+            enforceScoreBounds(inp);
+            var tr = inp.closest('tr.nilai-row');
+            if (tr) recalcRow(tr);
+        });
+        inp.addEventListener('blur', function () {
+            enforceScoreBounds(inp);
             var tr = inp.closest('tr.nilai-row');
             if (tr) recalcRow(tr);
         });

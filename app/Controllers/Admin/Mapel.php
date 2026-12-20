@@ -45,9 +45,13 @@ class Mapel extends BaseAdminController
             return redirect()->back()->withInput()->with('errors', $this->validator->getErrors());
         }
 
-        $kode   = strtoupper(trim((string) $this->request->getPost('kode_mapel')));
-        $nama   = trim((string) $this->request->getPost('nama_mapel'));
-        $status = (string) $this->request->getPost('status');
+        $kode     = strtoupper(trim((string) $this->request->getPost('kode_mapel')));
+        $nama     = trim((string) $this->request->getPost('nama_mapel'));
+        $kategori = strtolower(trim((string) ($this->request->getPost('kategori') ?? 'wajib')));
+        if (! in_array($kategori, ['wajib', 'pilihan'], true)) {
+            $kategori = 'wajib';
+        }
+        $status   = (string) $this->request->getPost('status');
 
         if ($kode === '' || $nama === '') {
             return redirect()->back()->withInput()->with('error', 'Kode dan nama mata pelajaran wajib diisi.');
@@ -61,6 +65,7 @@ class Mapel extends BaseAdminController
             'school_id'  => $this->schoolId,
             'kode_mapel' => $kode,
             'nama_mapel' => $nama,
+            'kategori'   => $kategori,
             'status'     => $status,
         ]);
 
@@ -84,9 +89,13 @@ class Mapel extends BaseAdminController
             return redirect()->back()->with('errors', $this->validator->getErrors());
         }
 
-        $kode   = strtoupper(trim((string) $this->request->getPost('kode_mapel')));
-        $nama   = trim((string) $this->request->getPost('nama_mapel'));
-        $status = (string) $this->request->getPost('status');
+        $kode     = strtoupper(trim((string) $this->request->getPost('kode_mapel')));
+        $nama     = trim((string) $this->request->getPost('nama_mapel'));
+        $kategori = strtolower(trim((string) ($this->request->getPost('kategori') ?? 'wajib')));
+        if (! in_array($kategori, ['wajib', 'pilihan'], true)) {
+            $kategori = 'wajib';
+        }
+        $status   = (string) $this->request->getPost('status');
 
         if ($kode === '' || $nama === '') {
             return redirect()->back()->with('error', 'Kode dan nama mata pelajaran wajib diisi.');
@@ -99,6 +108,7 @@ class Mapel extends BaseAdminController
         $this->db->table('mata_pelajaran')->where('id', $id)->where('school_id', $this->schoolId)->update([
             'kode_mapel' => $kode,
             'nama_mapel' => $nama,
+            'kategori'   => $kategori,
             'status'     => $status,
         ]);
 

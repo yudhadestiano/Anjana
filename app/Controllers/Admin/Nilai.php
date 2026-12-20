@@ -471,8 +471,10 @@ class Nilai extends BaseAdminController
             'sikap_spiritual'    => $this->request->getPost('sikap_spiritual'),
             'sikap_sosial'       => $this->request->getPost('sikap_sosial'),
             'catatan_sikap'      => $this->request->getPost('catatan_sikap'),
+            'kokurikuler'        => $this->request->getPost('kokurikuler'),
             'catatan_wali_kelas' => $this->request->getPost('catatan_wali_kelas'),
             'keputusan_periode'  => $this->request->getPost('keputusan_periode'),
+            'tanggapan_ortu'     => $this->request->getPost('tanggapan_ortu'),
             'ekstrakurikuler'    => $this->request->getPost('ekstrakurikuler') ?? [],
         ];
 

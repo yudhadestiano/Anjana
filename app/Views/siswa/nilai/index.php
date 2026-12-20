@@ -222,12 +222,23 @@ $ekskulList    = $rapor['ekstrakurikuler'] ?? [];
     </div>
 
     <div class="card">
-        <div class="card-header"><h3>Ekstrakurikuler &amp; Catatan Wali Kelas</h3></div>
+        <div class="card-header"><h3>Kokurikuler, Ekstrakurikuler &amp; Catatan Wali Kelas</h3></div>
         <div class="card-body">
+            <?php if (! empty($rapor['kokurikuler'])): ?>
+                <div style="margin-bottom:10px; font-size:13px;">
+                    <strong>Kokurikuler (P5):</strong><br>
+                    <?= nl2br(esc((string) $rapor['kokurikuler'])) ?>
+                </div>
+            <?php endif; ?>
             <?php if ($ekskulList !== []): ?>
                 <ul style="margin:0 0 8px; padding-left:18px;">
                     <?php foreach ($ekskulList as $ek): ?>
-                        <li><strong><?= esc($ek['nama_ekskul']) ?></strong> &mdash; <?= esc($ek['predikat']) ?></li>
+                        <li>
+                            <strong><?= esc($ek['nama_ekskul']) ?></strong> &mdash; <?= esc($ek['predikat']) ?>
+                            <?php if (! empty($ek['keterangan'])): ?>
+                                <div style="font-size:12px; color:var(--text-muted);"><?= esc($ek['keterangan']) ?></div>
+                            <?php endif; ?>
+                        </li>
                     <?php endforeach; ?>
                 </ul>
             <?php else: ?>

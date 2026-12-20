@@ -676,8 +676,10 @@ class PenilaianService
             'sikap_spiritual'    => (string) ($recap['sikap_spiritual'] ?? 'Baik'),
             'sikap_sosial'       => (string) ($recap['sikap_sosial'] ?? 'Baik'),
             'catatan_sikap'      => (string) ($recap['catatan_sikap'] ?? ''),
+            'kokurikuler'        => (string) ($recap['kokurikuler'] ?? ''),
             'catatan_wali_kelas' => (string) ($recap['catatan_wali_kelas'] ?? ''),
             'keputusan_periode'  => (string) ($recap['keputusan_periode'] ?? ''),
+            'tanggapan_ortu'     => (string) ($recap['tanggapan_ortu'] ?? ''),
             'ekstrakurikuler'    => $ekskul,
         ];
     }
@@ -712,8 +714,10 @@ class PenilaianService
                 'sikap_spiritual'    => 'Baik',
                 'sikap_sosial'       => 'Baik',
                 'catatan_sikap'      => '',
+                'kokurikuler'        => '',
                 'catatan_wali_kelas' => '',
                 'keputusan_periode'  => '',
+                'tanggapan_ortu'     => '',
                 'ekstrakurikuler'    => [],
             ];
         }
@@ -729,8 +733,10 @@ class PenilaianService
             $map[$sid]['sikap_spiritual']    = (string) ($row['sikap_spiritual'] ?? 'Baik');
             $map[$sid]['sikap_sosial']       = (string) ($row['sikap_sosial'] ?? 'Baik');
             $map[$sid]['catatan_sikap']      = (string) ($row['catatan_sikap'] ?? '');
+            $map[$sid]['kokurikuler']        = (string) ($row['kokurikuler'] ?? '');
             $map[$sid]['catatan_wali_kelas'] = (string) ($row['catatan_wali_kelas'] ?? '');
             $map[$sid]['keputusan_periode']  = (string) ($row['keputusan_periode'] ?? '');
+            $map[$sid]['tanggapan_ortu']     = (string) ($row['tanggapan_ortu'] ?? '');
         }
 
         foreach ($ekskulRows as $ek) {
@@ -781,8 +787,10 @@ class PenilaianService
         $sikapSpiritual = mb_substr(trim((string) ($data['sikap_spiritual'] ?? '')), 0, 50) ?: null;
         $sikapSosial    = mb_substr(trim((string) ($data['sikap_sosial'] ?? '')), 0, 50) ?: null;
         $catatanSikap   = trim((string) ($data['catatan_sikap'] ?? '')) ?: null;
+        $kokurikuler    = trim((string) ($data['kokurikuler'] ?? '')) ?: null;
         $catatanWali    = trim((string) ($data['catatan_wali_kelas'] ?? '')) ?: null;
         $keputusan      = mb_substr(trim((string) ($data['keputusan_periode'] ?? '')), 0, 100) ?: null;
+        $tanggapanOrtu  = trim((string) ($data['tanggapan_ortu'] ?? '')) ?: null;
 
         $now      = date('Y-m-d H:i:s');
         $existing = $this->db->table('nilai_periode_siswa')
@@ -803,8 +811,10 @@ class PenilaianService
             'sikap_spiritual'    => $sikapSpiritual,
             'sikap_sosial'       => $sikapSosial,
             'catatan_sikap'      => $catatanSikap,
+            'kokurikuler'        => $kokurikuler,
             'catatan_wali_kelas' => $catatanWali,
             'keputusan_periode'  => $keputusan,
+            'tanggapan_ortu'     => $tanggapanOrtu,
             'updated_by_user_id' => $userId,
             'updated_at'         => $now,
         ];
@@ -877,7 +887,7 @@ class PenilaianService
         }
 
         $school = $this->db->table('schools')
-            ->select('id, nama_sekolah, kode_sekolah, alamat_sekolah, no_telp, email_sekolah')
+            ->select('id, nama_sekolah, kode_sekolah, jenjang, alamat_sekolah, no_telp, email_sekolah')
             ->where('id', $schoolId)
             ->get()
             ->getRowArray();
@@ -891,7 +901,7 @@ class PenilaianService
         $kelasAktif = null;
         if ($effectiveTaId > 0) {
             $kelasAktif = $this->db->table('penempatan_kelas pk')
-                ->select('pk.kelas_id, k.nama_kelas, g.id as wali_guru_id, g.nama as wali_kelas, g.nip as wali_nip, g.ttd_digital as wali_ttd, g.updated_at as wali_updated_at')
+                ->select('pk.kelas_id, k.nama_kelas, k.fase, g.id as wali_guru_id, g.nama as wali_kelas, g.nip as wali_nip, g.ttd_digital as wali_ttd, g.updated_at as wali_updated_at')
                 ->join('kelas k', 'k.id = pk.kelas_id AND k.school_id = pk.school_id', 'inner')
                 ->join('guru g', 'g.id = k.wali_kelas_guru_id AND g.school_id = pk.school_id', 'left')
                 ->where('pk.school_id', $schoolId)
@@ -900,13 +910,19 @@ class PenilaianService
                 ->get()
                 ->getRowArray();
         }
+        if ($kelasAktif) {
+            $kelasAktif['fase_efektif'] = trim((string) ($kelasAktif['fase'] ?? '')) !== ''
+                ? trim((string) $kelasAktif['fase'])
+                : $this->inferFase((string) ($kelasAktif['nama_kelas'] ?? ''), (string) ($school['jenjang'] ?? ''));
+        }
 
         $nilaiBuilder = $this->db->table('nilai_siswa n')
-            ->select('n.*, m.kode_mapel, m.nama_mapel, m.kkm, g.nama as nama_guru')
+            ->select('n.*, m.kode_mapel, m.nama_mapel, m.kategori, m.kkm, g.nama as nama_guru')
             ->join('mata_pelajaran m', 'm.id = n.mapel_id AND m.school_id = n.school_id', 'inner')
             ->join('guru g', 'g.id = n.guru_id AND g.school_id = n.school_id', 'left')
             ->where('n.school_id', $schoolId)
             ->where('n.siswa_id', $siswaId)
+            ->orderBy('m.kategori', 'ASC')
             ->orderBy('m.nama_mapel', 'ASC');
 
         if ($effectiveTaId > 0) {
@@ -984,8 +1000,10 @@ class PenilaianService
                 'sikap_spiritual'    => 'Baik',
                 'sikap_sosial'       => 'Baik',
                 'catatan_sikap'      => '',
+                'kokurikuler'        => '',
                 'catatan_wali_kelas' => '',
                 'keputusan_periode'  => '',
+                'tanggapan_ortu'     => '',
                 'ekstrakurikuler'    => [],
             ];
 
@@ -1016,11 +1034,48 @@ class PenilaianService
                 'sosial'    => $recap['sikap_sosial'],
                 'catatan'   => $recap['catatan_sikap'],
             ],
+            'kokurikuler'        => $recap['kokurikuler'],
             'ekstrakurikuler'    => $recap['ekstrakurikuler'],
             'catatan_wali_kelas' => $recap['catatan_wali_kelas'],
             'keputusan_periode'  => $recap['keputusan_periode'],
+            'tanggapan_ortu'     => $recap['tanggapan_ortu'],
             'generated_at'       => date('c'),
         ];
+    }
+
+    public function inferFase(string $namaKelas, string $jenjang = ''): string
+    {
+        $j = strtoupper(trim($jenjang));
+        if ($j === 'TK' || $j === 'PAUD') {
+            return 'Fondasi';
+        }
+
+        $norm = strtoupper(trim($namaKelas));
+        if (preg_match('/\b(12|11|XII|XI)\b/', $norm)) {
+            return 'F';
+        }
+        if (preg_match('/\b(10|X)\b/', $norm) || str_starts_with($norm, 'X-') || str_starts_with($norm, 'X ')) {
+            return 'E';
+        }
+        if (preg_match('/\b(7|8|9|VII|VIII|IX)\b/', $norm)) {
+            return 'D';
+        }
+        if (preg_match('/\b(5|6|V|VI)\b/', $norm)) {
+            return 'C';
+        }
+        if (preg_match('/\b(3|4|III|IV)\b/', $norm)) {
+            return 'B';
+        }
+        if (preg_match('/\b(1|2|I|II)\b/', $norm)) {
+            return 'A';
+        }
+
+        return match ($j) {
+            'SD'  => 'A',
+            'SMP' => 'D',
+            'SMA', 'SMK' => 'E',
+            default => '-',
+        };
     }
 
     private function normalizeConfigRow(array $row, string $source): array

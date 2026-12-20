@@ -17,12 +17,12 @@ class Kelas extends BaseAdminController
         $selectedTa  = (int) ($this->request->getGet('tahun_ajaran_id') ?? ($tahunAktif['id'] ?? 0));
 
         $builder = $this->db->table('kelas k')
-            ->select('k.id, k.tahun_ajaran_id, k.nama_kelas, k.wali_kelas_guru_id, ta.nama as ta_nama, ta.semester as ta_semester, g.nama as wali_kelas_nama, COUNT(pk.id) as jumlah_siswa')
+            ->select('k.id, k.tahun_ajaran_id, k.nama_kelas, k.fase, k.wali_kelas_guru_id, ta.nama as ta_nama, ta.semester as ta_semester, g.nama as wali_kelas_nama, COUNT(pk.id) as jumlah_siswa')
             ->join('tahun_ajaran ta', 'ta.id = k.tahun_ajaran_id', 'inner')
             ->join('guru g', 'g.id = k.wali_kelas_guru_id', 'left')
             ->join('penempatan_kelas pk', 'pk.kelas_id = k.id AND pk.school_id = k.school_id', 'left')
             ->where('k.school_id', $this->schoolId)
-            ->groupBy('k.id, k.tahun_ajaran_id, k.nama_kelas, k.wali_kelas_guru_id, ta.nama, ta.semester, g.nama')
+            ->groupBy('k.id, k.tahun_ajaran_id, k.nama_kelas, k.fase, k.wali_kelas_guru_id, ta.nama, ta.semester, g.nama')
             ->orderBy('ta.id', 'DESC')
             ->orderBy('k.nama_kelas', 'ASC');
 
@@ -64,6 +64,7 @@ class Kelas extends BaseAdminController
 
         $taId      = (int) $this->request->getPost('tahun_ajaran_id');
         $namaKelas = trim((string) $this->request->getPost('nama_kelas'));
+        $fase      = trim((string) ($this->request->getPost('fase') ?? ''));
         $waliRaw   = trim((string) $this->request->getPost('wali_kelas_guru_id'));
         $waliId    = $waliRaw !== '' ? (int) $waliRaw : null;
 
@@ -93,6 +94,7 @@ class Kelas extends BaseAdminController
             'school_id'          => $this->schoolId,
             'tahun_ajaran_id'    => $taId,
             'nama_kelas'         => $namaKelas,
+            'fase'               => $fase !== '' ? mb_substr($fase, 0, 20) : null,
             'wali_kelas_guru_id' => $waliId,
         ]);
 
@@ -118,6 +120,7 @@ class Kelas extends BaseAdminController
 
         $taId      = (int) $this->request->getPost('tahun_ajaran_id');
         $namaKelas = trim((string) $this->request->getPost('nama_kelas'));
+        $fase      = trim((string) ($this->request->getPost('fase') ?? ''));
         $waliRaw   = trim((string) $this->request->getPost('wali_kelas_guru_id'));
         $waliId    = $waliRaw !== '' ? (int) $waliRaw : null;
 
@@ -150,6 +153,7 @@ class Kelas extends BaseAdminController
             ->update([
                 'tahun_ajaran_id'    => $taId,
                 'nama_kelas'         => $namaKelas,
+                'fase'               => $fase !== '' ? mb_substr($fase, 0, 20) : null,
                 'wali_kelas_guru_id' => $waliId,
             ]);
 

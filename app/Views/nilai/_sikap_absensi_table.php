@@ -72,7 +72,8 @@ $ekskulPredOptions = ['Sangat Baik', 'Baik', 'Cukup', 'Kurang'];
                             <th style="min-width:86px;">Alpa</th>
                             <th style="min-width:140px;">Sikap Spiritual</th>
                             <th style="min-width:140px;">Sikap Sosial</th>
-                            <th style="min-width:240px;">Ekstrakurikuler (1 &amp; 2)</th>
+                            <th style="min-width:255px;">Ekstrakurikuler &amp; Keterangan (1 &amp; 2)</th>
+                            <th style="min-width:220px;">Kokurikuler (P5)</th>
                             <th style="min-width:220px;">Catatan Wali Kelas &amp; Keputusan</th>
                         </tr>
                     </thead>
@@ -114,7 +115,7 @@ $ekskulPredOptions = ['Sangat Baik', 'Baik', 'Cukup', 'Kurang'];
                                     </select>
                                 </td>
                                 <td>
-                                    <div style="display:flex; gap:6px; margin-bottom:6px;">
+                                    <div style="display:flex; gap:6px; margin-bottom:4px;">
                                         <input type="text" name="recap[<?= $sid ?>][ekstrakurikuler][0][nama_ekskul]" class="form-control" placeholder="Ekskul 1 (cth: Pramuka)" value="<?= esc((string) ($ek0['nama_ekskul'] ?? '')) ?>" <?= $isReadOnly ? 'disabled' : '' ?>>
                                         <select name="recap[<?= $sid ?>][ekstrakurikuler][0][predikat]" class="form-control" style="max-width:115px;" <?= $isReadOnly ? 'disabled' : '' ?>>
                                             <?php foreach ($ekskulPredOptions as $po): ?>
@@ -122,7 +123,8 @@ $ekskulPredOptions = ['Sangat Baik', 'Baik', 'Cukup', 'Kurang'];
                                             <?php endforeach; ?>
                                         </select>
                                     </div>
-                                    <div style="display:flex; gap:6px;">
+                                    <input type="text" name="recap[<?= $sid ?>][ekstrakurikuler][0][keterangan]" class="form-control" style="margin-bottom:8px; font-size:12px;" placeholder="Keterangan capaian Ekskul 1..." value="<?= esc((string) ($ek0['keterangan'] ?? '')) ?>" <?= $isReadOnly ? 'disabled' : '' ?>>
+                                    <div style="display:flex; gap:6px; margin-bottom:4px;">
                                         <input type="text" name="recap[<?= $sid ?>][ekstrakurikuler][1][nama_ekskul]" class="form-control" placeholder="Ekskul 2 (opsional)" value="<?= esc((string) ($ek1['nama_ekskul'] ?? '')) ?>" <?= $isReadOnly ? 'disabled' : '' ?>>
                                         <select name="recap[<?= $sid ?>][ekstrakurikuler][1][predikat]" class="form-control" style="max-width:115px;" <?= $isReadOnly ? 'disabled' : '' ?>>
                                             <?php foreach ($ekskulPredOptions as $po): ?>
@@ -130,6 +132,10 @@ $ekskulPredOptions = ['Sangat Baik', 'Baik', 'Cukup', 'Kurang'];
                                             <?php endforeach; ?>
                                         </select>
                                     </div>
+                                    <input type="text" name="recap[<?= $sid ?>][ekstrakurikuler][1][keterangan]" class="form-control" style="font-size:12px;" placeholder="Keterangan capaian Ekskul 2..." value="<?= esc((string) ($ek1['keterangan'] ?? '')) ?>" <?= $isReadOnly ? 'disabled' : '' ?>>
+                                </td>
+                                <td>
+                                    <textarea name="recap[<?= $sid ?>][kokurikuler]" class="form-control" rows="3" placeholder="Capaian penguatan profil lulusan / P5 semester ini..." <?= $isReadOnly ? 'disabled' : '' ?>><?= esc((string) ($rec['kokurikuler'] ?? '')) ?></textarea>
                                 </td>
                                 <td>
                                     <textarea name="recap[<?= $sid ?>][catatan_wali_kelas]" class="form-control" rows="2" placeholder="Catatan pembinaan wali kelas..." <?= $isReadOnly ? 'disabled' : '' ?>><?= esc((string) ($rec['catatan_wali_kelas'] ?? '')) ?></textarea>
