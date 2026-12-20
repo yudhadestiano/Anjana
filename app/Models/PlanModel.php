@@ -25,6 +25,7 @@ class PlanModel extends Model
         'max_students',
         'max_teachers',
         'features_text',
+        'feature_flags',
         'badge_label',
         'cta_label',
         'cta_url',

@@ -75,9 +75,10 @@ class PenilaianService
 
         $indexed = [];
         foreach ($rows as $row) {
-            $indexed[(string) $row['scope_key']] = $this->normalizeConfigRow(
+            $scopeKey = (string) $row['scope_key'];
+            $indexed[$scopeKey] = $this->normalizeConfigRow(
                 $row,
-                $row['scope_key'] === 'SCHOOL' ? 'school' : 'mapel'
+                ($scopeKey === 'SCHOOL' || str_ends_with($scopeKey, '_SCHOOL')) ? 'school' : 'mapel'
             );
         }
 
@@ -85,23 +86,31 @@ class PenilaianService
     }
 
     /**
-     * Ambil konfigurasi efektif untuk suatu mapel pada school_id tertentu.
-     * Prioritas: override mapel di `penilaian_konfigurasi` -> default sekolah -> bawaan sistem,
-     * dengan tetap menghormati nilai KKM khusus pada tabel `mata_pelajaran` jika belum ada override bobot mapel.
+     * Ambil konfigurasi efektif untuk suatu mapel pada school_id (dan opsional tahun_ajaran_id) tertentu.
      */
-    public function getEffectiveConfig(int $schoolId, ?int $mapelId = null, ?array $preloadedConfigs = null, ?int $mapelTableKkm = null): array
+    public function getEffectiveConfig(int $schoolId, ?int $mapelId = null, ?array $preloadedConfigs = null, ?int $mapelTableKkm = null, ?int $tahunAjaranId = null): array
     {
         $configs = $preloadedConfigs ?? $this->getAllConfigsIndexed($schoolId);
 
-        $schoolCfg = $configs['SCHOOL'] ?? array_merge(self::DEFAULT_CONFIG, [
-            'id'        => null,
-            'school_id' => $schoolId,
-            'mapel_id'  => null,
-            'scope_key' => 'SCHOOL',
-            'source'    => 'system_default',
-        ]);
+        $taSchoolKey = ($tahunAjaranId !== null && $tahunAjaranId > 0) ? ('TA_' . $tahunAjaranId . '_SCHOOL') : '';
+        $schoolCfg   = ($taSchoolKey !== '' && isset($configs[$taSchoolKey]))
+            ? $configs[$taSchoolKey]
+            : ($configs['SCHOOL'] ?? array_merge(self::DEFAULT_CONFIG, [
+                'id'        => null,
+                'school_id' => $schoolId,
+                'mapel_id'  => null,
+                'scope_key' => 'SCHOOL',
+                'source'    => 'system_default',
+            ]));
 
         if ($mapelId !== null && $mapelId > 0) {
+            if ($tahunAjaranId !== null && $tahunAjaranId > 0) {
+                $taMapelKey = 'TA_' . $tahunAjaranId . '_MAPEL_' . $mapelId;
+                if (isset($configs[$taMapelKey])) {
+                    return $configs[$taMapelKey];
+                }
+            }
+
             $mapelKey = 'MAPEL_' . $mapelId;
             if (isset($configs[$mapelKey])) {
                 return $configs[$mapelKey];
@@ -119,7 +128,7 @@ class PenilaianService
                 }
             }
 
-            if ($mapelTableKkm !== null) {
+            if ($mapelTableKkm !== null && $taSchoolKey === '') {
                 $schoolCfg['kkm'] = $mapelTableKkm;
             }
         }
@@ -138,7 +147,8 @@ class PenilaianService
         int $bobotProyek,
         int $kkm,
         string $pembulatan,
-        string $gayaPredikat
+        string $gayaPredikat,
+        ?int $tahunAjaranId = null
     ): array {
         if ($bobotFormatif < 0 || $bobotSumatif < 0 || $bobotProyek < 0) {
             return ['ok' => false, 'error' => 'Bobot komponen tidak boleh bernilai negatif.'];
@@ -156,7 +166,8 @@ class PenilaianService
             return ['ok' => false, 'error' => 'Format predikat tidak valid.'];
         }
 
-        $scopeKey = 'SCHOOL';
+        $taPrefix      = ($tahunAjaranId !== null && $tahunAjaranId > 0) ? ('TA_' . $tahunAjaranId . '_') : '';
+        $scopeKey      = $taPrefix . 'SCHOOL';
         $targetMapelId = null;
 
         if ($mapelId !== null && $mapelId > 0) {
@@ -168,22 +179,23 @@ class PenilaianService
             if (! $ownedMapel) {
                 return ['ok' => false, 'error' => 'Mata pelajaran tidak ditemukan di sekolah Anda.'];
             }
-            $scopeKey      = 'MAPEL_' . $mapelId;
+            $scopeKey      = $taPrefix . 'MAPEL_' . $mapelId;
             $targetMapelId = $mapelId;
         }
 
         $now     = date('Y-m-d H:i:s');
         $payload = [
-            'school_id'      => $schoolId,
-            'mapel_id'       => $targetMapelId,
-            'scope_key'      => $scopeKey,
-            'bobot_formatif' => $bobotFormatif,
-            'bobot_sumatif'  => $bobotSumatif,
-            'bobot_proyek'   => $bobotProyek,
-            'kkm'            => $kkm,
-            'pembulatan'     => $pembulatan,
-            'gaya_predikat'  => $gayaPredikat,
-            'updated_at'     => $now,
+            'school_id'       => $schoolId,
+            'tahun_ajaran_id' => ($tahunAjaranId !== null && $tahunAjaranId > 0) ? $tahunAjaranId : null,
+            'mapel_id'        => $targetMapelId,
+            'scope_key'       => $scopeKey,
+            'bobot_formatif'  => $bobotFormatif,
+            'bobot_sumatif'   => $bobotSumatif,
+            'bobot_proyek'    => $bobotProyek,
+            'kkm'             => $kkm,
+            'pembulatan'      => $pembulatan,
+            'gaya_predikat'   => $gayaPredikat,
+            'updated_at'      => $now,
         ];
 
         $existing = $this->db->table('penilaian_konfigurasi')
@@ -939,7 +951,18 @@ class PenilaianService
 
         foreach ($rawNilai as $row) {
             $mapelId = (int) $row['mapel_id'];
-            $cfg     = $this->getEffectiveConfig($schoolId, $mapelId, $allConfigs, $row['kkm'] !== null ? (int) $row['kkm'] : null);
+            $cfg     = $this->getEffectiveConfig($schoolId, $mapelId, $allConfigs, $row['kkm'] !== null ? (int) $row['kkm'] : null, $effectiveTaId);
+
+            // Hormati snapshot KKM & bobot yang tersimpan di nilai_siswa agar rapor final tidak berubah retroaktif
+            if (isset($row['snapshot_kkm']) && $row['snapshot_kkm'] !== null) {
+                $cfg['kkm']            = (int) $row['snapshot_kkm'];
+                $cfg['bobot_formatif'] = (int) ($row['snapshot_bobot_formatif'] ?? $cfg['bobot_formatif']);
+                $cfg['bobot_sumatif']  = (int) ($row['snapshot_bobot_sumatif'] ?? $cfg['bobot_sumatif']);
+                $cfg['bobot_proyek']   = (int) ($row['snapshot_bobot_proyek'] ?? $cfg['bobot_proyek']);
+                if (! empty($row['snapshot_gaya_predikat'])) {
+                    $cfg['gaya_predikat'] = (string) $row['snapshot_gaya_predikat'];
+                }
+            }
 
             $formatif = $row['nilai_formatif'] !== null ? (float) $row['nilai_formatif'] : ($row['nilai_tugas'] !== null ? (float) $row['nilai_tugas'] : null);
             $sumatif  = $row['nilai_sumatif'] !== null ? (float) $row['nilai_sumatif'] : ($row['nilai_uas'] !== null ? (float) $row['nilai_uas'] : ($row['nilai_uts'] !== null ? (float) $row['nilai_uts'] : null));

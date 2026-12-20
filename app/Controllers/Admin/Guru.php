@@ -831,7 +831,8 @@ class Guru extends BaseAdminController
             return ['ok' => false, 'filename' => null, 'message' => (string) reset($errs)];
         }
 
-        $uploadDir = WRITEPATH . $subDir;
+        $relSubDir = preg_replace('#^uploads/#', '', trim($subDir, '/')) ?? $subDir;
+        $uploadDir = WRITEPATH . 'uploads/' . $this->schoolId . '/' . $relSubDir;
         if (! is_dir($uploadDir) && ! mkdir($uploadDir, 0755, true) && ! is_dir($uploadDir)) {
             return ['ok' => false, 'filename' => null, 'message' => 'Direktori penyimpanan unggahan tidak dapat dibuat.'];
         }
@@ -849,9 +850,15 @@ class Guru extends BaseAdminController
         if ($filename === null || $filename === '') {
             return;
         }
-        $safePath = WRITEPATH . $subDir . '/' . basename($filename);
-        if (is_file($safePath)) {
-            @unlink($safePath);
+        $safe      = basename($filename);
+        $relSubDir = preg_replace('#^uploads/#', '', trim($subDir, '/')) ?? $subDir;
+        foreach ([
+            WRITEPATH . 'uploads/' . $this->schoolId . '/' . $relSubDir . '/' . $safe,
+            WRITEPATH . $subDir . '/' . $safe,
+        ] as $safePath) {
+            if (is_file($safePath)) {
+                @unlink($safePath);
+            }
         }
     }
 

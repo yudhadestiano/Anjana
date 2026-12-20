@@ -574,10 +574,26 @@ class Siswa extends BaseAdminController
 
             if ($kelasId !== null) {
                 if ($placement) {
-                    $this->db->table('penempatan_kelas')
-                        ->where('id', (int) $placement['id'])
-                        ->where('school_id', $this->schoolId)
-                        ->update(['kelas_id' => $kelasId]);
+                    $oldKelasId = (int) $placement['kelas_id'];
+                    if ($oldKelasId !== $kelasId) {
+                        $this->db->table('penempatan_kelas')
+                            ->where('id', (int) $placement['id'])
+                            ->where('school_id', $this->schoolId)
+                            ->update(['kelas_id' => $kelasId]);
+                        if ($this->db->tableExists('penempatan_kelas_logs')) {
+                            $this->db->table('penempatan_kelas_logs')->insert([
+                                'school_id'          => $this->schoolId,
+                                'siswa_id'           => $id,
+                                'tahun_ajaran_id'    => $taId,
+                                'from_kelas_id'      => $oldKelasId,
+                                'to_kelas_id'        => $kelasId,
+                                'action_type'        => 'mutasi_kelas',
+                                'reason'             => 'Pindah kelas oleh Admin Sekolah',
+                                'changed_by_user_id' => (int) session()->get('user_id'),
+                                'created_at'         => $now,
+                            ]);
+                        }
+                    }
                 } else {
                     $this->db->table('penempatan_kelas')->insert([
                         'school_id'       => $this->schoolId,
@@ -585,12 +601,38 @@ class Siswa extends BaseAdminController
                         'kelas_id'        => $kelasId,
                         'tahun_ajaran_id' => $taId,
                     ]);
+                    if ($this->db->tableExists('penempatan_kelas_logs')) {
+                        $this->db->table('penempatan_kelas_logs')->insert([
+                            'school_id'          => $this->schoolId,
+                            'siswa_id'           => $id,
+                            'tahun_ajaran_id'    => $taId,
+                            'from_kelas_id'      => null,
+                            'to_kelas_id'        => $kelasId,
+                            'action_type'        => 'penempatan',
+                            'reason'             => 'Penempatan kelas oleh Admin Sekolah',
+                            'changed_by_user_id' => (int) session()->get('user_id'),
+                            'created_at'         => $now,
+                        ]);
+                    }
                 }
             } elseif ($placement) {
                 $this->db->table('penempatan_kelas')
                     ->where('id', (int) $placement['id'])
                     ->where('school_id', $this->schoolId)
                     ->delete();
+                if ($this->db->tableExists('penempatan_kelas_logs')) {
+                    $this->db->table('penempatan_kelas_logs')->insert([
+                        'school_id'          => $this->schoolId,
+                        'siswa_id'           => $id,
+                        'tahun_ajaran_id'    => $taId,
+                        'from_kelas_id'      => (int) $placement['kelas_id'],
+                        'to_kelas_id'        => null,
+                        'action_type'        => 'lepas_kelas',
+                        'reason'             => 'Pelepasan penempatan kelas oleh Admin Sekolah',
+                        'changed_by_user_id' => (int) session()->get('user_id'),
+                        'created_at'         => $now,
+                    ]);
+                }
             }
         }
 
@@ -612,6 +654,20 @@ class Siswa extends BaseAdminController
         }
 
         $this->db->transCommit();
+
+        \App\Libraries\ActivityAuditService::log(
+            $this->schoolId,
+            'civitas',
+            'siswa',
+            $id,
+            'update_siswa',
+            'Admin memperbarui biodata/status/kelas siswa ' . ($payload['nama'] ?? $existing['nama']),
+            ['nama' => $existing['nama'], 'status' => $existing['status']],
+            ['nama' => $payload['nama'], 'status' => $payload['status'], 'kelas_id' => $kelasId],
+            null,
+            null,
+            $this->db
+        );
 
         // Hapus file foto lama hanya setelah DB commit berhasil
         if ($fotoUpload['filename'] !== null && ! empty($existing['foto'])) {
@@ -706,6 +762,89 @@ class Siswa extends BaseAdminController
             ->with($result['ok'] ? 'success' : 'error', $result['message']);
     }
 
+    public function manageWaliAccount(int $id)
+    {
+        $siswa = $this->findOwned('siswa', $id);
+        if (! $siswa) {
+            return redirect()->to(site_url('admin/siswa'))->with('error', 'Data siswa tidak ditemukan.');
+        }
+
+        $username = trim((string) $this->request->getPost('wali_username'));
+        $password = (string) $this->request->getPost('wali_password');
+        if ($username === '' || ! preg_match('/^[a-zA-Z0-9._\-]{3,60}$/', $username)) {
+            return redirect()->to(site_url('admin/siswa/edit/' . $id))->with('error', 'Username wali murid wajib 3-60 karakter (huruf, angka, titik, -, _).');
+        }
+
+        $now = date('Y-m-d H:i:s');
+        $this->db->transBegin();
+
+        $parentId = (int) ($siswa['parent_id'] ?? 0);
+        if ($parentId <= 0) {
+            $parentId = \App\Libraries\PpdbService::findOrCreateParentForSchool($this->db, $this->schoolId, [
+                'nama_ortu'     => $siswa['nama_ortu'] ?: ('Wali ' . $siswa['nama']),
+                'hubungan_ortu' => 'Wali',
+                'no_hp_ortu'    => $siswa['no_hp_ortu'] ?: '-',
+                'email_ortu'    => $siswa['email_ortu'] ?? null,
+                'alamat'        => $siswa['alamat'] ?? null,
+            ]);
+            $this->db->table('siswa')->where('id', $id)->where('school_id', $this->schoolId)->update(['parent_id' => $parentId]);
+        }
+
+        $parentRow = $this->db->table('parents')->where('id', $parentId)->where('school_id', $this->schoolId)->get()->getRowArray();
+        $waliUserId = (int) ($parentRow['user_id'] ?? 0);
+
+        $dup = $this->db->table('users')
+            ->where('school_id', $this->schoolId)
+            ->where('username', $username)
+            ->where('id !=', $waliUserId)
+            ->countAllResults();
+        if ($dup > 0) {
+            $this->db->transRollback();
+
+            return redirect()->to(site_url('admin/siswa/edit/' . $id))->with('error', 'Username "' . $username . '" sudah digunakan di sekolah ini.');
+        }
+
+        if ($waliUserId > 0) {
+            $upd = ['username' => $username, 'role' => 'wali_murid', 'is_active' => 1, 'updated_at' => $now];
+            if ($password !== '') {
+                if (strlen($password) < 6) {
+                    $this->db->transRollback();
+
+                    return redirect()->to(site_url('admin/siswa/edit/' . $id))->with('error', 'Password baru wali murid minimal 6 karakter.');
+                }
+                $upd['password_hash'] = password_hash($password, PASSWORD_DEFAULT);
+            }
+            $this->db->table('users')->where('id', $waliUserId)->where('school_id', $this->schoolId)->update($upd);
+        } else {
+            if (strlen($password) < 6) {
+                $this->db->transRollback();
+
+                return redirect()->to(site_url('admin/siswa/edit/' . $id))->with('error', 'Password akun wali murid minimal 6 karakter.');
+            }
+            $this->db->table('users')->insert([
+                'school_id'     => $this->schoolId,
+                'username'      => $username,
+                'password_hash' => password_hash($password, PASSWORD_DEFAULT),
+                'role'          => 'wali_murid',
+                'is_active'     => 1,
+                'created_at'    => $now,
+                'updated_at'    => $now,
+            ]);
+            $waliUserId = (int) $this->db->insertID();
+            $this->db->table('parents')->where('id', $parentId)->where('school_id', $this->schoolId)->update(['user_id' => $waliUserId]);
+        }
+
+        if ($this->db->transStatus() === false) {
+            $this->db->transRollback();
+
+            return redirect()->to(site_url('admin/siswa/edit/' . $id))->with('error', 'Gagal menyimpan akun Wali Murid.');
+        }
+        $this->db->transCommit();
+
+        return redirect()->to(site_url('admin/siswa/edit/' . $id))
+            ->with('success', 'Akun Portal Wali Murid (@' . $username . ') berhasil ditautkan. Anak dengan wali/HP yang sama otomatis terlihat bersama.');
+    }
+
     private function biodataValidationRules(): array
     {
         return [
@@ -781,7 +920,7 @@ class Siswa extends BaseAdminController
             return ['ok' => false, 'filename' => null, 'message' => (string) reset($errors)];
         }
 
-        $uploadDir = WRITEPATH . 'uploads/siswa';
+        $uploadDir = WRITEPATH . 'uploads/' . $this->schoolId . '/siswa';
         if (! is_dir($uploadDir) && ! mkdir($uploadDir, 0755, true) && ! is_dir($uploadDir)) {
             return ['ok' => false, 'filename' => null, 'message' => 'Direktori penyimpanan foto tidak dapat dibuat.'];
         }
@@ -799,9 +938,14 @@ class Siswa extends BaseAdminController
         if ($filename === null || $filename === '') {
             return;
         }
-        $safePath = WRITEPATH . 'uploads/siswa/' . basename($filename);
-        if (is_file($safePath)) {
-            @unlink($safePath);
+        $safe = basename($filename);
+        foreach ([
+            WRITEPATH . 'uploads/' . $this->schoolId . '/siswa/' . $safe,
+            WRITEPATH . 'uploads/siswa/' . $safe,
+        ] as $safePath) {
+            if (is_file($safePath)) {
+                @unlink($safePath);
+            }
         }
     }
 

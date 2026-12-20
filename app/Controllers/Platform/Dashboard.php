@@ -98,8 +98,8 @@ class Dashboard extends BaseController
             return redirect()->back()->with('error', 'Status langganan tidak valid.');
         }
 
-        if (! in_array($tenantStatus, ['aktif', 'suspended', 'trial'], true)) {
-            $tenantStatus = 'aktif';
+        if (! in_array($tenantStatus, ['aktif', 'suspended', 'trial', 'pending_verification'], true)) {
+            $tenantStatus = $school['status'] ?? 'aktif';
         }
 
         $periodEnd = null;
@@ -145,7 +145,8 @@ class Dashboard extends BaseController
         }
 
         $baseTs = time();
-        if (! empty($school['current_period_end']) && strtotime((string) $school['current_period_end']) > $baseTs && ($school['subscription_status'] ?? '') === 'active') {
+        $isSamePlanOrRenewal = strtolower((string) ($school['plan'] ?? '')) === strtolower((string) ($order['plan_code'] ?? ''));
+        if ($isSamePlanOrRenewal && ! empty($school['current_period_end']) && strtotime((string) $school['current_period_end']) > $baseTs && ($school['subscription_status'] ?? '') === 'active') {
             $baseTs = (int) strtotime((string) $school['current_period_end']);
         }
         $extendSpan = ($order['billing_cycle'] ?? 'monthly') === 'yearly' ? '+1 year' : '+1 month';
@@ -155,6 +156,7 @@ class Dashboard extends BaseController
         $db->transBegin();
         $db->table('subscription_orders')->where('id', $orderId)->update([
             'status'      => 'approved',
+            'paid_at'     => $order['paid_at'] ?? $now,
             'reviewed_by' => (int) session()->get('platform_user_id'),
             'reviewed_at' => $now,
             'updated_at'  => $now,

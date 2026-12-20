@@ -2,10 +2,17 @@
 
 namespace App\Controllers\Admin;
 
+use App\Libraries\ActivityAuditService;
+use App\Libraries\SubscriptionService;
+
 class ProfilSekolah extends BaseAdminController
 {
-    private const UPLOAD_SUBDIR = 'uploads/sekolah';
     private const ALLOWED_MIMES = ['image/jpeg', 'image/png', 'image/webp'];
+
+    private function uploadDir(): string
+    {
+        return WRITEPATH . 'uploads/' . $this->schoolId . '/sekolah';
+    }
 
     public function index()
     {
@@ -18,13 +25,24 @@ class ProfilSekolah extends BaseAdminController
             ->getResultArray();
         $tahunAktif = $this->getActiveTahunAjaran();
 
+        $auditLogs = [];
+        if ($this->db->tableExists('activity_audit_logs')) {
+            $auditLogs = $this->db->table('activity_audit_logs')
+                ->where('school_id', $this->schoolId)
+                ->orderBy('id', 'DESC')
+                ->limit(25)
+                ->get()
+                ->getResultArray();
+        }
+
         return view('admin/profil_sekolah/index', [
             'title'           => 'Pengaturan Dasar & Profil Sekolah',
             'activeMenu'      => 'profil-sekolah',
             'profil'          => $profil,
             'tahunAjaranList' => $tahunAjaranList,
             'tahunAktif'      => $tahunAktif,
-            'subscription'    => \App\Libraries\SubscriptionService::evaluate($profil),
+            'subscription'    => SubscriptionService::evaluate($profil),
+            'auditLogs'       => $auditLogs,
         ]);
     }
 
@@ -47,6 +65,11 @@ class ProfilSekolah extends BaseAdminController
                     'valid_email' => 'Format email sekolah tidak valid.',
                 ],
             ],
+            'latitude'              => 'permit_empty|decimal',
+            'longitude'             => 'permit_empty|decimal',
+            'radius_meter'          => 'permit_empty|is_natural_no_zero|less_than_equal_to[5000]',
+            'jam_masuk_guru'        => 'permit_empty|regex_match[/^([01]\d|2[0-3]):[0-5]\d$/]',
+            'jam_pulang_guru'       => 'permit_empty|regex_match[/^([01]\d|2[0-3]):[0-5]\d$/]',
             'login_judul_hero'      => 'permit_empty|max_length[120]',
             'login_deskripsi_hero'  => 'permit_empty|max_length[1000]',
             'login_footer'          => 'permit_empty|max_length[150]',
@@ -67,6 +90,11 @@ class ProfilSekolah extends BaseAdminController
         $alamatSekolah       = trim((string) $this->request->getPost('alamat_sekolah'));
         $noTelp              = trim((string) $this->request->getPost('no_telp'));
         $emailSekolah        = trim((string) $this->request->getPost('email_sekolah'));
+        $latRaw              = trim((string) ($this->request->getPost('latitude') ?? ''));
+        $lngRaw              = trim((string) ($this->request->getPost('longitude') ?? ''));
+        $radiusMeter         = max(25, min(5000, (int) ($this->request->getPost('radius_meter') ?: 150)));
+        $jamMasukGuru        = trim((string) ($this->request->getPost('jam_masuk_guru') ?: '07:00'));
+        $jamPulangGuru       = trim((string) ($this->request->getPost('jam_pulang_guru') ?: '15:00'));
         $loginJudulHero      = trim((string) $this->request->getPost('login_judul_hero'));
         $loginDeskripsiHero  = trim((string) $this->request->getPost('login_deskripsi_hero'));
         $loginFooter         = trim((string) $this->request->getPost('login_footer'));
@@ -83,26 +111,41 @@ class ProfilSekolah extends BaseAdminController
             return redirect()->back()->withInput()->with('error', 'Nama sekolah wajib diisi.');
         }
 
+        $lat = $latRaw !== '' ? (float) $latRaw : null;
+        $lng = $lngRaw !== '' ? (float) $lngRaw : null;
+        if (($lat !== null && ($lat < -90 || $lat > 90)) || ($lng !== null && ($lng < -180 || $lng > 180))) {
+            return redirect()->back()->withInput()->with('error', 'Koordinat Latitude (-90..90) atau Longitude (-180..180) tidak valid.');
+        }
+
         if ($tahunAjaranAktifId > 0 && ! $this->existsOwned('tahun_ajaran', $tahunAjaranAktifId)) {
             return redirect()->back()->withInput()->with('error', 'Tahun ajaran yang dipilih tidak valid untuk sekolah ini.');
         }
 
-        $logoUpload = $this->handleLogoUpload();
+        $logoUpload = $this->handleLogoUpload('logo', 'logo sekolah');
         if (! $logoUpload['ok']) {
             return redirect()->back()->withInput()->with('error', $logoUpload['message']);
+        }
+
+        $faviconUpload = $this->handleLogoUpload('favicon', 'favicon sekolah', 'fav_');
+        if (! $faviconUpload['ok']) {
+            $this->removeLogoFile($logoUpload['filename']);
+
+            return redirect()->back()->withInput()->with('error', $faviconUpload['message']);
         }
 
         $capUpload = $this->handleCapUpload();
         if (! $capUpload['ok']) {
             $this->removeLogoFile($logoUpload['filename']);
+            $this->removeLogoFile($faviconUpload['filename']);
 
             return redirect()->back()->withInput()->with('error', $capUpload['message']);
         }
 
-        $existing = $this->db->table('schools')->where('id', $this->schoolId)->get()->getRowArray();
-        $oldLogo  = $existing['logo'] ?? null;
-        $oldCap   = $existing['cap_sekolah'] ?? null;
-        $jenjang  = trim((string) $this->request->getPost('jenjang')) !== ''
+        $existing   = $this->db->table('schools')->where('id', $this->schoolId)->get()->getRowArray();
+        $oldLogo    = $existing['logo'] ?? null;
+        $oldFavicon = $existing['favicon'] ?? null;
+        $oldCap     = $existing['cap_sekolah'] ?? null;
+        $jenjang    = trim((string) $this->request->getPost('jenjang')) !== ''
             ? trim((string) $this->request->getPost('jenjang'))
             : (string) ($existing['jenjang'] ?? 'SMA');
 
@@ -113,7 +156,13 @@ class ProfilSekolah extends BaseAdminController
             'no_telp'               => $noTelp !== '' ? $noTelp : null,
             'email_sekolah'         => $emailSekolah !== '' ? $emailSekolah : null,
             'logo'                  => $logoUpload['filename'] ?? $oldLogo,
+            'favicon'               => $faviconUpload['filename'] ?? $oldFavicon,
             'cap_sekolah'           => $capUpload['filename'] ?? $oldCap,
+            'latitude'              => $lat,
+            'longitude'             => $lng,
+            'radius_meter'          => $radiusMeter,
+            'jam_masuk_guru'        => $jamMasukGuru,
+            'jam_pulang_guru'       => $jamPulangGuru,
             'warna_tema'            => $warnaTema,
             'login_judul_hero'      => $loginJudulHero !== '' ? $loginJudulHero : null,
             'login_deskripsi_hero'  => $loginDeskripsiHero !== '' ? $loginDeskripsiHero : null,
@@ -149,6 +198,7 @@ class ProfilSekolah extends BaseAdminController
         if ($this->db->transStatus() === false) {
             $this->db->transRollback();
             $this->removeLogoFile($logoUpload['filename']);
+            $this->removeLogoFile($faviconUpload['filename']);
             $this->removeLogoFile($capUpload['filename']);
 
             return redirect()->back()->withInput()->with('error', 'Gagal menyimpan profil sekolah.');
@@ -159,9 +209,26 @@ class ProfilSekolah extends BaseAdminController
         if ($logoUpload['filename'] !== null && ! empty($oldLogo) && $oldLogo !== $logoUpload['filename']) {
             $this->removeLogoFile($oldLogo);
         }
+        if ($faviconUpload['filename'] !== null && ! empty($oldFavicon) && $oldFavicon !== $faviconUpload['filename']) {
+            $this->removeLogoFile($oldFavicon);
+        }
         if ($capUpload['filename'] !== null && ! empty($oldCap) && $oldCap !== $capUpload['filename']) {
             $this->removeLogoFile($oldCap);
         }
+
+        ActivityAuditService::log(
+            $this->schoolId,
+            'profil_sekolah',
+            'schools',
+            $this->schoolId,
+            'update_profil',
+            'Memperbarui profil, branding, dan geofencing GPS sekolah (' . $namaSekolah . ')',
+            $existing ? ['nama_sekolah' => $existing['nama_sekolah'], 'latitude' => $existing['latitude'] ?? null, 'longitude' => $existing['longitude'] ?? null] : null,
+            ['nama_sekolah' => $namaSekolah, 'latitude' => $lat, 'longitude' => $lng, 'radius_meter' => $radiusMeter],
+            null,
+            null,
+            $this->db
+        );
 
         return redirect()->to(site_url('admin/profil-sekolah'))->with('success', 'Profil sekolah berhasil diperbarui.');
     }
@@ -176,15 +243,8 @@ class ProfilSekolah extends BaseAdminController
         $oldCap = (string) $existing['cap_sekolah'];
         $now    = date('Y-m-d H:i:s');
 
-        $this->db->table('schools')->where('id', $this->schoolId)->update([
-            'cap_sekolah' => null,
-            'updated_at'  => $now,
-        ]);
-        $this->db->table('profil_sekolah')->where('school_id', $this->schoolId)->update([
-            'cap_sekolah' => null,
-            'updated_at'  => $now,
-        ]);
-
+        $this->db->table('schools')->where('id', $this->schoolId)->update(['cap_sekolah' => null, 'updated_at' => $now]);
+        $this->db->table('profil_sekolah')->where('school_id', $this->schoolId)->update(['cap_sekolah' => null, 'updated_at' => $now]);
         $this->removeLogoFile($oldCap);
 
         return redirect()->to(site_url('admin/profil-sekolah'))->with('success', 'Cap sekolah (PNG) berhasil dihapus.');
@@ -200,37 +260,47 @@ class ProfilSekolah extends BaseAdminController
         $oldLogo = (string) $existing['logo'];
         $now     = date('Y-m-d H:i:s');
 
-        $this->db->table('schools')->where('id', $this->schoolId)->update([
-            'logo'       => null,
-            'updated_at' => $now,
-        ]);
-        $this->db->table('profil_sekolah')->where('school_id', $this->schoolId)->update([
-            'logo'       => null,
-            'updated_at' => $now,
-        ]);
-
+        $this->db->table('schools')->where('id', $this->schoolId)->update(['logo' => null, 'updated_at' => $now]);
+        $this->db->table('profil_sekolah')->where('school_id', $this->schoolId)->update(['logo' => null, 'updated_at' => $now]);
         $this->removeLogoFile($oldLogo);
 
         return redirect()->to(site_url('admin/profil-sekolah'))->with('success', 'Logo sekolah berhasil dihapus dan dikembalikan ke ikon bawaan.');
     }
 
+    public function deleteFavicon()
+    {
+        $existing = $this->db->table('schools')->where('id', $this->schoolId)->get()->getRowArray();
+        if (! $existing || empty($existing['favicon'])) {
+            return redirect()->to(site_url('admin/profil-sekolah'))->with('error', 'Tidak ada favicon kustom untuk dihapus.');
+        }
+
+        $oldFav = (string) $existing['favicon'];
+        $now    = date('Y-m-d H:i:s');
+
+        $this->db->table('schools')->where('id', $this->schoolId)->update(['favicon' => null, 'updated_at' => $now]);
+        $this->db->table('profil_sekolah')->where('school_id', $this->schoolId)->update(['favicon' => null, 'updated_at' => $now]);
+        $this->removeLogoFile($oldFav);
+
+        return redirect()->to(site_url('admin/profil-sekolah'))->with('success', 'Favicon kustom dihapus; browser akan memakai logo sekolah.');
+    }
+
     /**
      * @return array{ok: bool, filename: ?string, message: string}
      */
-    private function handleLogoUpload(): array
+    private function handleLogoUpload(string $fieldName = 'logo', string $label = 'logo sekolah', string $prefix = ''): array
     {
-        $file = $this->request->getFile('logo');
+        $file = $this->request->getFile($fieldName);
         if (! $file || $file->getError() === UPLOAD_ERR_NO_FILE) {
             return ['ok' => true, 'filename' => null, 'message' => ''];
         }
 
         $rules = [
-            'logo' => [
-                'rules'  => 'uploaded[logo]|max_size[logo,2048]|is_image[logo]|mime_in[logo,image/jpg,image/jpeg,image/png,image/webp]',
+            $fieldName => [
+                'rules'  => "uploaded[{$fieldName}]|max_size[{$fieldName},2048]|is_image[{$fieldName}]|mime_in[{$fieldName},image/jpg,image/jpeg,image/png,image/webp,image/x-icon,image/vnd.microsoft.icon]",
                 'errors' => [
-                    'max_size' => 'Ukuran logo sekolah maksimal 2 MB.',
-                    'is_image' => 'File logo sekolah harus berupa gambar yang valid.',
-                    'mime_in'  => 'Format logo sekolah hanya mendukung JPG, PNG, atau WEBP.',
+                    'max_size' => 'Ukuran ' . $label . ' maksimal 2 MB.',
+                    'is_image' => 'File ' . $label . ' harus berupa gambar yang valid.',
+                    'mime_in'  => 'Format ' . $label . ' hanya mendukung JPG, PNG, atau WEBP.',
                 ],
             ],
         ];
@@ -241,14 +311,14 @@ class ProfilSekolah extends BaseAdminController
             return ['ok' => false, 'filename' => null, 'message' => (string) reset($errs)];
         }
 
-        $uploadDir = WRITEPATH . self::UPLOAD_SUBDIR;
+        $uploadDir = $this->uploadDir();
         if (! is_dir($uploadDir) && ! mkdir($uploadDir, 0755, true) && ! is_dir($uploadDir)) {
-            return ['ok' => false, 'filename' => null, 'message' => 'Direktori penyimpanan logo sekolah tidak dapat dibuat.'];
+            return ['ok' => false, 'filename' => null, 'message' => 'Direktori penyimpanan ' . $label . ' tidak dapat dibuat.'];
         }
 
-        $newName = $file->getRandomName();
+        $newName = $prefix . $file->getRandomName();
         if (! $file->move($uploadDir, $newName)) {
-            return ['ok' => false, 'filename' => null, 'message' => 'Gagal menyimpan file logo sekolah.'];
+            return ['ok' => false, 'filename' => null, 'message' => 'Gagal menyimpan file ' . $label . '.'];
         }
 
         $savedPath = $uploadDir . '/' . basename($newName);
@@ -261,15 +331,13 @@ class ProfilSekolah extends BaseAdminController
         if (! in_array($realMime, self::ALLOWED_MIMES, true)) {
             @unlink($savedPath);
 
-            return ['ok' => false, 'filename' => null, 'message' => 'Konten file logo sekolah tidak valid (hanya JPG, PNG, atau WEBP).'];
+            return ['ok' => false, 'filename' => null, 'message' => 'Konten file ' . $label . ' tidak valid (hanya JPG, PNG, atau WEBP).'];
         }
 
         return ['ok' => true, 'filename' => $newName, 'message' => ''];
     }
 
     /**
-     * Validasi khusus format PNG untuk Cap / Stempel Resmi Sekolah.
-     *
      * @return array{ok: bool, filename: ?string, message: string}
      */
     private function handleCapUpload(): array
@@ -296,7 +364,7 @@ class ProfilSekolah extends BaseAdminController
             return ['ok' => false, 'filename' => null, 'message' => (string) reset($errs)];
         }
 
-        $uploadDir = WRITEPATH . self::UPLOAD_SUBDIR;
+        $uploadDir = $this->uploadDir();
         if (! is_dir($uploadDir) && ! mkdir($uploadDir, 0755, true) && ! is_dir($uploadDir)) {
             return ['ok' => false, 'filename' => null, 'message' => 'Direktori penyimpanan cap sekolah tidak dapat dibuat.'];
         }
@@ -327,9 +395,14 @@ class ProfilSekolah extends BaseAdminController
         if ($filename === null || $filename === '') {
             return;
         }
-        $safePath = WRITEPATH . self::UPLOAD_SUBDIR . '/' . basename($filename);
-        if (is_file($safePath)) {
-            @unlink($safePath);
+        $safe = basename($filename);
+        foreach ([
+            $this->uploadDir() . '/' . $safe,
+            WRITEPATH . 'uploads/sekolah/' . $safe,
+        ] as $path) {
+            if (is_file($path)) {
+                @unlink($path);
+            }
         }
     }
 }

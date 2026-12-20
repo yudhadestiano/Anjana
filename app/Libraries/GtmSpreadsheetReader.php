@@ -66,6 +66,21 @@ class GtmSpreadsheetReader
             return ['headers' => [], 'rows' => [], 'error' => 'Baris header file tidak terbaca.'];
         }
 
+        // Pastikan header kosong di tengah / duplikat tidak saling menimpa di array_combine
+        $uniqueHeaders = [];
+        $seenCounts    = [];
+        foreach ($normHeaders as $idx => $hKey) {
+            $base = $hKey !== '' ? $hKey : ('__col_empty_' . ($idx + 1));
+            if (isset($seenCounts[$base])) {
+                $seenCounts[$base]++;
+                $uniqueHeaders[] = $base . '_' . $seenCounts[$base];
+            } else {
+                $seenCounts[$base] = 1;
+                $uniqueHeaders[]   = $base;
+            }
+        }
+        $normHeaders = $uniqueHeaders;
+
         $assocRows = [];
         foreach ($matrix as $row) {
             $sliced = array_slice(array_pad($row, $headerCount, ''), 0, $headerCount);
@@ -205,6 +220,9 @@ class GtmSpreadsheetReader
                         }
                     } else {
                         $val = (string) ($cell->v ?? '');
+                        if (preg_match('/^[+-]?\d+(?:\.\d+)?E\+(\d+)$/i', $val, $em) && (int) $em[1] >= 8 && (int) $em[1] <= 18) {
+                            $val = sprintf('%.0f', (float) $val);
+                        }
                     }
 
                     $rowCells[$colIdx] = trim($val);

@@ -78,20 +78,29 @@ class Nilai extends BaseController
                 $selectedPengajaran = $pengajaranList[0];
             }
 
+            $selectedTaRow = null;
+            foreach ($tahunAjaranList as $taRow) {
+                if ((int) $taRow['id'] === $selectedTa) {
+                    $selectedTaRow = $taRow;
+                    break;
+                }
+            }
+            $isTaActiveCheck = $selectedTaRow && (int) $selectedTaRow['is_aktif'] === 1;
+
             if ($selectedPengajaran) {
                 $mapelId         = (int) $selectedPengajaran['mapel_id'];
                 $kelasId         = (int) $selectedPengajaran['kelas_id'];
                 $mapelKkm        = $selectedPengajaran['kkm'] !== null ? (int) $selectedPengajaran['kkm'] : null;
-                $effectiveConfig = $svc->getEffectiveConfig($schoolId, $mapelId, null, $mapelKkm);
+                $effectiveConfig = $svc->getEffectiveConfig($schoolId, $mapelId, null, $mapelKkm, $selectedTa);
 
-                $rawRows = $db->table('penempatan_kelas pk')
+                $rawQuery = $db->table('penempatan_kelas pk')
                     ->select(
-                        's.id as siswa_id, s.nis, s.nama as nama_siswa, n.id as nilai_id, '
+                        's.id as siswa_id, s.nis, s.nama as nama_siswa, s.status as status_siswa, n.id as nilai_id, '
                         . 'n.nilai_tugas, n.nilai_uts, n.nilai_uas, n.nilai_formatif, n.nilai_sumatif, n.nilai_proyek, '
                         . 'n.nilai_akhir, n.predikat, n.predikat_label, n.catatan, '
                         . 'n.deskripsi_keunggulan, n.deskripsi_peningkatan, n.is_lengkap, n.status_nilai'
                     )
-                    ->join('siswa s', 's.id = pk.siswa_id', 'inner')
+                    ->join('siswa s', 's.id = pk.siswa_id AND s.school_id = pk.school_id', 'inner')
                     ->join(
                         'nilai_siswa n',
                         'n.siswa_id = s.id AND n.school_id = pk.school_id AND n.tahun_ajaran_id = ' . (int) $selectedTa . ' AND n.mapel_id = ' . (int) $mapelId,
@@ -99,9 +108,13 @@ class Nilai extends BaseController
                     )
                     ->where('pk.school_id', $schoolId)
                     ->where('pk.tahun_ajaran_id', $selectedTa)
-                    ->where('pk.kelas_id', $kelasId)
-                    ->where('s.school_id', $schoolId)
-                    ->where('s.status', 'aktif')
+                    ->where('pk.kelas_id', $kelasId);
+
+                if ($isTaActiveCheck) {
+                    $rawQuery->where('s.status', 'aktif');
+                }
+
+                $rawRows = $rawQuery
                     ->orderBy('s.nama', 'ASC')
                     ->get()
                     ->getResultArray();
@@ -192,7 +205,7 @@ class Nilai extends BaseController
         $guruId  = (int) $guru['id'];
         $backUrl = site_url('guru/nilai?tahun_ajaran_id=' . $taId . '&pengajaran_id=' . $pengajaranId);
 
-        $cfg = $svc->getEffectiveConfig($schoolId, $mapelId, null, $pengajaran['kkm'] !== null ? (int) $pengajaran['kkm'] : null);
+        $cfg = $svc->getEffectiveConfig($schoolId, $mapelId, null, $pengajaran['kkm'] !== null ? (int) $pengajaran['kkm'] : null, $taId);
 
         $validRows = $db->table('penempatan_kelas')
             ->select('siswa_id')
@@ -242,27 +255,33 @@ class Nilai extends BaseController
             $catatan     = $svc->buildCombinedCatatan($keunggulan, $peningkatan, (string) ($comp['catatan'] ?? ''));
 
             $rowData = [
-                'school_id'             => $schoolId,
-                'tahun_ajaran_id'       => $taId,
-                'kelas_id'              => $kelasId,
-                'mapel_id'              => $mapelId,
-                'siswa_id'              => $siswaId,
-                'guru_id'               => $guruId,
-                'nilai_tugas'           => $norm['tugas'],
-                'nilai_uts'             => $norm['uts'],
-                'nilai_uas'             => $norm['uas'],
-                'nilai_formatif'        => $norm['formatif'],
-                'nilai_sumatif'         => $norm['sumatif'],
-                'nilai_proyek'          => $norm['proyek'],
-                'nilai_akhir'           => $calc['nilai_akhir'],
-                'predikat'              => $calc['predikat'],
-                'predikat_label'        => $calc['predikat_label'],
-                'catatan'               => $catatan,
-                'deskripsi_keunggulan'  => $keunggulan !== '' ? $keunggulan : null,
-                'deskripsi_peningkatan' => $peningkatan !== '' ? $peningkatan : null,
-                'is_lengkap'            => $calc['is_lengkap'] ? 1 : 0,
-                'status_nilai'          => 'draft',
-                'updated_at'            => $now,
+                'school_id'               => $schoolId,
+                'tahun_ajaran_id'         => $taId,
+                'kelas_id'                => $kelasId,
+                'mapel_id'                => $mapelId,
+                'siswa_id'                => $siswaId,
+                'guru_id'                 => $guruId,
+                'nilai_tugas'             => $norm['tugas'],
+                'nilai_uts'               => $norm['uts'],
+                'nilai_uas'               => $norm['uas'],
+                'nilai_formatif'          => $norm['formatif'],
+                'nilai_sumatif'           => $norm['sumatif'],
+                'nilai_proyek'            => $norm['proyek'],
+                'nilai_akhir'             => $calc['nilai_akhir'],
+                'predikat'                => $calc['predikat'],
+                'predikat_label'          => $calc['predikat_label'],
+                'snapshot_kkm'            => (int) $cfg['kkm'],
+                'snapshot_bobot_formatif' => (int) $cfg['bobot_formatif'],
+                'snapshot_bobot_sumatif'  => (int) $cfg['bobot_sumatif'],
+                'snapshot_bobot_proyek'   => (int) $cfg['bobot_proyek'],
+                'snapshot_gaya_predikat'  => (string) $cfg['gaya_predikat'],
+                'updated_by_user_id'      => $userId,
+                'catatan'                 => $catatan,
+                'deskripsi_keunggulan'    => $keunggulan !== '' ? $keunggulan : null,
+                'deskripsi_peningkatan'   => $peningkatan !== '' ? $peningkatan : null,
+                'is_lengkap'              => $calc['is_lengkap'] ? 1 : 0,
+                'status_nilai'            => 'draft',
+                'updated_at'              => $now,
             ];
 
             $existing = $db->table('nilai_siswa')
@@ -278,6 +297,19 @@ class Nilai extends BaseController
                     ->where('id', (int) $existing['id'])
                     ->where('school_id', $schoolId)
                     ->update($rowData);
+                \App\Libraries\ActivityAuditService::log(
+                    $schoolId,
+                    'akademik',
+                    'nilai_siswa',
+                    (int) $existing['id'],
+                    'update_nilai',
+                    'Guru perbarui nilai siswa #' . $siswaId . ' mapel #' . $mapelId,
+                    ['nilai_akhir' => $existing['nilai_akhir'], 'predikat' => $existing['predikat']],
+                    ['nilai_akhir' => $calc['nilai_akhir'], 'predikat' => $calc['predikat']],
+                    $userId,
+                    'guru',
+                    $db
+                );
             } else {
                 $rowData['created_at'] = $now;
                 $db->table('nilai_siswa')->insert($rowData);
@@ -418,7 +450,9 @@ class Nilai extends BaseController
         try {
             $parsed = GtmSpreadsheetReader::readAssoc($file->getTempName(), $ext, 500);
         } catch (\Throwable $e) {
-            return redirect()->to($backUrl)->with('error', 'Gagal membaca file nilai: ' . $e->getMessage());
+            log_message('error', '[Guru\\Nilai::importScores] Gagal baca file: ' . $e->getMessage());
+
+            return redirect()->to($backUrl)->with('error', 'Gagal membaca file nilai. Pastikan format .xlsx/.xls/.csv valid dan tidak rusak.');
         }
 
         $headers = $parsed['headers'] ?? [];
@@ -427,7 +461,8 @@ class Nilai extends BaseController
             return redirect()->to($backUrl)->with('error', 'File spreadsheet tidak berisi baris data.');
         }
 
-        $mapping = SpreadsheetTemplateHelper::detectColumnMapping($headers, [
+        $importCols = ['nis', 'formatif', 'sumatif', 'proyek', 'deskripsi_keunggulan', 'deskripsi_peningkatan', 'catatan'];
+        $importSyns = [
             'nis'                   => ['nis', 'nomorinduk', 'nomor_induk', 'no_induk'],
             'formatif'              => ['formatif', 'nilai_formatif', 'tugas', 'nilai_tugas'],
             'sumatif'               => ['sumatif', 'nilai_sumatif', 'uas', 'nilai_uas', 'uts', 'nilai_uts'],
@@ -435,7 +470,16 @@ class Nilai extends BaseController
             'deskripsi_keunggulan'  => ['deskripsi_keunggulan', 'keunggulan', 'capaian_unggul', 'catatan_keunggulan'],
             'deskripsi_peningkatan' => ['deskripsi_peningkatan', 'peningkatan', 'area_peningkatan', 'perlu_ditingkatkan'],
             'catatan'               => ['catatan', 'catatan_guru'],
-        ]);
+        ];
+        $detected = SpreadsheetTemplateHelper::detectColumnMapping(
+            $importCols,
+            $importSyns,
+            $headers,
+            [],
+            static fn (): bool => false,
+            'nis'
+        );
+        $mapping = $detected['mapping'];
 
         if (empty($mapping['nis'])) {
             return redirect()->to($backUrl)->with('error', 'Kolom wajib "nis" tidak ditemukan pada file unggahan. Gunakan template Excel/CSV yang tersedia.');
@@ -456,7 +500,7 @@ class Nilai extends BaseController
             $nisToSiswaId[trim((string) $cs['nis'])] = (int) $cs['id'];
         }
 
-        $cfg         = $svc->getEffectiveConfig($schoolId, $mapelId, null, $pg['kkm'] !== null ? (int) $pg['kkm'] : null);
+        $cfg         = $svc->getEffectiveConfig($schoolId, $mapelId, null, $pg['kkm'] !== null ? (int) $pg['kkm'] : null, $taId);
         $now         = date('Y-m-d H:i:s');
         $imported    = 0;
         $skipped     = 0;
@@ -493,27 +537,33 @@ class Nilai extends BaseController
             $catatan     = $svc->buildCombinedCatatan($keunggulan, $peningkatan, $manualCat);
 
             $dataRow = [
-                'school_id'             => $schoolId,
-                'tahun_ajaran_id'       => $taId,
-                'kelas_id'              => $kelasId,
-                'mapel_id'              => $mapelId,
-                'siswa_id'              => $siswaId,
-                'guru_id'               => (int) $guru['id'],
-                'nilai_tugas'           => $norm['tugas'],
-                'nilai_uts'             => $norm['uts'],
-                'nilai_uas'             => $norm['uas'],
-                'nilai_formatif'        => $norm['formatif'],
-                'nilai_sumatif'         => $norm['sumatif'],
-                'nilai_proyek'          => $norm['proyek'],
-                'nilai_akhir'           => $calc['nilai_akhir'],
-                'predikat'              => $calc['predikat'],
-                'predikat_label'        => $calc['predikat_label'],
-                'catatan'               => $catatan,
-                'deskripsi_keunggulan'  => $keunggulan !== '' ? $keunggulan : null,
-                'deskripsi_peningkatan' => $peningkatan !== '' ? $peningkatan : null,
-                'is_lengkap'            => $calc['is_lengkap'] ? 1 : 0,
-                'status_nilai'          => 'draft',
-                'updated_at'            => $now,
+                'school_id'               => $schoolId,
+                'tahun_ajaran_id'         => $taId,
+                'kelas_id'                => $kelasId,
+                'mapel_id'                => $mapelId,
+                'siswa_id'                => $siswaId,
+                'guru_id'                 => (int) $guru['id'],
+                'nilai_tugas'             => $norm['tugas'],
+                'nilai_uts'               => $norm['uts'],
+                'nilai_uas'               => $norm['uas'],
+                'nilai_formatif'          => $norm['formatif'],
+                'nilai_sumatif'           => $norm['sumatif'],
+                'nilai_proyek'            => $norm['proyek'],
+                'nilai_akhir'             => $calc['nilai_akhir'],
+                'predikat'                => $calc['predikat'],
+                'predikat_label'          => $calc['predikat_label'],
+                'snapshot_kkm'            => (int) $cfg['kkm'],
+                'snapshot_bobot_formatif' => (int) $cfg['bobot_formatif'],
+                'snapshot_bobot_sumatif'  => (int) $cfg['bobot_sumatif'],
+                'snapshot_bobot_proyek'   => (int) $cfg['bobot_proyek'],
+                'snapshot_gaya_predikat'  => (string) $cfg['gaya_predikat'],
+                'updated_by_user_id'      => $userId,
+                'catatan'                 => $catatan,
+                'deskripsi_keunggulan'    => $keunggulan !== '' ? $keunggulan : null,
+                'deskripsi_peningkatan'   => $peningkatan !== '' ? $peningkatan : null,
+                'is_lengkap'              => $calc['is_lengkap'] ? 1 : 0,
+                'status_nilai'            => 'draft',
+                'updated_at'              => $now,
             ];
 
             $existing = $db->table('nilai_siswa')
@@ -728,10 +778,24 @@ class Nilai extends BaseController
         $tanggalRaw   = trim((string) ($this->request->getGet('tanggal') ?? ''));
         $tanggalCetak = preg_match('/^\d{4}-\d{2}-\d{2}$/', $tanggalRaw) ? $tanggalRaw : date('Y-m-d');
 
-        $isWali        = $kelasAktif && (int) ($kelasAktif['wali_guru_id'] ?? 0) === (int) $guru['id'];
-        $jabatanSigner = $isWali
+        // Penandatangan rapor SELALU Wali Kelas resmi (bukan guru mapel yang mengklik tombol cetak)
+        $hasWali = $kelasAktif && ! empty($kelasAktif['wali_guru_id']);
+        $signer  = $hasWali ? [
+            'id'          => (int) $kelasAktif['wali_guru_id'],
+            'nama'        => (string) ($kelasAktif['wali_kelas'] ?? '-'),
+            'nip'         => (string) ($kelasAktif['wali_nip'] ?? '-'),
+            'ttd_digital' => $kelasAktif['wali_ttd'] ?? null,
+            'updated_at'  => $kelasAktif['wali_updated_at'] ?? null,
+        ] : [
+            'id'          => (int) $guru['id'],
+            'nama'        => (string) $guru['nama'],
+            'nip'         => (string) ($guru['nip'] ?? '-'),
+            'ttd_digital' => $guru['ttd_digital'] ?? null,
+            'updated_at'  => $guru['updated_at'] ?? null,
+        ];
+        $jabatanSigner = $hasWali
             ? 'Wali Kelas ' . ($kelasAktif['nama_kelas'] ?? '')
-            : 'Guru Penerbit (' . ($kelasAktif['nama_kelas'] ?? '') . ')';
+            : 'Wali Kelas / Penerbit (' . ($kelasAktif['nama_kelas'] ?? '') . ')';
 
         return view('rapor/cetak', [
             'rapor'         => $rapor,
@@ -741,13 +805,7 @@ class Nilai extends BaseController
             'selectedTa'    => $selectedTa,
             'nilaiList'     => $rapor['nilai_mapel'],
             'tanggalCetak'  => $tanggalCetak,
-            'signer'        => [
-                'id'          => (int) $guru['id'],
-                'nama'        => $guru['nama'],
-                'nip'         => $guru['nip'] ?? '-',
-                'ttd_digital' => $guru['ttd_digital'] ?? null,
-                'updated_at'  => $guru['updated_at'] ?? null,
-            ],
+            'signer'        => $signer,
             'jabatanSigner' => trim($jabatanSigner),
             'backUrl'       => site_url('guru/nilai?tahun_ajaran_id=' . $selectedTa),
         ]);

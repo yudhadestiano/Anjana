@@ -226,7 +226,7 @@ class Dashboard extends BaseController
         }
 
         $file      = $this->request->getFile('cv_file');
-        $uploadDir = WRITEPATH . 'uploads/guru/cv';
+        $uploadDir = WRITEPATH . 'uploads/' . $schoolId . '/guru/cv';
         if (! is_dir($uploadDir) && ! mkdir($uploadDir, 0755, true) && ! is_dir($uploadDir)) {
             return redirect()->to(site_url('guru/dashboard'))->with('error', 'Direktori penyimpanan CV tidak dapat dibuat.');
         }
@@ -272,9 +272,13 @@ class Dashboard extends BaseController
         ]);
 
         if ($oldCv !== null) {
-            $oldPath = WRITEPATH . 'uploads/guru/cv/' . basename($oldCv);
-            if (is_file($oldPath)) {
-                @unlink($oldPath);
+            foreach ([
+                WRITEPATH . 'uploads/' . $schoolId . '/guru/cv/' . basename($oldCv),
+                WRITEPATH . 'uploads/guru/cv/' . basename($oldCv),
+            ] as $oldPath) {
+                if (is_file($oldPath)) {
+                    @unlink($oldPath);
+                }
             }
         }
 
@@ -292,7 +296,7 @@ class Dashboard extends BaseController
             return redirect()->to(site_url('guru/dashboard'))->with('error', 'Profil guru tidak ditemukan.');
         }
 
-        $uploadDir = WRITEPATH . 'uploads/guru/ttd';
+        $uploadDir = WRITEPATH . 'uploads/' . $schoolId . '/guru/ttd';
         if (! is_dir($uploadDir) && ! mkdir($uploadDir, 0755, true) && ! is_dir($uploadDir)) {
             return redirect()->to(site_url('guru/dashboard'))->with('error', 'Direktori penyimpanan TTD digital tidak dapat dibuat.');
         }
@@ -386,9 +390,13 @@ class Dashboard extends BaseController
         ]);
 
         if ($oldTtd !== null) {
-            $oldPath = WRITEPATH . 'uploads/guru/ttd/' . basename($oldTtd);
-            if (is_file($oldPath)) {
-                @unlink($oldPath);
+            foreach ([
+                WRITEPATH . 'uploads/' . $schoolId . '/guru/ttd/' . basename($oldTtd),
+                WRITEPATH . 'uploads/guru/ttd/' . basename($oldTtd),
+            ] as $oldPath) {
+                if (is_file($oldPath)) {
+                    @unlink($oldPath);
+                }
             }
         }
 

@@ -23,7 +23,13 @@ class SchoolModel extends Model
         'no_telp',
         'email_sekolah',
         'logo',
+        'favicon',
         'cap_sekolah',
+        'latitude',
+        'longitude',
+        'radius_meter',
+        'jam_masuk_guru',
+        'jam_pulang_guru',
         'warna_tema',
         'login_judul_hero',
         'login_deskripsi_hero',
@@ -38,6 +44,9 @@ class SchoolModel extends Model
         'subscription_status',
         'current_period_end',
         'trial_ends_at',
+        'grace_period_days',
+        'data_retention_days',
+        'legal_consent_at',
         'email_reminder_stage',
         'last_reminder_sent_at',
         'subscription_notes',
@@ -67,7 +76,7 @@ class SchoolModel extends Model
         }
 
         $row = $this->where('slug', $slug)
-            ->where('status !=', 'suspended')
+            ->whereNotIn('status', ['suspended', 'pending_verification'])
             ->first();
 
         return is_array($row) ? $row : null;
@@ -80,7 +89,7 @@ class SchoolModel extends Model
             return null;
         }
 
-        $row = $this->where('status !=', 'suspended')
+        $row = $this->whereNotIn('status', ['suspended', 'pending_verification'])
             ->groupStart()
             ->where('UPPER(kode_sekolah)', strtoupper($clean))
             ->orWhere('LOWER(slug)', strtolower($clean))
@@ -100,7 +109,7 @@ class SchoolModel extends Model
             return null;
         }
 
-        $row = $this->where('status !=', 'suspended')
+        $row = $this->whereNotIn('status', ['suspended', 'pending_verification'])
             ->groupStart()
             ->where('LOWER(nama_sekolah)', strtolower($clean))
             ->orWhere('LOWER(slug)', strtolower($clean))
@@ -125,7 +134,7 @@ class SchoolModel extends Model
 
     public function getDefaultSchool(): ?array
     {
-        $row = $this->where('status !=', 'suspended')
+        $row = $this->whereNotIn('status', ['suspended', 'pending_verification'])
             ->orderBy('id', 'ASC')
             ->first();
 

@@ -17,17 +17,18 @@ class Nilai extends BaseAdminController
             ->get()
             ->getResultArray();
 
-        $tahunAktif = $this->getActiveTahunAjaran();
-        $selectedTa = (int) ($this->request->getGet('tahun_ajaran_id') ?? ($tahunAktif['id'] ?? ($tahunAjaranList[0]['id'] ?? 0)));
-        $kelasId    = (int) ($this->request->getGet('kelas_id') ?? 0);
-        $q          = trim((string) ($this->request->getGet('q') ?? ''));
-        $page       = max(1, (int) ($this->request->getGet('page') ?? 1));
-        $limit      = 20;
-        $offset     = ($page - 1) * $limit;
+        $tahunAktif  = $this->getActiveTahunAjaran();
+        $selectedTa  = (int) ($this->request->getGet('tahun_ajaran_id') ?? ($tahunAktif['id'] ?? ($tahunAjaranList[0]['id'] ?? 0)));
+        $isSelectedTaAktif = ($tahunAktif && (int) $tahunAktif['id'] === $selectedTa);
+        $kelasId     = (int) ($this->request->getGet('kelas_id') ?? 0);
+        $q           = trim((string) ($this->request->getGet('q') ?? ''));
+        $page        = max(1, (int) ($this->request->getGet('page') ?? 1));
+        $limit       = 20;
+        $offset      = ($page - 1) * $limit;
 
         $builder = $this->db->table('siswa s')
             ->select(
-                's.id as siswa_id, s.nis, s.nama as nama_siswa, s.updated_at, k.nama_kelas, '
+                's.id as siswa_id, s.nis, s.nama as nama_siswa, s.status as status_siswa, s.updated_at, k.nama_kelas, '
                 . 'COUNT(n.id) as jumlah_mapel, '
                 . 'SUM(CASE WHEN n.id IS NOT NULL AND n.is_lengkap = 0 THEN 1 ELSE 0 END) as jumlah_belum_lengkap, '
                 . 'AVG(n.nilai_akhir) as rata_rata, MAX(n.nilai_akhir) as nilai_tertinggi'
@@ -43,9 +44,18 @@ class Nilai extends BaseAdminController
                 'n.siswa_id = s.id AND n.school_id = s.school_id' . ($selectedTa > 0 ? ' AND n.tahun_ajaran_id = ' . (int) $selectedTa : ''),
                 'left'
             )
-            ->where('s.school_id', $this->schoolId)
-            ->where('s.status', 'aktif')
-            ->groupBy('s.id, s.nis, s.nama, s.updated_at, k.nama_kelas');
+            ->where('s.school_id', $this->schoolId);
+
+        if ($isSelectedTaAktif) {
+            $builder->where('s.status', 'aktif');
+        } else {
+            $builder->groupStart()
+                ->where('s.status', 'aktif')
+                ->orWhere('pk.id IS NOT NULL', null, false)
+                ->orWhere('n.id IS NOT NULL', null, false)
+                ->groupEnd();
+        }
+        $builder->groupBy('s.id, s.nis, s.nama, s.status, s.updated_at, k.nama_kelas');
 
         if ($kelasId > 0) {
             $builder->where('pk.kelas_id', $kelasId);
@@ -125,16 +135,28 @@ class Nilai extends BaseAdminController
         $mapelId    = (int) ($this->request->getPost('mapel_id') ?? 0);
         $backUrl    = site_url('admin/nilai' . ($selectedTa > 0 ? '?tahun_ajaran_id=' . $selectedTa : ''));
 
+        if ($selectedTa > 0 && $svc->getPeriodStatus($this->schoolId, $selectedTa)['is_locked']) {
+            return redirect()->to($backUrl)->with('error', 'Periode penilaian sedang terkunci (Final). Buka kunci periode dahulu sebelum mengubah bobot/KKTP.');
+        }
+
         if ($action === 'reset_mapel' && $mapelId > 0) {
             $svc->deleteMapelOverride($this->schoolId, $mapelId);
 
             return redirect()->to($backUrl)->with('success', 'Override bobot mata pelajaran dihapus. Kembali mengikuti standar sekolah.');
         }
 
-        $bobotFormatif = (int) ($this->request->getPost('bobot_formatif') ?? 40);
-        $bobotSumatif  = (int) ($this->request->getPost('bobot_sumatif') ?? 40);
-        $bobotProyek   = (int) ($this->request->getPost('bobot_proyek') ?? 20);
-        $kkm           = (int) ($this->request->getPost('kkm') ?? 75);
+        $fRaw = trim((string) ($this->request->getPost('bobot_formatif') ?? '40'));
+        $sRaw = trim((string) ($this->request->getPost('bobot_sumatif') ?? '40'));
+        $pRaw = trim((string) ($this->request->getPost('bobot_proyek') ?? '20'));
+        $kRaw = trim((string) ($this->request->getPost('kkm') ?? '75'));
+        if (! ctype_digit($fRaw) || ! ctype_digit($sRaw) || ! ctype_digit($pRaw) || ! ctype_digit($kRaw)) {
+            return redirect()->to($backUrl)->with('error', 'Bobot komponen dan nilai KKTP wajib berupa angka bulat.');
+        }
+
+        $bobotFormatif = (int) $fRaw;
+        $bobotSumatif  = (int) $sRaw;
+        $bobotProyek   = (int) $pRaw;
+        $kkm           = (int) $kRaw;
         $pembulatan    = (string) ($this->request->getPost('pembulatan') ?? 'bulat');
         $gayaPredikat  = (string) ($this->request->getPost('gaya_predikat') ?? 'keduanya');
 
@@ -146,12 +168,27 @@ class Nilai extends BaseAdminController
             $bobotProyek,
             $kkm,
             $pembulatan,
-            $gayaPredikat
+            $gayaPredikat,
+            $selectedTa > 0 ? $selectedTa : null
         );
 
         if (! $res['ok']) {
             return redirect()->to($backUrl)->with('error', $res['error'] ?? 'Gagal menyimpan konfigurasi bobot.');
         }
+
+        \App\Libraries\ActivityAuditService::log(
+            $this->schoolId,
+            'akademik',
+            'penilaian_konfigurasi',
+            $mapelId > 0 ? $mapelId : $selectedTa,
+            'save_config',
+            'Ubah bobot/KKTP penilaian (TA #' . $selectedTa . ', F=' . $bobotFormatif . ' S=' . $bobotSumatif . ' P=' . $bobotProyek . ' KKM=' . $kkm . ')',
+            null,
+            ['kkm' => $kkm, 'formatif' => $bobotFormatif, 'sumatif' => $bobotSumatif, 'proyek' => $bobotProyek],
+            null,
+            null,
+            $this->db
+        );
 
         $scopeText = $mapelId > 0 ? 'mata pelajaran terpilih' : 'standar default sekolah';
 
@@ -193,6 +230,13 @@ class Nilai extends BaseAdminController
 
     public function updateKkm()
     {
+        $svc        = new PenilaianService($this->db);
+        $tahunAktif = $this->getActiveTahunAjaran();
+        $selectedTa = (int) ($this->request->getPost('tahun_ajaran_id') ?? ($tahunAktif['id'] ?? 0));
+        if ($selectedTa > 0 && $svc->getPeriodStatus($this->schoolId, $selectedTa)['is_locked']) {
+            return redirect()->back()->with('error', 'Periode penilaian aktif sudah terkunci (Final). Tidak dapat mengubah master KKM.');
+        }
+
         $kkmMap    = $this->request->getPost('kkm');
         $kkmMassal = trim((string) ($this->request->getPost('kkm_massal') ?? ''));
 
@@ -459,6 +503,10 @@ class Nilai extends BaseAdminController
 
         if ($taId <= 0) {
             return redirect()->to($backUrl)->with('error', 'Pilih tahun ajaran terlebih dahulu untuk menyimpan rekap.');
+        }
+        $taRow = $this->findOwned('tahun_ajaran', $taId);
+        if (! $taRow || (int) ($taRow['is_aktif'] ?? 0) !== 1) {
+            return redirect()->to($backUrl)->with('error', 'Hanya tahun ajaran aktif yang dapat diubah rekapnya.');
         }
         if ($svc->getPeriodStatus($this->schoolId, $taId)['is_locked']) {
             return redirect()->to($backUrl)->with('error', 'Periode penilaian sedang terkunci (Final). Buka kunci periode dahulu jika ingin mengedit.');

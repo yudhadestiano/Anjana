@@ -272,15 +272,14 @@ class Ppdb extends BaseAdminController
         $paidFlag               = $this->request->getPost('is_re_registration_paid');
         $isPaid                 = $paidFlag !== null ? ($paidFlag === '1' ? 1 : 0) : ($biayaPendaftaran > 0 || $biayaDaftarUlangPosted > 0 ? 1 : 0);
 
-        $effectiveBiaya = $biayaPendaftaran > 0 ? $biayaPendaftaran : $biayaDaftarUlangPosted;
+        $effectiveDaftarUlang = $biayaDaftarUlangPosted > 0 ? $biayaDaftarUlangPosted : $biayaPendaftaran;
         if ($isPaid === 0) {
             $biayaDaftarUlang = 0.0;
         } else {
-            if ($effectiveBiaya <= 0) {
-                return ['ok' => false, 'message' => 'Isi nominal Biaya Pendaftaran lebih dari Rp 0 jika memilih status daftar ulang Berbayar.'];
+            if ($effectiveDaftarUlang <= 0) {
+                return ['ok' => false, 'message' => 'Isi nominal Biaya Daftar Ulang / Pendaftaran lebih dari Rp 0 jika memilih status Berbayar.'];
             }
-            $biayaPendaftaran = $effectiveBiaya;
-            $biayaDaftarUlang = $effectiveBiaya;
+            $biayaDaftarUlang = $effectiveDaftarUlang;
         }
 
         $payInstr = trim((string) ($this->request->getPost('re_registration_payment_instructions') ?? ''));

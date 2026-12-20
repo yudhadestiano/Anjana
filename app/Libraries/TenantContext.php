@@ -43,6 +43,9 @@ class TenantContext
 
                 return (int) $school['id'];
             }
+
+            // Jangan jatuh diam-diam ke sekolah lain (#1) bila sesi aktif merujuk ke sekolah yang nonaktif
+            return $sessSchoolId;
         }
 
         // Hanya untuk request publik (belum login), boleh baca slug ?school= untuk branding logo/halaman login
@@ -138,12 +141,15 @@ class TenantContext
     public static function dashboardPathForRole(string $role): string
     {
         return match ($role) {
-            'admin'      => site_url('admin/dashboard'),
-            'ppdb_admin' => site_url('admin/ppdb'),
-            'finance'    => site_url('finance/dashboard'),
-            'guru'       => site_url('guru/dashboard'),
-            'siswa'      => site_url('siswa/dashboard'),
-            default      => site_url('login'),
+            'admin'          => site_url('admin/dashboard'),
+            'ppdb_admin'     => site_url('admin/ppdb'),
+            'finance'        => site_url('finance/dashboard'),
+            'guru'           => site_url('guru/dashboard'),
+            'siswa'          => site_url('siswa/dashboard'),
+            'kepala_sekolah' => site_url('eksekutif/dashboard'),
+            'yayasan'        => site_url('eksekutif/dashboard'),
+            'wali_murid'     => site_url('wali/dashboard'),
+            default          => site_url('login'),
         };
     }
 

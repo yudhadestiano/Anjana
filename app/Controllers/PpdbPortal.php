@@ -83,12 +83,11 @@ class PpdbPortal extends BaseController
 
         $activePeriods = [];
         foreach ($periods as $p) {
-            if (($p['tanggal_selesai'] ?? '9999-12-31') >= $today || count($periods) === 1 || ($selectedPeriod && (int) $selectedPeriod['id'] === (int) $p['id'])) {
+            $start = (string) ($p['tanggal_mulai'] ?? '0000-01-01');
+            $end   = (string) ($p['tanggal_selesai'] ?? '9999-12-31');
+            if ($today >= $start && $today <= $end) {
                 $activePeriods[] = $p;
             }
-        }
-        if (empty($activePeriods)) {
-            $activePeriods = $periods;
         }
 
         return view('ppdb/portal_index', [
@@ -110,6 +109,7 @@ class PpdbPortal extends BaseController
         [$school] = $guard;
         $schoolId = (int) $school['id'];
 
+        $today    = date('Y-m-d');
         $periodId = (int) $this->request->getPost('period_id');
         $period   = (new PpdbPeriodModel())
             ->forSchool($schoolId)
@@ -117,14 +117,33 @@ class PpdbPortal extends BaseController
             ->where('is_aktif', 1)
             ->first();
 
-        if (! $period) {
-            return redirect()->back()->withInput()->with('error', 'Gelombang/periode PPDB tidak ditemukan atau sudah ditutup.');
+        if (! $period || $today < (string) ($period['tanggal_mulai'] ?? '0000-01-01') || $today > (string) ($period['tanggal_selesai'] ?? '9999-12-31')) {
+            return redirect()->back()->withInput()->with('error', 'Gelombang/periode PPDB belum dibuka, sudah berakhir, atau dinonaktifkan.');
+        }
+
+        if ($this->request->getPost('consent_pdp') !== '1') {
+            return redirect()->back()->withInput()->with('error', 'Orang tua / Wali wajib menyetujui pernyataan persetujuan pemrosesan data PPDB (UU PDP).');
+        }
+
+        $kuota = (int) ($period['kuota'] ?? 0);
+        if ($kuota > 0) {
+            $occupied = (new PpdbApplicantModel())
+                ->forSchool($schoolId)
+                ->where('period_id', $periodId)
+                ->whereIn('status', ['accepted', 're_registration'])
+                ->countAllResults();
+            if ($occupied >= $kuota) {
+                return redirect()->back()->withInput()->with('error', 'Kuota penerimaan gelombang PPDB ini sudah terpenuhi (' . $occupied . '/' . $kuota . ').');
+            }
         }
 
         $rules = [
             'nama_lengkap'  => 'required|min_length[2]|max_length[120]',
             'jenis_kelamin' => 'required|in_list[L,P]',
             'tanggal_lahir' => 'required|valid_date',
+            'nik'           => 'permit_empty|regex_match[/^\d{16}$/]',
+            'nisn'          => 'permit_empty|regex_match[/^\d{10}$/]',
+            'email_ortu'    => 'permit_empty|valid_email|max_length[120]',
             'nama_ortu'     => 'required|min_length[2]|max_length[120]',
             'no_hp_ortu'    => 'required|min_length[6]|max_length[25]',
         ];
@@ -141,6 +160,9 @@ class PpdbPortal extends BaseController
 
         if ($nisn !== '' && (new PpdbApplicantModel())->forSchool($schoolId)->where('period_id', $periodId)->where('nisn', $nisn)->countAllResults() > 0) {
             return redirect()->back()->withInput()->with('error', 'NISN "' . $nisn . '" sudah terdaftar pada gelombang PPDB ini.');
+        }
+        if ($nik !== '' && (new PpdbApplicantModel())->forSchool($schoolId)->where('period_id', $periodId)->where('nik', $nik)->countAllResults() > 0) {
+            return redirect()->back()->withInput()->with('error', 'NIK "' . $nik . '" sudah terdaftar pada gelombang PPDB ini.');
         }
 
         $kode  = PpdbService::generateRegistrationCode($schoolId);
@@ -173,6 +195,8 @@ class PpdbPortal extends BaseController
             'no_hp_ortu'       => trim((string) $this->request->getPost('no_hp_ortu')),
             'email_ortu'       => trim((string) $this->request->getPost('email_ortu')) ?: null,
             'pekerjaan_ortu'   => trim((string) $this->request->getPost('pekerjaan_ortu')) ?: null,
+            'consent_pdp'      => 1,
+            'consent_pdp_at'   => $now,
             'status'           => $actionMode,
             'submitted_at'     => $actionMode === 'submitted' ? $now : null,
         ]);
@@ -426,11 +450,12 @@ class PpdbPortal extends BaseController
         [$school, $sub] = $guard;
         $schoolId       = (int) $school['id'];
 
-        $kode      = strtoupper(trim((string) ($this->request->getGet('kode') ?? '')));
-        $token     = strtoupper(trim((string) ($this->request->getGet('token') ?? '')));
-        $tglLahir  = trim((string) ($this->request->getGet('tanggal_lahir') ?? ''));
-        $applicant = null;
-        $lookupErr = '';
+        $kode        = strtoupper(trim((string) ($this->request->getGet('kode') ?? '')));
+        $token       = strtoupper(trim((string) ($this->request->getGet('token') ?? '')));
+        $tglLahir    = trim((string) ($this->request->getGet('tanggal_lahir') ?? ''));
+        $applicant   = null;
+        $lookupErr   = '';
+        $hasFullAuth = false;
 
         if ($kode !== '') {
             $row = (new PpdbApplicantModel())
@@ -442,7 +467,8 @@ class PpdbPortal extends BaseController
             $validDob   = $row && $tglLahir !== '' && (string) ($row['tanggal_lahir'] ?? '') === $tglLahir;
 
             if ($row && ($validToken || $validDob)) {
-                $applicant = $row;
+                $applicant   = $row;
+                $hasFullAuth = $validToken;
             } else {
                 if ($resp = $this->recordFailedLookup()) {
                     return $resp;
@@ -452,18 +478,19 @@ class PpdbPortal extends BaseController
         }
 
         if ($applicant) {
-            return $this->renderStatusPage($school, $sub, $applicant, null, $kode, $token, $tglLahir);
+            return $this->renderStatusPage($school, $sub, $applicant, null, $kode, $hasFullAuth ? $token : '', $tglLahir, $hasFullAuth);
         }
 
         return view('ppdb/portal_status', [
-            'title'        => 'Cek Status PPDB — ' . $school['nama_sekolah'],
-            'school'       => $school,
-            'subscription' => $sub,
-            'kode'         => $kode,
-            'token'        => $token,
-            'tglLahir'     => $tglLahir,
-            'lookupErr'    => $lookupErr,
-            'applicant'    => null,
+            'title'          => 'Cek Status PPDB — ' . $school['nama_sekolah'],
+            'school'         => $school,
+            'subscription'   => $sub,
+            'kode'           => $kode,
+            'token'          => $token,
+            'tglLahir'       => $tglLahir,
+            'lookupErr'      => $lookupErr,
+            'applicant'      => null,
+            'hasFullAuth'    => false,
             'period'       => null,
             'documents'    => [],
             'logs'           => [],
@@ -479,6 +506,9 @@ class PpdbPortal extends BaseController
 
     public function submitDraft(string $slug)
     {
+        if ($resp = $this->checkRateLimitPrecheck()) {
+            return $resp;
+        }
         $guard = $this->resolveSchoolOrError($slug);
         if (! is_array($guard)) {
             return $guard;
@@ -488,6 +518,9 @@ class PpdbPortal extends BaseController
 
         $applicant = $this->findAuthorizedApplicant($schoolId);
         if (! $applicant) {
+            if ($resp = $this->recordFailedLookup()) {
+                return $resp;
+            }
             return redirect()->to(site_url('s/' . $school['slug'] . '/ppdb/status'))->with('error', 'Data pendaftar atau PIN akses tidak valid.');
         }
 
@@ -511,6 +544,9 @@ class PpdbPortal extends BaseController
 
     public function confirmReRegistration(string $slug)
     {
+        if ($resp = $this->checkRateLimitPrecheck()) {
+            return $resp;
+        }
         $guard = $this->resolveSchoolOrError($slug);
         if (! is_array($guard)) {
             return $guard;
@@ -520,6 +556,9 @@ class PpdbPortal extends BaseController
 
         $applicant = $this->findAuthorizedApplicant($schoolId);
         if (! $applicant) {
+            if ($resp = $this->recordFailedLookup()) {
+                return $resp;
+            }
             return redirect()->to(site_url('s/' . $school['slug'] . '/ppdb/status'))->with('error', 'Data pendaftar atau PIN akses tidak valid.');
         }
 
@@ -548,6 +587,9 @@ class PpdbPortal extends BaseController
 
     public function uploadDocument(string $slug)
     {
+        if ($resp = $this->checkRateLimitPrecheck()) {
+            return $resp;
+        }
         $guard = $this->resolveSchoolOrError($slug);
         if (! is_array($guard)) {
             return $guard;
@@ -557,6 +599,9 @@ class PpdbPortal extends BaseController
 
         $applicant = $this->findAuthorizedApplicant($schoolId);
         if (! $applicant) {
+            if ($resp = $this->recordFailedLookup()) {
+                return $resp;
+            }
             return redirect()->to(site_url('s/' . $school['slug'] . '/ppdb/status'))->with('error', 'Data pendaftar atau PIN akses tidak valid.');
         }
 
@@ -576,6 +621,9 @@ class PpdbPortal extends BaseController
 
     public function downloadDocument(string $slug, int $docId)
     {
+        if ($resp = $this->checkRateLimitPrecheck()) {
+            return $resp;
+        }
         $guard = $this->resolveSchoolOrError($slug);
         if (! is_array($guard)) {
             return $guard;
@@ -587,6 +635,9 @@ class PpdbPortal extends BaseController
         $token = strtoupper(trim((string) ($this->request->getGet('token') ?? '')));
         $app   = $this->verifyApplicantCredentials($schoolId, $kode, $token);
         if (! $app) {
+            if ($resp = $this->recordFailedLookup()) {
+                return $resp;
+            }
             return $this->response->setStatusCode(403)->setBody('Akses berkas PPDB ditolak.');
         }
 
@@ -595,6 +646,9 @@ class PpdbPortal extends BaseController
 
     public function uploadReRegistrationPayment(string $slug)
     {
+        if ($resp = $this->checkRateLimitPrecheck()) {
+            return $resp;
+        }
         $guard = $this->resolveSchoolOrError($slug);
         if (! is_array($guard)) {
             return $guard;
@@ -604,6 +658,9 @@ class PpdbPortal extends BaseController
 
         $applicant = $this->findAuthorizedApplicant($schoolId);
         if (! $applicant) {
+            if ($resp = $this->recordFailedLookup()) {
+                return $resp;
+            }
             return redirect()->to(site_url('s/' . $school['slug'] . '/ppdb/status'))->with('error', 'Data pendaftar atau PIN akses tidak valid.');
         }
 
@@ -628,6 +685,9 @@ class PpdbPortal extends BaseController
 
     public function downloadReRegistrationPayment(string $slug, int $paymentId)
     {
+        if ($resp = $this->checkRateLimitPrecheck()) {
+            return $resp;
+        }
         $guard = $this->resolveSchoolOrError($slug);
         if (! is_array($guard)) {
             return $guard;
@@ -639,6 +699,9 @@ class PpdbPortal extends BaseController
         $token = strtoupper(trim((string) ($this->request->getGet('token') ?? '')));
         $app   = $this->verifyApplicantCredentials($schoolId, $kode, $token);
         if (! $app) {
+            if ($resp = $this->recordFailedLookup()) {
+                return $resp;
+            }
             return $this->response->setStatusCode(403)->setBody('Akses bukti pembayaran PPDB ditolak.');
         }
 
@@ -706,7 +769,8 @@ class PpdbPortal extends BaseController
         ?string $rawMagicToken = null,
         string $kode = '',
         string $token = '',
-        string $tglLahir = ''
+        string $tglLahir = '',
+        bool $hasFullAuth = true
     ) {
         $schoolId  = (int) $school['id'];
         $period    = (new PpdbPeriodModel())->findOwned($schoolId, (int) $applicant['period_id']);
@@ -734,15 +798,17 @@ class PpdbPortal extends BaseController
             $logs[] = $lg;
         }
 
-        $magicUrl = $rawMagicToken !== null ? site_url('ppdb/status/' . $rawMagicToken) : (session()->getFlashdata('ppdb_receipt_url') ?: null);
+        $magicUrl   = $hasFullAuth ? ($rawMagicToken !== null ? site_url('ppdb/status/' . $rawMagicToken) : (session()->getFlashdata('ppdb_receipt_url') ?: null)) : null;
+        $safeToken  = $hasFullAuth ? ($token !== '' ? $token : (string) $applicant['access_token']) : '';
 
         return view('ppdb/portal_status', [
             'title'          => 'Cek Status & Bukti PPDB — ' . $school['nama_sekolah'],
             'school'         => $school,
             'subscription'   => $sub,
             'kode'           => $kode !== '' ? $kode : (string) $applicant['kode_pendaftaran'],
-            'token'          => $token !== '' ? $token : (string) $applicant['access_token'],
+            'token'          => $safeToken,
             'tglLahir'       => $tglLahir,
+            'hasFullAuth'    => $hasFullAuth,
             'lookupErr'      => '',
             'applicant'      => $applicant,
             'period'         => $period,

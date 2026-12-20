@@ -465,6 +465,19 @@ class GuruImportService
             return ['imported' => 0, 'skipped' => 0, 'errors' => []];
         }
 
+        $activeIncoming = count(array_filter($validRows, static fn ($r): bool => self::normalizeStatus((string) ($r['status'] ?? 'aktif')) === 'aktif'));
+        if ($activeIncoming > 0) {
+            $quotaCheck = SubscriptionService::checkEntityQuota($schoolId, 'guru', null, $activeIncoming);
+            if (! $quotaCheck['allowed']) {
+                return [
+                    'imported'    => 0,
+                    'skipped'     => count($validRows),
+                    'skippedRows' => $validRows,
+                    'errors'      => [$quotaCheck['message']],
+                ];
+            }
+        }
+
         $schoolPrefix = GuruCatalog::schoolNipPrefix($db, $schoolId);
         $existingRows = $db->table('guru')
             ->select('nip')
@@ -527,6 +540,7 @@ class GuruImportService
             $status     = self::normalizeStatus((string) ($row['status'] ?? 'aktif'));
 
             try {
+                $db->query('SAVEPOINT sp_import_guru');
                 $db->table('guru')->insert([
                     'school_id'           => $schoolId,
                     'user_id'             => null,
@@ -546,9 +560,15 @@ class GuruImportService
                     'updated_at'          => $now,
                 ]);
                 $imported++;
+                $db->query('RELEASE SAVEPOINT sp_import_guru');
             } catch (\Throwable $e) {
+                try {
+                    $db->query('ROLLBACK TO SAVEPOINT sp_import_guru');
+                } catch (\Throwable $ignored) {
+                }
+                log_message('error', '[GuruImportService] Gagal simpan baris: ' . $e->getMessage());
                 $skipped++;
-                $msg           = 'Gagal disimpan (' . $e->getMessage() . ').';
+                $msg           = 'Gagal disimpan (data duplikat atau melebihi batas panjang kolom).';
                 $errors[]      = 'Baris ' . ($row['row_number'] ?? '?') . ' (' . $nama . '): ' . $msg;
                 $row['errors'] = [$msg];
                 $skippedRows[] = $row;

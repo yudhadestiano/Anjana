@@ -9,8 +9,10 @@ namespace App\Controllers\Admin;
 class Staff extends BaseAdminController
 {
     private const ASSIGNABLE_ROLES = [
-        'ppdb_admin' => 'Admin PPDB (Panitia Penerimaan Siswa Baru)',
-        'finance'    => 'Staff Finance (SPP, Gaji, OPEX & CAPEX)',
+        'ppdb_admin'     => 'Admin PPDB (Panitia Penerimaan Siswa Baru)',
+        'finance'        => 'Staff Finance (SPP, Gaji, OPEX & CAPEX)',
+        'kepala_sekolah' => 'Kepala Sekolah (Monitoring & Approval Read-Only)',
+        'yayasan'        => 'Pengurus Yayasan (Monitoring Terpadu Read-Only)',
     ];
 
     public function index()
@@ -18,8 +20,8 @@ class Staff extends BaseAdminController
         $staff = $this->db->table('users')
             ->select('id, school_id, username, role, is_active, last_login, created_at')
             ->where('school_id', $this->schoolId)
-            ->whereIn('role', ['admin', 'ppdb_admin', 'finance'])
-            ->orderBy("FIELD(role, 'admin', 'ppdb_admin', 'finance')", '', false)
+            ->whereIn('role', ['admin', 'ppdb_admin', 'finance', 'kepala_sekolah', 'yayasan'])
+            ->orderBy("FIELD(role, 'admin', 'kepala_sekolah', 'yayasan', 'ppdb_admin', 'finance')", '', false)
             ->orderBy('username', 'ASC')
             ->get()
             ->getResultArray();
@@ -69,6 +71,20 @@ class Staff extends BaseAdminController
             'created_at'    => $now,
             'updated_at'    => $now,
         ]);
+        $newUserId = (int) $this->db->insertID();
+        \App\Libraries\ActivityAuditService::log(
+            $this->schoolId,
+            'staff',
+            'users',
+            $newUserId,
+            'create_staff',
+            'Tambah akun ' . $role . ': ' . $username,
+            null,
+            ['username' => $username, 'role' => $role],
+            null,
+            null,
+            $this->db
+        );
 
         return redirect()->to(site_url('admin/staff'))
             ->with('success', 'Akun "' . $username . '" dengan role ' . $role . ' berhasil ditambahkan untuk sekolah ini.');
@@ -89,6 +105,19 @@ class Staff extends BaseAdminController
                 'is_active'  => $next,
                 'updated_at' => date('Y-m-d H:i:s'),
             ]);
+        \App\Libraries\ActivityAuditService::log(
+            $this->schoolId,
+            'staff',
+            'users',
+            $id,
+            'toggle_staff',
+            'Ubah status akun ' . $target['username'] . ' -> ' . ($next === 1 ? 'aktif' : 'nonaktif'),
+            ['is_active' => (int) $target['is_active']],
+            ['is_active' => $next],
+            null,
+            null,
+            $this->db
+        );
 
         return redirect()->to(site_url('admin/staff'))
             ->with('success', 'Status akun "' . $target['username'] . '" diubah menjadi ' . ($next === 1 ? 'Aktif' : 'Nonaktif') . '.');
@@ -113,6 +142,19 @@ class Staff extends BaseAdminController
                 'password_hash' => password_hash($newPass, PASSWORD_DEFAULT),
                 'updated_at'    => date('Y-m-d H:i:s'),
             ]);
+        \App\Libraries\ActivityAuditService::log(
+            $this->schoolId,
+            'staff',
+            'users',
+            $id,
+            'reset_password_staff',
+            'Reset password akun ' . $target['username'] . ' (' . $target['role'] . ')',
+            null,
+            null,
+            null,
+            null,
+            $this->db
+        );
 
         return redirect()->to(site_url('admin/staff'))
             ->with('success', 'Password untuk akun "' . $target['username'] . '" berhasil diperbarui.');

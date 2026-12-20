@@ -129,8 +129,10 @@ $geexImg = base_url('assets/geex/img');
                                 style="width:175px; height:38px; padding:6px 8px; font-size:12px;"
                                 value="<?= ! empty($sc['current_period_end']) ? esc(date('Y-m-d\TH:i', strtotime((string) $sc['current_period_end']))) : '' ?>"
                             >
-                            <select name="status" class="form-control" style="width:auto; min-width:100px; font-size:12.5px;">
+                            <select name="status" class="form-control" style="width:auto; min-width:120px; font-size:12.5px;">
                                 <option value="aktif" <?= ($sc['status'] ?? 'aktif') === 'aktif' ? 'selected' : '' ?>>Aktif</option>
+                                <option value="trial" <?= ($sc['status'] ?? '') === 'trial' ? 'selected' : '' ?>>Trial</option>
+                                <option value="pending_verification" <?= ($sc['status'] ?? '') === 'pending_verification' ? 'selected' : '' ?>>Pending Verif</option>
                                 <option value="suspended" <?= ($sc['status'] ?? '') === 'suspended' ? 'selected' : '' ?>>Suspended</option>
                             </select>
                             <button type="submit" class="btn btn-primary btn-sm">Simpan</button>

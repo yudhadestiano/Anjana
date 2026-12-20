@@ -30,10 +30,9 @@ class RoleFilter implements FilterInterface
 
         $sessSchoolId = (int) $session->get('school_id');
 
-        // Verifikasi user, school_id sesi, dan status aktif sekolah langsung terhadap DB server
         $db   = \Config\Database::connect();
         $user = $db->table('users u')
-            ->select('u.id, u.school_id, u.role, u.is_active, sc.slug as school_slug, sc.status as school_status, sc.nama_sekolah, sc.plan, sc.paket_langganan, sc.subscription_status, sc.current_period_end, sc.subscription_notes')
+            ->select('u.id, u.school_id, u.role, u.is_active, sc.slug as school_slug, sc.status as school_status, sc.nama_sekolah, sc.plan, sc.paket_langganan, sc.subscription_status, sc.current_period_end, sc.trial_ends_at, sc.grace_period_days, sc.subscription_notes')
             ->join('schools sc', 'sc.id = u.school_id', 'inner')
             ->where('u.id', (int) $session->get('user_id'))
             ->get()
@@ -106,10 +105,22 @@ class RoleFilter implements FilterInterface
             'paket_langganan'     => $user['paket_langganan'] ?? null,
             'subscription_status' => $user['subscription_status'] ?? null,
             'current_period_end'  => $user['current_period_end'] ?? null,
+            'trial_ends_at'       => $user['trial_ends_at'] ?? null,
+            'grace_period_days'   => $user['grace_period_days'] ?? null,
             'subscription_notes'  => $user['subscription_notes'] ?? null,
         ]);
 
+        $uriPath          = trim(strtolower($request->getUri()->getPath()), '/');
+        $method           = strtoupper($request->getMethod());
+        $isAdminBilling   = ($role === 'admin' && (str_contains($uriPath, 'admin/langganan') || str_contains($uriPath, 'admin/ekspor')));
+        $isSafeReadMethod = in_array($method, ['GET', 'HEAD'], true);
+
+        // Saat expired penuh (lewat grace period), Admin tetap diizinkan masuk ke Paket & Langganan / Ekspor Data (P0-2)
         if ($subscription['is_blocked']) {
+            if ($isAdminBilling) {
+                return null;
+            }
+
             if ($request->isAJAX()) {
                 return service('response')
                     ->setStatusCode(403)
@@ -129,9 +140,25 @@ class RoleFilter implements FilterInterface
                 ->setStatusCode(403)
                 ->setBody(view('errors/subscription_expired', [
                     'schoolName'   => (string) ($user['nama_sekolah'] ?? 'Sekolah'),
+                    'school'       => $user,
                     'role'         => $role,
                     'subscription' => $subscription,
                 ]));
+        }
+
+        // Selama Masa Tenggang Read-Only, hanya baca (GET) & proses langganan/ekspor Admin yang diizinkan
+        if (! empty($subscription['is_grace_readonly']) && ! $isSafeReadMethod && ! $isAdminBilling) {
+            if ($request->isAJAX()) {
+                return service('response')
+                    ->setStatusCode(403)
+                    ->setJSON([
+                        'status'  => 'error',
+                        'code'    => 'SUBSCRIPTION_GRACE_READONLY',
+                        'message' => $subscription['block_reason'],
+                    ]);
+            }
+
+            return redirect()->back()->with('error', 'Mode Masa Tenggang (Read-Only): perubahan data ditangguhkan sementara hingga paket diperpanjang di menu Paket & Langganan.');
         }
 
         return null;

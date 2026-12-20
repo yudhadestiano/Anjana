@@ -12,8 +12,8 @@ $profil       = profil_sekolah();
     <meta name="csrf-token" content="<?= esc(csrf_hash()) ?>">
     <meta name="csrf-header" content="<?= esc(csrf_header()) ?>">
     <title><?= esc($title ?? 'Sistem Sekolah') ?> — <?= esc($profil['nama_sekolah']) ?></title>
-    <link rel="icon" href="<?= esc(sekolah_logo_url()) ?>">
-    <link rel="shortcut icon" href="<?= esc(sekolah_logo_url()) ?>">
+    <link rel="icon" href="<?= esc(sekolah_favicon_url()) ?>">
+    <link rel="shortcut icon" href="<?= esc(sekolah_favicon_url()) ?>">
     <link rel="apple-touch-icon" href="<?= esc(sekolah_logo_url()) ?>">
     <link href="https://fonts.googleapis.com/css2?family=Jost:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@iconscout/unicons@4.0.8/css/line.min.css">
@@ -22,7 +22,7 @@ $profil       = profil_sekolah();
     <link rel="stylesheet" href="<?= base_url('assets/css/app.css') ?>?v=<?= @filemtime(FCPATH . 'assets/css/app.css') ?: '1' ?>">
     <link rel="stylesheet" href="<?= $geex ?>/css/anjana-geex.css?v=<?= @filemtime(FCPATH . 'assets/geex/css/anjana-geex.css') ?: '1' ?>">
     <?php if (session()->get('role') === 'admin'): ?>
-        <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/driver.js@1.3.1/dist/driver.css">
+        <link rel="stylesheet" href="<?= base_url('assets/vendor/driverjs/driver.css') ?>?v=1.3.1">
     <?php endif; ?>
     <?= $this->renderSection('styles') ?>
 </head>
@@ -94,7 +94,7 @@ $profil       = profil_sekolah();
 <script src="<?= $geex ?>/vendor/js/bootstrap/bootstrap.min.js"></script>
 <script src="<?= base_url('assets/js/app.js') ?>?v=<?= @filemtime(FCPATH . 'assets/js/app.js') ?: '1' ?>"></script>
 <?php if (session()->get('role') === 'admin'): ?>
-    <script src="https://cdn.jsdelivr.net/npm/driver.js@1.3.1/dist/driver.js.iife.js"></script>
+    <script src="<?= base_url('assets/vendor/driverjs/driver.js.iife.js') ?>?v=1.3.1"></script>
 <?php endif; ?>
 <?= $this->renderSection('scripts') ?>
 </body>

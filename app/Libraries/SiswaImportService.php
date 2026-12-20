@@ -299,6 +299,44 @@ class SiswaImportService
             }
         }
 
+        // Format tahun 2 digit (mis. 14/05/12 -> 2012-05-14 atau 14/05/98 -> 1998-05-14)
+        if (preg_match('/^(\d{1,2})[-\/](\d{1,2})[-\/](\d{2})$/', $val, $m) === 1) {
+            $d  = (int) $m[1];
+            $mo = (int) $m[2];
+            $yy = (int) $m[3];
+            $y  = $yy <= (int) date('y') ? (2000 + $yy) : (1900 + $yy);
+            if (checkdate($mo, $d, $y)) {
+                return ['value' => sprintf('%04d-%02d-%02d', $y, $mo, $d), 'valid' => true];
+            }
+        }
+
+        // Format nama bulan Indonesia / Inggris (mis. 14 Mei 2012 atau 14-Agu-2012)
+        if (preg_match('/^(\d{1,2})[\s\-\/]+([a-zA-Z]+)[\s\-\/]+(\d{4})$/u', $val, $m) === 1) {
+            $monthMap = [
+                'januari' => 1, 'jan' => 1, 'january' => 1,
+                'februari' => 2, 'feb' => 2, 'february' => 2, 'pebruari' => 2,
+                'maret' => 3, 'mar' => 3, 'march' => 3,
+                'april' => 4, 'apr' => 4,
+                'mei' => 5, 'may' => 5,
+                'juni' => 6, 'jun' => 6, 'june' => 6,
+                'juli' => 7, 'jul' => 7, 'july' => 7,
+                'agustus' => 8, 'agu' => 8, 'ags' => 8, 'aug' => 8, 'august' => 8,
+                'september' => 9, 'sep' => 9, 'sept' => 9,
+                'oktober' => 10, 'okt' => 10, 'oct' => 10, 'october' => 10,
+                'november' => 11, 'nov' => 11, 'nopember' => 11,
+                'desember' => 12, 'des' => 12, 'dec' => 12, 'december' => 12,
+            ];
+            $moKey = strtolower($m[2]);
+            if (isset($monthMap[$moKey])) {
+                $d  = (int) $m[1];
+                $mo = $monthMap[$moKey];
+                $y  = (int) $m[3];
+                if (checkdate($mo, $d, $y)) {
+                    return ['value' => sprintf('%04d-%02d-%02d', $y, $mo, $d), 'valid' => true];
+                }
+            }
+        }
+
         return ['value' => $val, 'valid' => false];
     }
 
@@ -569,11 +607,11 @@ class SiswaImportService
             }
 
             $nameClassKey = self::normalizePersonName($nama) . '::' . self::normalizeClassKey($kelasRaw);
-            if ($nama !== '' && isset($seenNameClass[$nameClassKey])) {
-                $errors[] = 'Duplikat siswa "' . $nama . '"' . ($kelasRaw !== '' ? ' di kelas ' . $kelasRaw : '') . '.';
+            if ($nama !== '' && $nisInput === '' && $nisnInput === '' && $kelasRaw !== '' && isset($seenNameClass[$nameClassKey])) {
+                $errors[] = 'Duplikat siswa "' . $nama . '" di kelas ' . $kelasRaw . ' (isi NIS/NISN bila memang siswa berbeda).';
             }
 
-            if ($errors === [] && $quotaRemaining !== null && count($validRows) >= $quotaRemaining) {
+            if ($errors === [] && $status === 'aktif' && $quotaRemaining !== null && count(array_filter($validRows, static fn ($r): bool => ($r['status'] ?? 'aktif') === 'aktif')) >= $quotaRemaining) {
                 $errors[] = 'Melebihi batas kuota paket siswa aktif (' . $quotaInfo['limit'] . ' siswa).';
                 $quotaExceededCount++;
             }
@@ -666,6 +704,20 @@ class SiswaImportService
     ): array {
         if ($validRows === []) {
             return ['imported' => 0, 'skipped' => 0, 'classesCreated' => 0, 'errors' => []];
+        }
+
+        $activeIncoming = count(array_filter($validRows, static fn ($r): bool => self::normalizeStatus((string) ($r['status'] ?? 'aktif')) === 'aktif'));
+        if ($activeIncoming > 0) {
+            $quotaCheck = SubscriptionService::checkEntityQuota($schoolId, 'siswa', null, $activeIncoming);
+            if (! $quotaCheck['allowed']) {
+                return [
+                    'imported'       => 0,
+                    'skipped'        => count($validRows),
+                    'skippedRows'    => $validRows,
+                    'classesCreated' => 0,
+                    'errors'         => [$quotaCheck['message']],
+                ];
+            }
         }
 
         $taId          = $tahunAktif ? (int) $tahunAktif['id'] : 0;
@@ -768,6 +820,7 @@ class SiswaImportService
             $status    = self::normalizeStatus((string) ($row['status'] ?? 'aktif'));
 
             try {
+                $db->query('SAVEPOINT sp_import_siswa');
                 $db->table('siswa')->insert([
                     'school_id'     => $schoolId,
                     'user_id'       => null,
@@ -812,9 +865,15 @@ class SiswaImportService
                         }
                     }
                 }
+                $db->query('RELEASE SAVEPOINT sp_import_siswa');
             } catch (\Throwable $e) {
+                try {
+                    $db->query('ROLLBACK TO SAVEPOINT sp_import_siswa');
+                } catch (\Throwable $ignored) {
+                }
+                log_message('error', '[SiswaImportService] Gagal simpan baris: ' . $e->getMessage());
                 $skipped++;
-                $msg           = 'Gagal disimpan (' . $e->getMessage() . ').';
+                $msg           = 'Gagal disimpan (data duplikat atau melebihi batas panjang kolom).';
                 $errors[]      = 'Baris ' . ($row['row_number'] ?? '?') . ' (' . $nama . '): ' . $msg;
                 $row['errors'] = [$msg];
                 $skippedRows[] = $row;

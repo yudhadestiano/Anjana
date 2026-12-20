@@ -158,6 +158,20 @@ class Pengeluaran extends BaseFinanceController
         $payload['updated_at'] = date('Y-m-d H:i:s');
         $this->db->table('pengeluaran_sekolah')->where('id', $id)->where('school_id', $this->schoolId)->update($payload);
 
+        \App\Libraries\ActivityAuditService::log(
+            $this->schoolId,
+            'finance',
+            'pengeluaran_sekolah',
+            $id,
+            'update_pengeluaran',
+            'Memperbarui transaksi pengeluaran ' . $existing['kode_pengeluaran'],
+            ['judul' => $existing['judul'], 'nominal' => $existing['nominal']],
+            ['judul' => $payload['judul'], 'nominal' => $payload['nominal']],
+            null,
+            null,
+            $this->db
+        );
+
         return redirect()->to(site_url('finance/pengeluaran'))->with('success', 'Data pengeluaran berhasil diperbarui.');
     }
 
@@ -172,6 +186,20 @@ class Pengeluaran extends BaseFinanceController
             'status'     => 'batal',
             'updated_at' => date('Y-m-d H:i:s'),
         ]);
+
+        \App\Libraries\ActivityAuditService::log(
+            $this->schoolId,
+            'finance',
+            'pengeluaran_sekolah',
+            $id,
+            'cancel_pengeluaran',
+            'Membatalkan pengeluaran ' . $existing['kode_pengeluaran'],
+            ['status' => $existing['status'], 'nominal' => $existing['nominal']],
+            ['status' => 'batal'],
+            null,
+            null,
+            $this->db
+        );
 
         return redirect()->to(site_url('finance/pengeluaran'))
             ->with('success', 'Transaksi pengeluaran ' . $existing['kode_pengeluaran'] . ' berhasil dibatalkan.');

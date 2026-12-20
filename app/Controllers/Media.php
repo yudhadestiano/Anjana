@@ -103,9 +103,9 @@ class Media extends BaseController
         }
 
         $logoName = ! empty($row['logo']) ? basename((string) $row['logo']) : '';
-        $filePath = WRITEPATH . 'uploads/sekolah/' . $logoName;
+        $filePath = $logoName !== '' ? resolve_tenant_upload_path($schoolId, 'sekolah', $logoName) : null;
 
-        if ($logoName !== '' && is_file($filePath)) {
+        if ($filePath !== null && is_file($filePath)) {
             $mime = $this->detectMime($filePath);
             if (in_array($mime, self::IMAGE_MIMES, true)) {
                 return $this->response
@@ -139,6 +139,38 @@ class Media extends BaseController
             ->setBody($svg);
     }
 
+    public function sekolahFavicon()
+    {
+        $db       = \Config\Database::connect();
+        $schoolId = $this->currentSchoolId();
+        $row      = null;
+
+        try {
+            $row = $db->table('schools')->select('favicon')->where('id', $schoolId)->get()->getRowArray();
+            if (! $row || empty($row['favicon'])) {
+                $row = $db->table('profil_sekolah')->select('favicon')->where('school_id', $schoolId)->get()->getRowArray();
+            }
+        } catch (\Throwable $e) {
+            $row = null;
+        }
+
+        $favName  = ! empty($row['favicon']) ? basename((string) $row['favicon']) : '';
+        $filePath = $favName !== '' ? resolve_tenant_upload_path($schoolId, 'sekolah', $favName) : null;
+
+        if ($filePath !== null && is_file($filePath)) {
+            $mime = $this->detectMime($filePath);
+            if (in_array($mime, array_merge(self::IMAGE_MIMES, ['image/x-icon', 'image/vnd.microsoft.icon']), true)) {
+                return $this->response
+                    ->setHeader('Content-Type', $mime)
+                    ->setHeader('X-Content-Type-Options', 'nosniff')
+                    ->setHeader('Cache-Control', 'public, max-age=3600')
+                    ->setBody((string) file_get_contents($filePath));
+            }
+        }
+
+        return $this->sekolahLogo();
+    }
+
     public function sekolahCap()
     {
         $db       = \Config\Database::connect();
@@ -163,9 +195,9 @@ class Media extends BaseController
         }
 
         $capName  = ! empty($row['cap_sekolah']) ? basename((string) $row['cap_sekolah']) : '';
-        $filePath = WRITEPATH . 'uploads/sekolah/' . $capName;
+        $filePath = $capName !== '' ? resolve_tenant_upload_path($schoolId, 'sekolah', $capName) : null;
 
-        if ($capName === '' || ! is_file($filePath)) {
+        if ($capName === '' || $filePath === null || ! is_file($filePath)) {
             return $this->response->setStatusCode(404)->setBody('Cap sekolah belum diunggah.');
         }
 
@@ -203,8 +235,8 @@ class Media extends BaseController
         }
 
         $safeName = basename((string) $guru['ttd_digital']);
-        $filePath = WRITEPATH . 'uploads/guru/ttd/' . $safeName;
-        if (! is_file($filePath)) {
+        $filePath = resolve_tenant_upload_path($schoolId, 'guru/ttd', $safeName);
+        if ($filePath === null || ! is_file($filePath)) {
             return $this->response->setStatusCode(404)->setBody('Tanda tangan digital tidak ditemukan.');
         }
 
@@ -242,8 +274,8 @@ class Media extends BaseController
         }
 
         $safeName = basename((string) $guru['cv_file']);
-        $filePath = WRITEPATH . 'uploads/guru/cv/' . $safeName;
-        if (! is_file($filePath)) {
+        $filePath = resolve_tenant_upload_path($schoolId, 'guru/cv', $safeName);
+        if ($filePath === null || ! is_file($filePath)) {
             return $this->response->setStatusCode(404)->setBody('Berkas CV tidak ditemukan.');
         }
 
@@ -291,9 +323,10 @@ class Media extends BaseController
         }
 
         $fotoName = ! empty($row['foto']) ? basename((string) $row['foto']) : '';
-        $filePath = WRITEPATH . $subDir . '/' . $fotoName;
+        $relDir   = preg_replace('#^uploads/#', '', trim($subDir, '/')) ?? $subDir;
+        $filePath = $fotoName !== '' ? resolve_tenant_upload_path($schoolId, $relDir, $fotoName) : null;
 
-        if ($fotoName !== '' && is_file($filePath)) {
+        if ($filePath !== null && is_file($filePath)) {
             $mime = $this->detectMime($filePath);
             if (in_array($mime, self::IMAGE_MIMES, true)) {
                 return $this->response

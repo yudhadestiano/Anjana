@@ -103,6 +103,26 @@
                     </div>
                 <?php endif; ?>
             </div>
+
+            <hr style="border:none; border-top:1px solid var(--border); margin:16px 0;">
+            <div style="text-align:center;">
+                <strong style="font-size:13px; display:block; margin-bottom:8px;">Favicon Tab Browser</strong>
+                <?php if (! empty($profil['favicon'])): ?>
+                    <div style="display:inline-flex; align-items:center; justify-content:center; width:64px; height:64px; border-radius:12px; border:1px dashed var(--border); background:var(--surface-subtle); padding:6px; margin-bottom:8px;">
+                        <img src="<?= esc(sekolah_favicon_url()) ?>" alt="Favicon" style="max-width:100%; max-height:100%; object-fit:contain;">
+                    </div>
+                    <form method="post" action="<?= site_url('admin/profil-sekolah/hapus-favicon') ?>" style="margin-top:6px;">
+                        <?= csrf_field() ?>
+                        <button type="submit" class="btn btn-outline-danger btn-sm btn-block" onclick="return confirm('Hapus favicon kustom dan pakai logo sekolah?')">
+                            Hapus Favicon Kustom
+                        </button>
+                    </form>
+                <?php else: ?>
+                    <div style="padding:10px; border:1px dashed var(--border); border-radius:12px; color:var(--text-muted); font-size:12px;">
+                        Mengikuti Logo Sekolah. Anda bisa unggah ikon persegi khusus di form.
+                    </div>
+                <?php endif; ?>
+            </div>
         </div>
     </div>
 
@@ -211,6 +231,17 @@
                         <small style="color:var(--text-muted);">Disarankan rasio persegi (1:1). SVG diblokir demi keamanan.</small>
                     </div>
                     <div class="form-group">
+                        <label for="favicon">Upload Favicon Tab Browser (Opsional, JPG/PNG/WEBP)</label>
+                        <input
+                            type="file"
+                            id="favicon"
+                            name="favicon"
+                            class="form-control"
+                            accept="image/jpeg,image/png,image/webp"
+                        >
+                        <small style="color:var(--text-muted);">Ikon kecil di tab browser sekolah Anda.</small>
+                    </div>
+                    <div class="form-group">
                         <label for="cap_sekolah">Upload / Ganti Cap Sekolah (Wajib PNG, maks. 2 MB)</label>
                         <input
                             type="file"
@@ -220,6 +251,37 @@
                             accept="image/png,.png"
                         >
                         <small style="color:var(--text-muted);">Gunakan file <strong>.png</strong> berlatar transparan agar stempel tercetak rapi di rekap nilai.</small>
+                    </div>
+                </div>
+
+                <hr style="border:none; border-top:1px solid var(--border); margin:20px 0;">
+                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+                    <div>
+                        <h4 style="margin:0 0 4px; font-size:15px;">Geofencing GPS &amp; Jam Presensi Guru</h4>
+                        <p style="margin:0; font-size:12.5px; color:var(--text-muted);">Titik pusat koordinat &amp; radius (meter) digunakan untuk validasi presensi lokasi guru di sekolah.</p>
+                    </div>
+                    <button type="button" id="btnPickCurrentGps" class="btn btn-secondary btn-sm">Gunakan Lokasi Browser Sekarang</button>
+                </div>
+                <div class="form-row">
+                    <div class="form-group">
+                        <label for="latitude">Latitude Sekolah</label>
+                        <input type="text" id="latitude" name="latitude" class="form-control" value="<?= esc(old('latitude', $profil['latitude'] ?? '')) ?>" placeholder="-6.2000000">
+                    </div>
+                    <div class="form-group">
+                        <label for="longitude">Longitude Sekolah</label>
+                        <input type="text" id="longitude" name="longitude" class="form-control" value="<?= esc(old('longitude', $profil['longitude'] ?? '')) ?>" placeholder="106.8166667">
+                    </div>
+                    <div class="form-group">
+                        <label for="radius_meter">Radius Geofence (meter)</label>
+                        <input type="number" id="radius_meter" name="radius_meter" class="form-control" min="25" max="5000" value="<?= esc(old('radius_meter', $profil['radius_meter'] ?? 150)) ?>">
+                    </div>
+                    <div class="form-group">
+                        <label for="jam_masuk_guru">Batas Jam Masuk</label>
+                        <input type="time" id="jam_masuk_guru" name="jam_masuk_guru" class="form-control" value="<?= esc(old('jam_masuk_guru', $profil['jam_masuk_guru'] ?? '07:00')) ?>">
+                    </div>
+                    <div class="form-group">
+                        <label for="jam_pulang_guru">Jam Pulang Normal</label>
+                        <input type="time" id="jam_pulang_guru" name="jam_pulang_guru" class="form-control" value="<?= esc(old('jam_pulang_guru', $profil['jam_pulang_guru'] ?? '15:00')) ?>">
                     </div>
                 </div>
 
@@ -378,6 +440,28 @@ document.addEventListener('DOMContentLoaded', function () {
             }
         });
     });
+
+    var gpsBtn = document.getElementById('btnPickCurrentGps');
+    if (gpsBtn) {
+        gpsBtn.addEventListener('click', function () {
+            if (!navigator.geolocation) {
+                alert('Browser Anda tidak mendukung Geolocation.');
+                return;
+            }
+            gpsBtn.disabled = true;
+            gpsBtn.textContent = 'Mengambil koordinat...';
+            navigator.geolocation.getCurrentPosition(function (pos) {
+                document.getElementById('latitude').value = pos.coords.latitude.toFixed(7);
+                document.getElementById('longitude').value = pos.coords.longitude.toFixed(7);
+                gpsBtn.disabled = false;
+                gpsBtn.textContent = 'Gunakan Lokasi Browser Sekarang';
+            }, function (err) {
+                alert('Gagal membaca lokasi GPS: ' + err.message);
+                gpsBtn.disabled = false;
+                gpsBtn.textContent = 'Gunakan Lokasi Browser Sekarang';
+            }, { enableHighAccuracy: true, timeout: 10000 });
+        });
+    }
 });
 </script>
 <?= $this->endSection() ?>

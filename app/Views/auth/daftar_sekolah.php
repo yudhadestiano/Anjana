@@ -1322,6 +1322,15 @@ if (! $selectedPlanObj && ! empty($plans)) {
                             </div>
                         </div>
 
+                        <div style="margin:14px 0 6px; padding:12px 14px; border-radius:12px; background:#F8FAFC; border:1px solid #CBD5E1; font-size:13px; color:#334155;">
+                            <label style="display:flex; align-items:flex-start; gap:10px; cursor:pointer; margin:0; font-weight:500;">
+                                <input type="checkbox" name="consent_pdp" value="1" required style="margin-top:3px; width:16px; height:16px; flex-shrink:0;">
+                                <span>
+                                    Saya mewakili pihak sekolah menyetujui <a href="<?= site_url('syarat-ketentuan') ?>" target="_blank" style="color:#4F46E5; font-weight:700;">Syarat &amp; Ketentuan Layanan (DPA)</a> dan <a href="<?= site_url('privasi') ?>" target="_blank" style="color:#4F46E5; font-weight:700;">Kebijakan Privasi UU PDP</a> Anjana SaaS.
+                                </span>
+                            </label>
+                        </div>
+
                         <div class="ob-btn-row">
                             <button type="button" class="ob-btn-secondary" data-prev-step="2">&larr; Kembali</button>
                             <button type="submit" class="ob-btn-primary">Daftarkan &amp; Kirim Email Verifikasi &rarr;</button>

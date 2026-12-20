@@ -989,6 +989,12 @@ document.addEventListener('DOMContentLoaded', () => {
         driverObj.drive();
     };
 
+    document.addEventListener('click', function (ev) {
+        if (ev.target && ev.target.closest && ev.target.closest('.anj-tour-action-btn')) {
+            markTourCompleted();
+        }
+    });
+
     document.addEventListener('DOMContentLoaded', function () {
         var replayBtn = document.getElementById('btnAnjanaTour');
         if (replayBtn) {

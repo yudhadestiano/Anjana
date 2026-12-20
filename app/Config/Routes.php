@@ -35,11 +35,15 @@ $routes->get('daftar-sekolah/menunggu-verifikasi', 'Onboarding::pendingVerificat
 $routes->post('daftar-sekolah/kirim-ulang-verifikasi', 'Onboarding::resendVerification');
 $routes->get('auth/verify', 'Auth::verify');
 $routes->match(['get', 'post'], 'logout', 'Auth::logout');
+$routes->get('privasi', 'Legal::privacy');
+$routes->get('syarat-ketentuan', 'Legal::terms');
+$routes->post('payment/webhook/subscription', 'Admin\Langganan::webhook');
 
 // Media Foto & Berkas Aman (anti-IDOR di Controller)
 $routes->get('media/sekolah/logo', 'Media::sekolahLogo');
-$routes->get('media/sekolah/cap', 'Media::sekolahCap', ['filter' => 'role:admin,guru,siswa']);
-$routes->get('favicon.ico', 'Media::sekolahLogo');
+$routes->get('media/sekolah/favicon', 'Media::sekolahFavicon');
+$routes->get('media/sekolah/cap', 'Media::sekolahCap', ['filter' => 'role:admin,guru,siswa,finance,ppdb_admin,kepala_sekolah,yayasan']);
+$routes->get('favicon.ico', 'Media::sekolahFavicon');
 $routes->get('media/siswa/(:num)', 'Media::siswaFoto/$1', ['filter' => 'role:admin,guru,siswa']);
 $routes->get('media/guru/foto/(:num)', 'Media::guruFoto/$1', ['filter' => 'role:admin,guru,finance']);
 $routes->get('media/guru/cv/(:num)', 'Media::guruCv/$1', ['filter' => 'role:admin,guru']);
@@ -56,9 +60,14 @@ $routes->group('admin', ['filter' => 'role:admin'], static function (RouteCollec
     $routes->get('profil-sekolah', 'Admin\ProfilSekolah::index');
     $routes->post('profil-sekolah/update', 'Admin\ProfilSekolah::update');
     $routes->post('profil-sekolah/hapus-logo', 'Admin\ProfilSekolah::deleteLogo');
+    $routes->post('profil-sekolah/hapus-favicon', 'Admin\ProfilSekolah::deleteFavicon');
     $routes->post('profil-sekolah/hapus-cap', 'Admin\ProfilSekolah::deleteCap');
     $routes->get('langganan', 'Admin\Langganan::index');
     $routes->post('langganan/request', 'Admin\Langganan::requestUpgrade');
+    $routes->post('langganan/bayar/(:num)', 'Admin\Langganan::payInstant/$1');
+    $routes->post('langganan/upload-bukti/(:num)', 'Admin\Langganan::uploadProof/$1');
+    $routes->post('langganan/batal/(:num)', 'Admin\Langganan::cancelOrder/$1');
+    $routes->post('langganan/berhenti', 'Admin\Langganan::cancelSubscription');
 
     // Manajemen Akun Staff & Panitia PPDB (Role: admin saja)
     $routes->get('staff', 'Admin\Staff::index');
@@ -66,11 +75,12 @@ $routes->group('admin', ['filter' => 'role:admin'], static function (RouteCollec
     $routes->post('staff/toggle/(:num)', 'Admin\Staff::toggle/$1');
     $routes->post('staff/reset-password/(:num)', 'Admin\Staff::resetPassword/$1');
 
-    // Tahun Ajaran
+    // Tahun Ajaran & Kenaikan Kelas
     $routes->get('tahun-ajaran', 'Admin\TahunAjaran::index');
     $routes->post('tahun-ajaran/store', 'Admin\TahunAjaran::store');
     $routes->post('tahun-ajaran/update/(:num)', 'Admin\TahunAjaran::update/$1');
     $routes->post('tahun-ajaran/activate/(:num)', 'Admin\TahunAjaran::activate/$1');
+    $routes->post('tahun-ajaran/promote', 'Admin\TahunAjaran::promoteMassal');
 
     // Kelas
     $routes->get('kelas', 'Admin\Kelas::index');
@@ -116,6 +126,7 @@ $routes->group('admin', ['filter' => 'role:admin'], static function (RouteCollec
     $routes->post('siswa/hapus-foto/(:num)', 'Admin\Siswa::deleteFoto/$1');
     $routes->post('siswa/toggle-status/(:num)', 'Admin\Siswa::toggleStatus/$1');
     $routes->post('siswa/akun/(:num)', 'Admin\Siswa::manageAccount/$1');
+    $routes->post('siswa/akun-wali/(:num)', 'Admin\Siswa::manageWaliAccount/$1');
 
     // Akademik: Penugasan Guru Mapel & Rekap Nilai
     $routes->get('pengajaran', 'Admin\Pengajaran::index');
@@ -206,6 +217,29 @@ $routes->group('guru', ['filter' => 'role:guru'], static function (RouteCollecti
     $routes->get('nilai/wali-kelas', 'Guru\Nilai::waliKelas');
     $routes->post('nilai/wali-kelas/simpan', 'Guru\Nilai::saveWaliKelas');
     $routes->get('nilai/cetak/(:num)', 'Guru\Nilai::cetakSiswa/$1');
+    $routes->get('presensi', 'Guru\Presensi::index');
+    $routes->post('presensi/clock', 'Guru\Presensi::clock');
+    $routes->post('presensi/izin', 'Guru\Presensi::requestLeave');
+});
+
+// Presensi Guru & Ekspor Backup (Admin, Kepala Sekolah, & Yayasan)
+$routes->group('admin', ['filter' => 'role:admin,kepala_sekolah,yayasan'], static function (RouteCollection $routes) {
+    $routes->get('presensi-guru', 'Admin\Presensi::index');
+    $routes->post('presensi-guru/izin/(:num)', 'Admin\Presensi::reviewLeave/$1');
+    $routes->get('ekspor', 'Admin\Ekspor::index');
+    $routes->get('ekspor/unduh/([a-z0-9_]+)', 'Admin\Ekspor::download/$1');
+    $routes->post('ekspor/pdp-request', 'Admin\Ekspor::submitPdpRequest');
+    $routes->post('ekspor/pdp-eksekusi/(:num)', 'Admin\Ekspor::executePdpErasure/$1');
+});
+
+// Dashboard Eksekutif (Role: kepala_sekolah, yayasan)
+$routes->group('eksekutif', ['filter' => 'role:kepala_sekolah,yayasan'], static function (RouteCollection $routes) {
+    $routes->get('dashboard', 'Eksekutif\Dashboard::index');
+});
+
+// Portal Orang Tua / Wali Murid (Role: wali_murid)
+$routes->group('wali', ['filter' => 'role:wali_murid'], static function (RouteCollection $routes) {
+    $routes->get('dashboard', 'Wali\Dashboard::index');
 });
 
 // Siswa Routes (Role: siswa)

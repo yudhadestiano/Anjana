@@ -59,6 +59,70 @@
     </div>
 </div>
 
+<!-- Wizard Kenaikan Kelas & Kelulusan Massal -->
+<div class="card" style="margin-top:20px;">
+    <div class="card-header">
+        <h3>Kenaikan Kelas &amp; Kelulusan Massal</h3>
+    </div>
+    <div class="card-body">
+        <p style="font-size:13px; color:var(--text-muted); margin-bottom:14px;">
+            Salin siswa aktif dari kelas asal ke kelas pada Tahun Ajaran baru secara massal (riwayat kelas &amp; nilai lama tetap terjaga), atau luluskan kelas akhir menjadi Alumni.
+        </p>
+        <form method="post" action="<?= site_url('admin/tahun-ajaran/promote') ?>" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(210px, 1fr)); gap:12px; align-items:end;">
+            <?= csrf_field() ?>
+            <div class="form-group" style="margin:0;">
+                <label for="promote_mode">Tindakan</label>
+                <select id="promote_mode" name="action_mode" class="form-control" required>
+                    <option value="promote">Naikkan / Pindahkan ke Kelas Tujuan</option>
+                    <option value="graduate">Luluskan Semua Siswa Kelas Asal (Alumni)</option>
+                </select>
+            </div>
+            <div class="form-group" style="margin:0;">
+                <label for="from_kelas_id">Kelas Asal</label>
+                <select id="from_kelas_id" name="from_kelas_id" class="form-control" required>
+                    <option value="">-- Pilih Kelas Asal --</option>
+                    <?php foreach (($kelasList ?? []) as $kl): ?>
+                        <option value="<?= (int) $kl['id'] ?>"><?= esc($kl['nama_kelas'] . ' (' . $kl['tahun_nama'] . ' ' . ucfirst($kl['semester']) . ')') ?></option>
+                    <?php endforeach; ?>
+                </select>
+            </div>
+            <div class="form-group" style="margin:0;" id="toKelasWrap">
+                <label for="to_kelas_id">Kelas Tujuan</label>
+                <select id="to_kelas_id" name="to_kelas_id" class="form-control">
+                    <option value="">-- Pilih Kelas Tujuan --</option>
+                    <?php foreach (($kelasList ?? []) as $kl): ?>
+                        <option value="<?= (int) $kl['id'] ?>"><?= esc($kl['nama_kelas'] . ' (' . $kl['tahun_nama'] . ' ' . ucfirst($kl['semester']) . ')') ?></option>
+                    <?php endforeach; ?>
+                </select>
+            </div>
+            <div>
+                <button type="submit" class="btn btn-primary btn-block" onclick="return confirm('Proses perpindahan/kelulusan massal untuk seluruh siswa aktif di kelas asal?')">Proses Massal</button>
+            </div>
+        </form>
+
+        <?php if (! empty($recentMutasiLogs)): ?>
+            <hr style="border:none; border-top:1px solid var(--border); margin:18px 0 12px;">
+            <strong style="display:block; font-size:13.5px; margin-bottom:8px;">Riwayat Penempatan &amp; Mutasi Kelas Terbaru</strong>
+            <div class="table-responsive">
+                <table class="table">
+                    <thead><tr><th>Waktu</th><th>Siswa</th><th>Jenis</th><th>Asal &rarr; Tujuan</th><th>Keterangan</th></tr></thead>
+                    <tbody>
+                    <?php foreach ($recentMutasiLogs as $ml): ?>
+                        <tr>
+                            <td><small><?= esc(substr((string) $ml['created_at'], 0, 16)) ?></small></td>
+                            <td><?= esc(($ml['nama_siswa'] ?? '-') . (! empty($ml['nis']) ? ' (' . $ml['nis'] . ')' : '')) ?></td>
+                            <td><span class="badge badge-info"><?= esc($ml['action_type']) ?></span></td>
+                            <td><?= esc($ml['kelas_asal'] ?? '-') ?> &rarr; <strong><?= esc($ml['kelas_tujuan'] ?? 'Alumni/Lepas') ?></strong></td>
+                            <td><small><?= esc($ml['reason'] ?? '-') ?></small></td>
+                        </tr>
+                    <?php endforeach; ?>
+                    </tbody>
+                </table>
+            </div>
+        <?php endif; ?>
+    </div>
+</div>
+
 <!-- Modal Tambah -->
 <div class="modal-backdrop" id="modalTambahTA">
     <div class="modal">

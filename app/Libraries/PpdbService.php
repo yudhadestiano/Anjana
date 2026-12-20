@@ -96,12 +96,12 @@ class PpdbService
             return 0.0;
         }
 
-        $biayaPendaftaran = (float) ($period['biaya_pendaftaran'] ?? 0);
-        if ($biayaPendaftaran > 0) {
-            return $biayaPendaftaran;
+        $biayaDaftarUlang = (float) ($period['biaya_daftar_ulang'] ?? 0);
+        if ($biayaDaftarUlang > 0) {
+            return $biayaDaftarUlang;
         }
 
-        return max(0.0, (float) ($period['biaya_daftar_ulang'] ?? 0));
+        return max(0.0, (float) ($period['biaya_pendaftaran'] ?? 0));
     }
 
     public static function isReRegistrationPaidWave(?array $period): bool
@@ -449,6 +449,31 @@ class PpdbService
         $fromStatus = (string) ($applicant['status'] ?? 'draft');
         $now        = date('Y-m-d H:i:s');
         $update     = ['status' => $toStatus];
+        $db         = \Config\Database::connect();
+        $enteringAccepted = in_array($toStatus, ['accepted', 're_registration'], true)
+            && ! in_array($fromStatus, ['accepted', 're_registration'], true);
+
+        $db->transBegin();
+        if ($enteringAccepted) {
+            $periodRow = $db->query(
+                'SELECT id, kuota FROM ppdb_periods WHERE id = ? AND school_id = ? FOR UPDATE',
+                [(int) $applicant['period_id'], $schoolId]
+            )->getRowArray();
+
+            $kuota = (int) ($periodRow['kuota'] ?? 0);
+            if ($kuota > 0) {
+                $usedKuota = (int) $db->table('ppdb_applicants')
+                    ->where('school_id', $schoolId)
+                    ->where('period_id', (int) $applicant['period_id'])
+                    ->whereIn('status', ['accepted', 're_registration'])
+                    ->countAllResults();
+                if ($usedKuota >= $kuota) {
+                    $db->transRollback();
+
+                    return ['ok' => false, 'message' => 'Kuota penerimaan gelombang PPDB ini sudah penuh (' . $usedKuota . '/' . $kuota . ').'];
+                }
+            }
+        }
 
         if ($catatan !== null && trim($catatan) !== '') {
             $update['catatan_panitia'] = trim($catatan);
@@ -460,11 +485,22 @@ class PpdbService
             $update['reviewed_at'] = $now;
         }
 
-        (new PpdbApplicantModel())
+        $db->table('ppdb_applicants')
             ->where('id', $applicantId)
             ->where('school_id', $schoolId)
-            ->set($update)
-            ->update();
+            ->update($update);
+
+        if ($db->transStatus() === false) {
+            $db->transRollback();
+
+            return ['ok' => false, 'message' => 'Gagal memperbarui status pendaftaran PPDB.'];
+        }
+        $db->transCommit();
+
+        $effectiveActor = $actorName;
+        if ($actorType === 'admin' && session() && session()->get('role') === 'ppdb_admin' && $effectiveActor !== null) {
+            $effectiveActor = str_contains($effectiveActor, 'PPDB') ? $effectiveActor : ('Panitia PPDB: ' . $effectiveActor);
+        }
 
         self::logStatusChange(
             $schoolId,
@@ -474,7 +510,7 @@ class PpdbService
             $catatan,
             $actorType,
             $actorUserId,
-            $actorName
+            $effectiveActor
         );
 
         return ['ok' => true, 'message' => 'Status pendaftaran berhasil diperbarui menjadi "' . self::STATUS_META[$toStatus]['label'] . '".'];
@@ -683,6 +719,14 @@ class PpdbService
             return ['ok' => false, 'message' => $saved['message']];
         }
 
+        // Hapus bukti pembayaran lama yang belum tervalidasi agar tidak menjadi file yatim di disk
+        if ($latest && ! empty($latest['bukti_file_path']) && ($latest['status'] ?? '') !== 'paid') {
+            $oldPayFile = WRITEPATH . 'uploads/ppdb/' . $schoolId . '/payments/' . basename((string) $latest['bukti_file_path']);
+            if (is_file($oldPayFile)) {
+                @unlink($oldPayFile);
+            }
+        }
+
         $metode  = trim((string) ($input['metode_bayar'] ?? 'Transfer Bank'));
         $metode  = isset(self::PAYMENT_METHODS[$metode]) ? $metode : 'Transfer Bank';
         $pengirim = trim((string) ($input['nama_pengirim'] ?? ''));
@@ -828,6 +872,19 @@ class PpdbService
                 . ($reason !== '' ? ' Catatan: ' . $reason : '');
 
             self::logStatusChange($schoolId, $applicantId, $fromStatus, $toStatus, $logNote, 'admin', $actorUserId, $actorName);
+            if ($db->tableExists('finance_audit_logs')) {
+                $db->table('finance_audit_logs')->insert([
+                    'school_id'     => $schoolId,
+                    'entity_type'   => 'ppdb_re_registration_payment',
+                    'entity_id'     => $target ? (int) $target['id'] : $applicantId,
+                    'action'        => 'ppdb_payment_verified',
+                    'reason'        => 'Penerimaan Daftar Ulang PPDB ' . ($applicant['kode_pendaftaran'] ?? ''),
+                    'before_json'   => null,
+                    'after_json'    => json_encode(['applicant_id' => $applicantId, 'nominal' => $nominal, 'status' => 'paid'], JSON_UNESCAPED_UNICODE),
+                    'actor_user_id' => $actorUserId,
+                    'created_at'    => $now,
+                ]);
+            }
             $msg = 'Pembayaran daftar ulang dikonfirmasi Lunas dan status pendaftaran diperbarui ke Daftar Ulang selesai.';
         } else {
             $toStatus = ($fromStatus === 're_registration' && empty($applicant['converted_siswa_id'])) ? 'accepted' : $fromStatus;
@@ -1061,27 +1118,49 @@ class PpdbService
             $userId = (int) $db->insertID();
         }
 
-        // 3. Buat record siswa aktif
-        $db->table('siswa')->insert([
-            'school_id'     => $schoolId,
-            'user_id'       => $userId,
-            'parent_id'     => $parentId,
-            'nis'           => $nis,
-            'nisn'          => $nisn !== '' ? $nisn : null,
-            'nama'          => (string) $applicant['nama_lengkap'],
-            'jenis_kelamin' => (string) $applicant['jenis_kelamin'],
-            'tempat_lahir'  => ! empty($applicant['tempat_lahir']) ? (string) $applicant['tempat_lahir'] : null,
-            'tanggal_lahir' => ! empty($applicant['tanggal_lahir']) ? (string) $applicant['tanggal_lahir'] : null,
-            'agama'         => ! empty($applicant['agama']) ? (string) $applicant['agama'] : null,
-            'alamat'        => ! empty($applicant['alamat']) ? (string) $applicant['alamat'] : null,
-            'nama_ortu'     => (string) ($applicant['nama_ortu'] ?? ''),
-            'no_hp_ortu'    => (string) ($applicant['no_hp_ortu'] ?? ''),
-            'email_ortu'    => ! empty($applicant['email_ortu']) ? (string) $applicant['email_ortu'] : null,
-            'status'        => 'aktif',
-            'created_at'    => $now,
-            'updated_at'    => $now,
-        ]);
-        $siswaId = (int) $db->insertID();
+        // 3. Buat record siswa aktif (dengan retry bila terjadi race NIS bersamaan)
+        $fotoCopied = self::copyPasFotoToSiswa($db, $schoolId, $applicantId);
+        $siswaId    = 0;
+        for ($attempt = 0; $attempt < 5; $attempt++) {
+            try {
+                $db->query('SAVEPOINT sp_ppdb_conv_siswa');
+                $db->table('siswa')->insert([
+                    'school_id'     => $schoolId,
+                    'user_id'       => $userId,
+                    'parent_id'     => $parentId,
+                    'nis'           => $nis,
+                    'nisn'          => $nisn !== '' ? $nisn : null,
+                    'nama'          => (string) $applicant['nama_lengkap'],
+                    'jenis_kelamin' => (string) $applicant['jenis_kelamin'],
+                    'tempat_lahir'  => ! empty($applicant['tempat_lahir']) ? (string) $applicant['tempat_lahir'] : null,
+                    'tanggal_lahir' => ! empty($applicant['tanggal_lahir']) ? (string) $applicant['tanggal_lahir'] : null,
+                    'agama'         => ! empty($applicant['agama']) ? (string) $applicant['agama'] : null,
+                    'alamat'        => ! empty($applicant['alamat']) ? (string) $applicant['alamat'] : null,
+                    'nama_ortu'     => (string) ($applicant['nama_ortu'] ?? ''),
+                    'no_hp_ortu'    => (string) ($applicant['no_hp_ortu'] ?? ''),
+                    'email_ortu'    => ! empty($applicant['email_ortu']) ? (string) $applicant['email_ortu'] : null,
+                    'foto'          => $fotoCopied,
+                    'status'        => 'aktif',
+                    'created_at'    => $now,
+                    'updated_at'    => $now,
+                ]);
+                $siswaId = (int) $db->insertID();
+                $db->query('RELEASE SAVEPOINT sp_ppdb_conv_siswa');
+                break;
+            } catch (\Throwable $e) {
+                try {
+                    $db->query('ROLLBACK TO SAVEPOINT sp_ppdb_conv_siswa');
+                } catch (\Throwable $ignored) {
+                }
+                if ($nisInput === '' && $attempt < 4) {
+                    $nis = self::generateUniqueNis($db, $schoolId);
+                    continue;
+                }
+                $db->transRollback();
+
+                return ['ok' => false, 'message' => 'Gagal menyimpan data siswa baru (kemungkinan NIS duplikat).'];
+            }
+        }
 
         if ($kelasId > 0 && $taId > 0) {
             $db->table('penempatan_kelas')->insert([
@@ -1090,6 +1169,24 @@ class PpdbService
                 'kelas_id'        => $kelasId,
                 'tahun_ajaran_id' => $taId,
             ]);
+            if ($db->tableExists('penempatan_kelas_logs')) {
+                $db->table('penempatan_kelas_logs')->insert([
+                    'school_id'          => $schoolId,
+                    'siswa_id'           => $siswaId,
+                    'tahun_ajaran_id'    => $taId,
+                    'from_kelas_id'      => null,
+                    'to_kelas_id'        => $kelasId,
+                    'action_type'        => 'ppdb_masuk',
+                    'reason'             => 'Penempatan awal hasil konversi PPDB (' . $applicant['kode_pendaftaran'] . ')',
+                    'changed_by_user_id' => $actorUserId,
+                    'created_at'         => $now,
+                ]);
+            }
+        }
+
+        // Sinkronkan pembayaran daftar ulang PPDB yang sudah Lunas ke modul Finance (pembayaran_penerimaan)
+        if ($taId > 0) {
+            self::syncPaidPpdbToFinanceLedger($db, $schoolId, $applicantId, $siswaId, $taId, $applicant, $period, $actorUserId, $now);
         }
 
         // 4. Kunci idempoten pada ppdb_applicants agar tidak pernah terkonversi ganda
@@ -1130,5 +1227,157 @@ class PpdbService
             'siswa_id'  => $siswaId,
             'parent_id' => $parentId,
         ];
+    }
+
+    private static function copyPasFotoToSiswa(BaseConnection $db, int $schoolId, int $applicantId): ?string
+    {
+        try {
+            $fotoDoc = $db->table('ppdb_documents')
+                ->where('school_id', $schoolId)
+                ->where('applicant_id', $applicantId)
+                ->where('jenis_dokumen', 'pas_foto')
+                ->get()
+                ->getRowArray();
+
+            if (! $fotoDoc || empty($fotoDoc['file_path'])) {
+                return null;
+            }
+            $mime = (string) ($fotoDoc['mime_type'] ?? '');
+            if (! in_array($mime, ['image/jpeg', 'image/png'], true)) {
+                return null;
+            }
+
+            $src = WRITEPATH . 'uploads/ppdb/' . $schoolId . '/' . basename((string) $fotoDoc['file_path']);
+            if (! is_file($src)) {
+                return null;
+            }
+
+            $destDir = WRITEPATH . 'uploads/' . $schoolId . '/siswa';
+            if (! is_dir($destDir) && ! mkdir($destDir, 0755, true) && ! is_dir($destDir)) {
+                return null;
+            }
+
+            $ext      = $mime === 'image/png' ? 'png' : 'jpg';
+            $destName = 'ppdb_' . $applicantId . '_' . bin2hex(random_bytes(4)) . '.' . $ext;
+            if (@copy($src, $destDir . '/' . $destName)) {
+                return $destName;
+            }
+        } catch (\Throwable $e) {
+            log_message('warning', '[PpdbService] Gagal salin pas_foto siswa: ' . $e->getMessage());
+        }
+
+        return null;
+    }
+
+    private static function syncPaidPpdbToFinanceLedger(
+        BaseConnection $db,
+        int $schoolId,
+        int $applicantId,
+        int $siswaId,
+        int $taId,
+        array $applicant,
+        ?array $period,
+        ?int $actorUserId,
+        string $now
+    ): void {
+        if (! $db->tableExists('pembayaran_penerimaan') || ! $db->tableExists('tagihan_siswa')) {
+            return;
+        }
+
+        $paidRow = $db->table('ppdb_re_registration_payments')
+            ->where('school_id', $schoolId)
+            ->where('applicant_id', $applicantId)
+            ->where('status', 'paid')
+            ->orderBy('id', 'DESC')
+            ->get()
+            ->getRowArray();
+
+        if (! $paidRow || ! empty($paidRow['finance_penerimaan_id'])) {
+            return;
+        }
+
+        $nominal = (float) ($paidRow['nominal'] ?? 0);
+        if ($nominal <= 0) {
+            return;
+        }
+
+        $existingTagihan = $db->table('tagihan_siswa')
+            ->where('school_id', $schoolId)
+            ->where('siswa_id', $siswaId)
+            ->where('tahun_ajaran_id', $taId)
+            ->where('jenis', 'uang_masuk')
+            ->get()
+            ->getRowArray();
+
+        if ($existingTagihan) {
+            $tagihanId = (int) $existingTagihan['id'];
+            $db->table('tagihan_siswa')->where('id', $tagihanId)->where('school_id', $schoolId)->update([
+                'total_terbayar'    => $nominal,
+                'status_pembayaran' => 'lunas',
+                'updated_at'        => $now,
+            ]);
+        } else {
+            $db->table('tagihan_siswa')->insert([
+                'school_id'         => $schoolId,
+                'siswa_id'          => $siswaId,
+                'tahun_ajaran_id'   => $taId,
+                'tarif_id'          => null,
+                'jenis'             => 'uang_masuk',
+                'bulan'             => null,
+                'tahun'             => null,
+                'keterangan'        => 'Daftar Ulang PPDB (' . ($period['nama_periode'] ?? $applicant['kode_pendaftaran']) . ')',
+                'nominal_tagihan'   => $nominal,
+                'total_terbayar'    => $nominal,
+                'status_pembayaran' => 'lunas',
+                'jatuh_tempo'       => date('Y-m-d'),
+                'created_at'        => $now,
+                'updated_at'        => $now,
+            ]);
+            $tagihanId = (int) $db->insertID();
+        }
+
+        $metodeRaw = strtolower((string) ($paidRow['metode_bayar'] ?? 'transfer'));
+        $metode    = str_contains($metodeRaw, 'tunai') ? 'tunai' : (str_contains($metodeRaw, 'qris') ? 'qris' : (str_contains($metodeRaw, 'virtual') ? 'virtual_account' : 'transfer'));
+        $kodeKwt   = 'KWT-PPDB-' . ($applicant['kode_pendaftaran'] ?? $applicantId);
+        $uid       = ($actorUserId && $actorUserId > 0) ? $actorUserId : (int) ($paidRow['verified_by_user_id'] ?? 1);
+
+        $db->table('pembayaran_penerimaan')->insert([
+            'school_id'                 => $schoolId,
+            'siswa_id'                  => $siswaId,
+            'kode_kuitansi'             => $kodeKwt,
+            'idempotency_key'           => 'ppdb_pay_' . (int) $paidRow['id'],
+            'tanggal_bayar'             => ! empty($paidRow['tanggal_bayar']) ? ($paidRow['tanggal_bayar'] . ' 12:00:00') : $now,
+            'metode_bayar'              => $metode,
+            'referensi_eksternal'       => 'PPDB-' . ($applicant['kode_pendaftaran'] ?? ''),
+            'total_diterima'            => $nominal,
+            'total_dialokasikan'        => $nominal,
+            'nominal_ke_deposit'        => 0.00,
+            'status_verifikasi'         => 'verified',
+            'catatan'                   => 'Sinkron otomatis dari pembayaran Daftar Ulang PPDB #' . (int) $paidRow['id'],
+            'dibuat_oleh_user_id'       => $uid,
+            'diverifikasi_oleh_user_id' => $uid,
+            'verified_at'               => $paidRow['verified_at'] ?? $now,
+            'created_at'                => $now,
+            'updated_at'                => $now,
+        ]);
+        $penerimaanId = (int) $db->insertID();
+
+        if ($penerimaanId > 0 && $tagihanId > 0 && $db->tableExists('pembayaran_alokasi')) {
+            $db->table('pembayaran_alokasi')->insert([
+                'school_id'       => $schoolId,
+                'penerimaan_id'   => $penerimaanId,
+                'tagihan_id'      => $tagihanId,
+                'siswa_id'        => $siswaId,
+                'nominal_alokasi' => $nominal,
+                'urutan'          => 1,
+                'status'          => 'aktif',
+                'created_at'      => $now,
+            ]);
+        }
+
+        $db->table('ppdb_re_registration_payments')
+            ->where('id', (int) $paidRow['id'])
+            ->where('school_id', $schoolId)
+            ->update(['finance_penerimaan_id' => $penerimaanId]);
     }
 }

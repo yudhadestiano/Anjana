@@ -1219,6 +1219,15 @@ $formatIndoDate = static function (?string $dateStr): string {
                             </div>
                         </div>
 
+                        <div style="margin:14px 0 6px; padding:12px 14px; border-radius:12px; background:#F8FAFC; border:1px solid #CBD5E1; font-size:13px; color:#334155;">
+                            <label style="display:flex; align-items:flex-start; gap:10px; cursor:pointer; margin:0; font-weight:500;">
+                                <input type="checkbox" name="consent_pdp" value="1" required style="margin-top:3px; width:16px; height:16px; flex-shrink:0;">
+                                <span>
+                                    Sebagai Orang Tua / Wali sah, saya menyetujui pemrosesan data dan dokumen calon peserta didik untuk keperluan seleksi PPDB sesuai <a href="<?= site_url('privasi') ?>" target="_blank" style="color:#1D4ED8; font-weight:700;">Kebijakan Privasi (UU PDP No. 27/2022)</a>.
+                                </span>
+                            </label>
+                        </div>
+
                         <div class="pp-btn-row">
                             <button type="button" class="ppdb-btn-secondary" data-prev-step="2">&larr; Kembali</button>
                             <button type="submit" name="submit_mode" value="draft" class="ppdb-btn-draft">

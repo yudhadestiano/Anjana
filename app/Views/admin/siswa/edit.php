@@ -647,6 +647,29 @@ $payStatusPill = $tagihanRows === []
         </div>
     </div>
 </form>
+
+<div class="card" style="margin-top:20px;">
+    <div class="card-header">
+        <h3>Akun Login Orang Tua / Portal Wali Murid</h3>
+    </div>
+    <div class="card-body">
+        <p style="font-size:13px; color:var(--text-muted); margin-bottom:12px;">
+            Buat atau tautkan akun login khusus <strong>Wali Murid</strong>. Anak kembar / saudara yang memiliki No. HP wali sama akan otomatis tampil dalam satu portal.
+        </p>
+        <form method="post" action="<?= site_url('admin/siswa/akun-wali/' . (int) $siswa['id']) ?>" style="display:flex; flex-wrap:wrap; gap:10px; align-items:flex-end;">
+            <?= csrf_field() ?>
+            <div class="form-group" style="margin:0; min-width:210px;">
+                <label for="wali_username">Username Wali Murid</label>
+                <input type="text" id="wali_username" name="wali_username" class="form-control" placeholder="mis. wali_<?= esc($siswa['nis']) ?>" required>
+            </div>
+            <div class="form-group" style="margin:0; min-width:210px;">
+                <label for="wali_password">Password (min. 6 karakter)</label>
+                <input type="password" id="wali_password" name="wali_password" class="form-control" placeholder="Password akun wali">
+            </div>
+            <button type="submit" class="btn btn-primary btn-sm">Simpan / Tautkan Akun Wali</button>
+        </form>
+    </div>
+</div>
 <?= $this->endSection() ?>
 
 <?= $this->section('scripts') ?>

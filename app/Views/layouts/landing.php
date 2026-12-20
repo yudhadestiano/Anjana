@@ -647,6 +647,8 @@ $ctaUrl        = \App\Libraries\AnjanaCms::resolveUrl($tb['cta_url'] ?? $hf['top
                     </div>
                     <div class="col-md-6 text-end link">
                         <ul>
+                            <li><a href="<?= site_url('privasi') ?>">Kebijakan Privasi (UU PDP)</a></li>
+                            <li><a href="<?= site_url('syarat-ketentuan') ?>">Syarat &amp; Ketentuan</a></li>
                             <li><a href="<?= site_url('masuk') ?>">Masuk Sekolah</a></li>
                             <li><a href="<?= site_url('daftar-sekolah?plan=trial') ?>">Daftar Trial</a></li>
                             <li><a href="<?= site_url('platform/login') ?>">Platform</a></li>

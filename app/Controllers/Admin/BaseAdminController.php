@@ -172,6 +172,14 @@ abstract class BaseAdminController extends BaseController
             return;
         }
 
+        // Bersihkan file staged import usang > 24 jam agar disk tidak menumpuk
+        $cutoff = time() - 86400;
+        foreach (glob($dir . '/*.json') ?: [] as $staleFile) {
+            if (is_file($staleFile) && (@filemtime($staleFile) ?: time()) < $cutoff) {
+                @unlink($staleFile);
+            }
+        }
+
         $path = $dir . '/' . $this->schoolId . '_' . $token . '.json';
         if (@file_put_contents($path, json_encode($payload, JSON_UNESCAPED_UNICODE)) !== false) {
             session()->set($bucket . '_token', $token);

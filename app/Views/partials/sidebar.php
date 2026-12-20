@@ -6,7 +6,15 @@ $profil     = profil_sekolah();
 <aside class="geex-sidebar" id="sidebar">
     <div class="geex-sidebar__wrapper">
         <div class="geex-sidebar__header">
-            <a href="<?= $role === 'ppdb_admin' ? site_url('admin/ppdb') : site_url(($role ?: 'admin') . '/dashboard') ?>" class="geex-sidebar__logo-brand">
+            <?php
+            $homePath = match ($role) {
+                'ppdb_admin'              => 'admin/ppdb',
+                'kepala_sekolah', 'yayasan' => 'eksekutif/dashboard',
+                'wali_murid'              => 'wali/dashboard',
+                default                   => ($role ?: 'admin') . '/dashboard',
+            };
+            ?>
+            <a href="<?= site_url($homePath) ?>" class="geex-sidebar__logo-brand">
                 <img src="<?= sekolah_logo_url() ?>" alt="Logo <?= esc($profil['nama_sekolah']) ?>" class="geex-sidebar__logo-img">
                 <div>
                     <h1 class="geex-sidebar__logo-title"><?= esc($profil['nama_sekolah']) ?></h1>
@@ -87,6 +95,12 @@ $profil     = profil_sekolah();
                             <span>PPDB Online</span>
                         </a>
                     </li>
+                    <li class="geex-sidebar__menu__item">
+                        <a class="geex-sidebar__menu__link <?= $activeMenu === 'presensi-guru' ? 'active' : '' ?>" href="<?= site_url('admin/presensi-guru') ?>">
+                            <i class="uil uil-map-marker"></i>
+                            <span>Presensi Lokasi Guru</span>
+                        </a>
+                    </li>
                 </ul>
 
                 <div class="geex-nav-section">Pengaturan</div>
@@ -104,9 +118,15 @@ $profil     = profil_sekolah();
                         </a>
                     </li>
                     <li class="geex-sidebar__menu__item">
+                        <a class="geex-sidebar__menu__link <?= $activeMenu === 'ekspor' ? 'active' : '' ?>" href="<?= site_url('admin/ekspor') ?>">
+                            <i class="uil uil-export"></i>
+                            <span>Backup &amp; UU PDP</span>
+                        </a>
+                    </li>
+                    <li class="geex-sidebar__menu__item">
                         <a class="geex-sidebar__menu__link <?= $activeMenu === 'staff' ? 'active' : '' ?>" href="<?= site_url('admin/staff') ?>">
                             <i class="uil uil-users-alt"></i>
-                            <span>Akun Panitia PPDB &amp; Staff</span>
+                            <span>Staff, Kepsek &amp; Yayasan</span>
                         </a>
                     </li>
                 </ul>
@@ -165,6 +185,46 @@ $profil     = profil_sekolah();
                         <a class="geex-sidebar__menu__link <?= $activeMenu === 'nilai' ? 'active' : '' ?>" href="<?= site_url('guru/nilai') ?>">
                             <i class="uil uil-edit"></i>
                             <span>Input Nilai Siswa</span>
+                        </a>
+                    </li>
+                    <li class="geex-sidebar__menu__item">
+                        <a class="geex-sidebar__menu__link <?= $activeMenu === 'presensi' ? 'active' : '' ?>" href="<?= site_url('guru/presensi') ?>">
+                            <i class="uil uil-map-marker"></i>
+                            <span>Presensi Lokasi GPS</span>
+                        </a>
+                    </li>
+                </ul>
+
+            <?php elseif (in_array($role, ['kepala_sekolah', 'yayasan'], true)): ?>
+                <div class="geex-nav-section"><?= $role === 'yayasan' ? 'Panel Yayasan' : 'Panel Kepala Sekolah' ?></div>
+                <ul class="geex-sidebar__menu">
+                    <li class="geex-sidebar__menu__item">
+                        <a class="geex-sidebar__menu__link <?= $activeMenu === 'dashboard' ? 'active' : '' ?>" href="<?= site_url('eksekutif/dashboard') ?>">
+                            <i class="uil uil-estate"></i>
+                            <span>Ringkasan Eksekutif</span>
+                        </a>
+                    </li>
+                    <li class="geex-sidebar__menu__item">
+                        <a class="geex-sidebar__menu__link <?= $activeMenu === 'presensi-guru' ? 'active' : '' ?>" href="<?= site_url('admin/presensi-guru') ?>">
+                            <i class="uil uil-map-marker"></i>
+                            <span>Presensi &amp; Izin Guru</span>
+                        </a>
+                    </li>
+                    <li class="geex-sidebar__menu__item">
+                        <a class="geex-sidebar__menu__link <?= $activeMenu === 'ekspor' ? 'active' : '' ?>" href="<?= site_url('admin/ekspor') ?>">
+                            <i class="uil uil-export"></i>
+                            <span>Ekspor &amp; Arsip Data</span>
+                        </a>
+                    </li>
+                </ul>
+
+            <?php elseif ($role === 'wali_murid'): ?>
+                <div class="geex-nav-section">Portal Orang Tua / Wali</div>
+                <ul class="geex-sidebar__menu">
+                    <li class="geex-sidebar__menu__item">
+                        <a class="geex-sidebar__menu__link <?= $activeMenu === 'dashboard' ? 'active' : '' ?>" href="<?= site_url('wali/dashboard') ?>">
+                            <i class="uil uil-users-alt"></i>
+                            <span>Nilai &amp; Tagihan Anak</span>
                         </a>
                     </li>
                 </ul>

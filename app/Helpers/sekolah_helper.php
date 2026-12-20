@@ -96,23 +96,71 @@ if (! function_exists('sekolah_logo_url')) {
         $version = ! empty($profil['updated_at']) ? (string) $profil['updated_at'] : '1';
         $slug    = ! empty($profil['slug']) ? (string) $profil['slug'] : 'default';
 
-        $url = site_url('media/sekolah/logo') . '?v=' . rawurlencode($version);
-        if ($slug !== '' && $slug !== 'default') {
-            $url .= '&school=' . rawurlencode($slug);
+        return site_url('media/sekolah/logo') . '?v=' . rawurlencode($version) . ($slug !== '' && $slug !== 'default' ? '&school=' . rawurlencode($slug) : '');
+    }
+}
+
+if (! function_exists('sekolah_favicon_url')) {
+    /**
+     * Menghasilkan URL publik favicon sekolah (pakai favicon kustom bila diunggah, else logo sekolah).
+     */
+    function sekolah_favicon_url(): string
+    {
+        $profil  = profil_sekolah();
+        $version = ! empty($profil['updated_at']) ? (string) $profil['updated_at'] : '1';
+        $slug    = ! empty($profil['slug']) ? (string) $profil['slug'] : 'default';
+
+        if (! empty($profil['favicon'])) {
+            $url = site_url('media/sekolah/favicon') . '?v=' . rawurlencode($version);
+            if ($slug !== '' && $slug !== 'default') {
+                $url .= '&school=' . rawurlencode($slug);
+            }
+
+            return $url;
         }
 
-        return $url;
+        return sekolah_logo_url();
+    }
+}
+
+if (! function_exists('resolve_tenant_upload_path')) {
+    /**
+     * Resolusi file upload mendukung struktur terpartisi per school_id sekaligus fallback folder datar lama.
+     */
+    function resolve_tenant_upload_path(int $schoolId, string $moduleSubDir, string $filename): ?string
+    {
+        $safe = basename(trim($filename));
+        if ($safe === '') {
+            return null;
+        }
+
+        $subDirClean   = trim($moduleSubDir, '/\\');
+        $partitioned   = WRITEPATH . 'uploads/' . $schoolId . '/' . $subDirClean . '/' . $safe;
+        if (is_file($partitioned)) {
+            return $partitioned;
+        }
+
+        $legacyFlat = WRITEPATH . 'uploads/' . $subDirClean . '/' . $safe;
+        if (is_file($legacyFlat)) {
+            return $legacyFlat;
+        }
+
+        return null;
     }
 }
 
 if (! function_exists('sekolah_cap_url')) {
     /**
-     * Menghasilkan URL cap resmi sekolah (PNG) jika tersedia.
+     * Menghasilkan URL cap resmi sekolah (PNG) hanya jika file fisik benar-benar ada di disk.
      */
     function sekolah_cap_url(): ?string
     {
-        $profil = profil_sekolah();
+        $profil   = profil_sekolah();
+        $schoolId = (int) ($profil['school_id'] ?? $profil['id'] ?? 1);
         if (empty($profil['cap_sekolah'])) {
+            return null;
+        }
+        if (resolve_tenant_upload_path($schoolId, 'sekolah', (string) $profil['cap_sekolah']) === null) {
             return null;
         }
         $version = ! empty($profil['updated_at']) ? (string) $profil['updated_at'] : '1';

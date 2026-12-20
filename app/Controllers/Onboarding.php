@@ -182,8 +182,15 @@ class Onboarding extends BaseController
                 ->with('error', 'Nama URL sekolah tersebut tidak tersedia (reserved). Gunakan nama lain.');
         }
 
+        if ($this->request->getPost('consent_pdp') !== '1') {
+            return redirect()->back()->withInput()
+                ->with('error', 'Anda wajib menyetujui Kebijakan Privasi & Syarat Ketentuan Pemrosesan Data Anjana (UU PDP) untuk melanjutkan.');
+        }
+
         $db = \Config\Database::connect();
-        if ($db->table('schools')->where('slug', $slug)->countAllResults() > 0) {
+        TenantRegistrationGuard::purgeExpiredUnverified($db, $slug, $emailSekolah, $noTelpNorm);
+
+        if (TenantRegistrationGuard::isSlugRegistered($db, $slug)) {
             return redirect()->back()->withInput()
                 ->with('errors', ['slug' => 'Nama URL sekolah "' . $slug . '" sudah terdaftar. Pilih nama lain.'])
                 ->with('error', 'Nama URL sekolah "' . $slug . '" sudah terdaftar. Pilih nama lain.');
@@ -256,6 +263,7 @@ class Onboarding extends BaseController
             'current_period_end'            => null,
             'trial_ends_at'                 => null,
             'email_reminder_stage'          => \App\Libraries\TrialEmailService::STAGE_NONE,
+            'legal_consent_at'              => $now,
             'subscription_notes'            => 'Menunggu verifikasi email untuk paket ' . $planName . ' (Trial ' . $trialDays . ' hari).',
             'created_at'                    => $now,
             'updated_at'                    => $now,
@@ -389,12 +397,6 @@ class Onboarding extends BaseController
         }
 
         $devVerifyUrl = session()->getFlashdata('dev_verify_url');
-        if ($devVerifyUrl === null && ENVIRONMENT === 'development' && $school && ! empty($school['verification_token'])) {
-            $mailer = new ResendMailer();
-            if (! $mailer->isConfigured()) {
-                $devVerifyUrl = site_url('auth/verify?token=' . urlencode((string) $school['verification_token']));
-            }
-        }
 
         return view('auth/menunggu_verifikasi', [
             'title'        => 'Menunggu Verifikasi Email — Anjana',
@@ -446,7 +448,7 @@ class Onboarding extends BaseController
         }
 
         $redirect = redirect()->to(site_url('daftar-sekolah/menunggu-verifikasi?school=' . urlencode($slug)))
-            ->with('mail_error', (string) ($mailRes['error'] ?? 'Gagal mengirim email verifikasi.'));
+            ->with('mail_error', 'Pengiriman email verifikasi mengalami kendala. Silakan periksa kembali alamat email Anda atau coba kirim ulang beberapa saat lagi.');
 
         if (ENVIRONMENT === 'development') {
             $redirect->with('dev_verify_url', $verifyUrl);

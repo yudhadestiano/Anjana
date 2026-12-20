@@ -115,15 +115,13 @@ class Auth extends BaseController
         }
 
         if (($school['status'] ?? '') === 'pending_verification') {
+            $maskedEmail = \App\Libraries\ActivityAuditService::maskEmail($school['email_sekolah'] ?? '');
             return redirect()->to(site_url('daftar-sekolah/menunggu-verifikasi?school=' . urlencode((string) $school['slug'])))
-                ->with('error', 'Akun sekolah belum diverifikasi. Silakan buka email (' . ($school['email_sekolah'] ?? '-') . ') dan klik tautan aktivasi (berlaku 24 jam).');
+                ->with('error', 'Akun sekolah belum diverifikasi. Silakan buka email (' . $maskedEmail . ') dan klik tautan aktivasi (berlaku 24 jam).');
         }
 
         $subscription = SubscriptionService::evaluate($school);
-        if ($subscription['is_blocked']) {
-            return redirect()->back()->withInput(['username' => $username])->with('error', $subscription['block_reason']);
-        }
-        $schoolId = (int) $school['id'];
+        $schoolId     = (int) $school['id'];
 
         $db   = \Config\Database::connect();
         $user = $db->table('users')
@@ -135,6 +133,11 @@ class Auth extends BaseController
         // Pesan generik agar tidak membocorkan keberadaan username atau status akun
         if (! $user || (int) $user['is_active'] !== 1 || ! password_verify($password, (string) $user['password_hash'])) {
             return redirect()->back()->withInput(['username' => $username])->with('error', 'Username atau password salah.');
+        }
+
+        // Saat expired penuh (SUBSCRIPTION_EXPIRED), hanya role 'admin' yang diizinkan masuk ke halaman Langganan & Ekspor
+        if ($subscription['is_blocked'] && ! ($subscription['block_code'] === 'SUBSCRIPTION_EXPIRED' && (string) $user['role'] === 'admin')) {
+            return redirect()->back()->withInput(['username' => $username])->with('error', $subscription['block_reason']);
         }
 
         $displayName = $this->resolveDisplayName($db, $schoolId, (int) $user['id'], (string) $user['role'], (string) $user['username']);
@@ -160,6 +163,11 @@ class Auth extends BaseController
                 'updated_at' => date('Y-m-d H:i:s'),
             ]);
 
+        if ($subscription['is_blocked'] && (string) $user['role'] === 'admin') {
+            return redirect()->to(site_url('admin/langganan'))
+                ->with('warning', 'Masa aktif paket sekolah berakhir. Silakan lakukan perpanjangan paket atau ekspor backup data Anda.');
+        }
+
         return redirect()->to($this->dashboardPathByRole((string) $user['role']))
             ->with('success', 'Selamat datang, ' . $displayName . '.');
     }
@@ -180,7 +188,11 @@ class Auth extends BaseController
         }
 
         $slug = (string) ($school['slug'] ?? 'default');
-        if (($school['status'] ?? '') !== 'pending_verification' && ! empty($school['email_verified_at'])) {
+        if (($school['status'] ?? '') === 'suspended') {
+            return redirect()->to(site_url('login'))
+                ->with('error', 'Akun sekolah "' . $school['nama_sekolah'] . '" sedang dinonaktifkan (Suspended) dan tidak dapat diaktifkan melalui tautan ini.');
+        }
+        if (($school['status'] ?? '') !== 'pending_verification') {
             return redirect()->to(site_url('s/' . $slug . '/login'))
                 ->with('success', 'Akun sekolah "' . $school['nama_sekolah'] . '" sudah aktif sebelumnya. Silakan login.');
         }
@@ -285,6 +297,13 @@ class Auth extends BaseController
             return 'Panitia PPDB (' . $fallback . ')';
         } elseif ($role === 'finance') {
             return 'Staff Finance';
+        } elseif ($role === 'kepala_sekolah') {
+            return 'Kepala Sekolah (' . $fallback . ')';
+        } elseif ($role === 'yayasan') {
+            return 'Pengurus Yayasan (' . $fallback . ')';
+        } elseif ($role === 'wali_murid') {
+            $parent = $db->table('parents')->select('nama')->where('user_id', $userId)->where('school_id', $schoolId)->get()->getRowArray();
+            return ($parent && ! empty($parent['nama'])) ? (string) $parent['nama'] : ('Wali Murid (' . $fallback . ')');
         }
 
         return $fallback;

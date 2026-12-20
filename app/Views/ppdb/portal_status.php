@@ -634,6 +634,7 @@ $portalFormUrl = site_url('ppdb/' . rawurlencode($kodeSekolah !== '' ? $kodeSeko
         <?php
         $steps        = ['Draft', 'Terkirim', 'Proses Seleksi', 'Diterima', 'Daftar Ulang'];
         $curIdx       = (int) ($display['step_index'] ?? 0);
+        $canFullAuth  = ! empty($hasFullAuth) || $isTokenMode;
         $submitUrl    = $isTokenMode ? site_url('ppdb/status/' . $magicToken . '/submit') : site_url('s/' . $slug . '/ppdb/submit');
         $reRegUrl     = $isTokenMode ? site_url('ppdb/status/' . $magicToken . '/daftar-ulang') : site_url('s/' . $slug . '/ppdb/daftar-ulang');
         $uploadUrl    = $isTokenMode ? site_url('ppdb/status/' . $magicToken . '/upload-berkas') : site_url('s/' . $slug . '/ppdb/upload-berkas');
@@ -648,14 +649,14 @@ $portalFormUrl = site_url('ppdb/' . rawurlencode($kodeSekolah !== '' ? $kodeSeko
                     <h2 style="margin:8px 0 6px; font-size:21px; font-weight:800;"><?= esc($schoolName) ?></h2>
                     <div style="font-size:13.5px; color:#334155; display:flex; flex-wrap:wrap; align-items:center; gap:6px 14px;">
                         <span>Nomor: <strong style="color:#0F172A; font-size:15px;"><?= esc($applicant['kode_pendaftaran']) ?></strong></span>
-                        <?php if (! empty($applicant['access_token'])): ?>
+                        <?php if ($canFullAuth && ! empty($applicant['access_token'])): ?>
                             <span>PIN Akses: <code id="ppdbAccessPinCode" class="pp-pin-code"><?= esc($applicant['access_token']) ?></code></span>
                         <?php endif; ?>
                         <span>Nama: <strong><?= esc($applicant['nama_lengkap']) ?></strong></span>
                     </div>
                     <div style="font-size:13px; color:#64748B; margin-top:4px;">
                         Gelombang: <strong><?= esc($period['nama_periode'] ?? '-') ?></strong> (<?= esc($period['jalur'] ?? '-') ?>)
-                        &bull; Wali: <?= esc($applicant['nama_ortu']) ?> (<?= esc($applicant['no_hp_ortu']) ?>)
+                        &bull; Wali: <?= esc($applicant['nama_ortu']) ?> (<?= esc($canFullAuth ? $applicant['no_hp_ortu'] : \App\Libraries\ActivityAuditService::maskPhone($applicant['no_hp_ortu'])) ?>)
                     </div>
                 </div>
                 <div class="no-print" style="display:flex; gap:8px; flex-wrap:wrap;">
@@ -735,22 +736,28 @@ $portalFormUrl = site_url('ppdb/' . rawurlencode($kodeSekolah !== '' ? $kodeSeko
                 </div>
             <?php endif; ?>
 
+            <?php if (! $canFullAuth): ?>
+                <div class="alert alert-info" style="margin:12px 0 0; display:block; font-size:12.5px;">
+                    <strong>Mode Ringkasan Terlindungi (UU PDP):</strong> Anda masuk hanya menggunakan Tanggal Lahir. Untuk mengunduh berkas KK/Akta, mengirim formulir, atau konfirmasi daftar ulang, masukkan <strong>PIN Akses (8 karakter)</strong> pada pencarian di atas atau buka tautan pribadi resmi Anda.
+                </div>
+            <?php endif; ?>
+
             <div class="no-print" style="display:flex; gap:10px; flex-wrap:wrap;">
-                <?php if ($display['allow_submit_draft']): ?>
+                <?php if ($canFullAuth && $display['allow_submit_draft']): ?>
                     <form method="post" action="<?= esc($submitUrl) ?>">
                         <?= csrf_field() ?>
                         <?php if (! $isTokenMode): ?>
                             <input type="hidden" name="kode_pendaftaran" value="<?= esc($applicant['kode_pendaftaran']) ?>">
-                            <input type="hidden" name="access_token" value="<?= esc($applicant['access_token']) ?>">
+                            <input type="hidden" name="access_token" value="<?= esc($token) ?>">
                         <?php endif; ?>
                         <button type="submit" class="ppdb-btn-primary">Kirim Pendaftaran Final Sekarang &rarr;</button>
                     </form>
-                <?php elseif ($display['allow_re_register']): ?>
+                <?php elseif ($canFullAuth && $display['allow_re_register']): ?>
                     <form method="post" action="<?= esc($reRegUrl) ?>">
                         <?= csrf_field() ?>
                         <?php if (! $isTokenMode): ?>
                             <input type="hidden" name="kode_pendaftaran" value="<?= esc($applicant['kode_pendaftaran']) ?>">
-                            <input type="hidden" name="access_token" value="<?= esc($applicant['access_token']) ?>">
+                            <input type="hidden" name="access_token" value="<?= esc($token) ?>">
                         <?php endif; ?>
                         <button type="submit" class="ppdb-btn-primary">Konfirmasi Daftar Ulang Sekarang &rarr;</button>
                     </form>
@@ -773,10 +780,10 @@ $portalFormUrl = site_url('ppdb/' . rawurlencode($kodeSekolah !== '' ? $kodeSeko
             $payMeta     = $display['payment_meta'] ?? ['label' => 'Belum Dibayar', 'badge' => 'badge-warning'];
             $payStatus   = (string) ($display['payment_status'] ?? 'unpaid');
             $payProofUrl = '';
-            if (! empty($latestPayment['id']) && ! empty($latestPayment['bukti_file_path'])) {
+            if ($canFullAuth && ! empty($latestPayment['id']) && ! empty($latestPayment['bukti_file_path'])) {
                 $payProofUrl = $isTokenMode
                     ? site_url('ppdb/status/' . $magicToken . '/bukti-bayar/' . (int) $latestPayment['id'])
-                    : site_url('s/' . $slug . '/ppdb/bukti-bayar/' . (int) $latestPayment['id'] . '?kode=' . urlencode((string) $applicant['kode_pendaftaran']) . '&token=' . urlencode((string) $applicant['access_token']));
+                    : site_url('s/' . $slug . '/ppdb/bukti-bayar/' . (int) $latestPayment['id'] . '?kode=' . urlencode((string) $applicant['kode_pendaftaran']) . '&token=' . urlencode((string) $token));
             }
             ?>
             <section class="ppdb-card" id="pembayaran-daftar-ulang" style="border-color:#BFDBFE;">
@@ -859,12 +866,12 @@ $portalFormUrl = site_url('ppdb/' . rawurlencode($kodeSekolah !== '' ? $kodeSeko
                         </div>
                     <?php endif; ?>
 
-                    <?php if (! empty($display['allow_payment_upload'])): ?>
+                    <?php if ($canFullAuth && ! empty($display['allow_payment_upload'])): ?>
                         <form method="post" action="<?= esc($payUploadUrl) ?>" enctype="multipart/form-data" class="no-print pp-upload-zone">
                             <?= csrf_field() ?>
                             <?php if (! $isTokenMode): ?>
                                 <input type="hidden" name="kode_pendaftaran" value="<?= esc($applicant['kode_pendaftaran']) ?>">
-                                <input type="hidden" name="access_token" value="<?= esc($applicant['access_token']) ?>">
+                                <input type="hidden" name="access_token" value="<?= esc($token) ?>">
                             <?php endif; ?>
                             <strong style="display:block; margin-bottom:12px; font-size:14px; color:var(--pp-navy);">
                                 <?= $payStatus === 'rejected' ? 'Unggah Ulang Bukti Pembayaran Daftar Ulang' : 'Form Konfirmasi &amp; Unggah Bukti Pembayaran' ?>
@@ -927,13 +934,22 @@ $portalFormUrl = site_url('ppdb/' . rawurlencode($kodeSekolah !== '' ? $kodeSeko
                             <?php foreach ($documents as $doc): ?>
                                 <?php
                                 $dMeta  = \App\Libraries\PpdbService::docStatusMeta((string) $doc['status_verifikasi']);
-                                $docUrl = $isTokenMode
-                                    ? site_url('ppdb/status/' . $magicToken . '/berkas/' . (int) $doc['id'])
-                                    : site_url('s/' . $slug . '/ppdb/berkas/' . (int) $doc['id'] . '?kode=' . urlencode((string) $applicant['kode_pendaftaran']) . '&token=' . urlencode((string) $applicant['access_token']));
+                                $docUrl = '';
+                                if ($canFullAuth) {
+                                    $docUrl = $isTokenMode
+                                        ? site_url('ppdb/status/' . $magicToken . '/berkas/' . (int) $doc['id'])
+                                        : site_url('s/' . $slug . '/ppdb/berkas/' . (int) $doc['id'] . '?kode=' . urlencode((string) $applicant['kode_pendaftaran']) . '&token=' . urlencode((string) $token));
+                                }
                                 ?>
                                 <tr>
                                     <td><strong><?= esc($docTypes[$doc['jenis_dokumen']] ?? $doc['jenis_dokumen']) ?></strong></td>
-                                    <td><a href="<?= esc($docUrl) ?>" target="_blank" style="color:var(--pp-blue); font-weight:600;"><?= esc($doc['nama_file_asli']) ?></a></td>
+                                    <td>
+                                        <?php if ($docUrl !== ''): ?>
+                                            <a href="<?= esc($docUrl) ?>" target="_blank" style="color:var(--pp-blue); font-weight:600;"><?= esc($doc['nama_file_asli']) ?></a>
+                                        <?php else: ?>
+                                            <span style="color:#64748B;">Terkunci (Butuh PIN Akses)</span>
+                                        <?php endif; ?>
+                                    </td>
                                     <td><span class="badge <?= esc($dMeta['badge']) ?>"><?= esc($dMeta['label']) ?></span></td>
                                     <td><?= esc($doc['catatan_verifikasi'] ?? '-') ?></td>
                                 </tr>
@@ -943,12 +959,12 @@ $portalFormUrl = site_url('ppdb/' . rawurlencode($kodeSekolah !== '' ? $kodeSeko
                 </table>
             </div>
 
-            <?php if ($display['allow_upload']): ?>
+            <?php if ($canFullAuth && $display['allow_upload']): ?>
                 <form method="post" action="<?= esc($uploadUrl) ?>" enctype="multipart/form-data" class="no-print pp-upload-zone">
                     <?= csrf_field() ?>
                     <?php if (! $isTokenMode): ?>
                         <input type="hidden" name="kode_pendaftaran" value="<?= esc($applicant['kode_pendaftaran']) ?>">
-                        <input type="hidden" name="access_token" value="<?= esc($applicant['access_token']) ?>">
+                        <input type="hidden" name="access_token" value="<?= esc($token) ?>">
                     <?php endif; ?>
                     <strong style="display:block; margin-bottom:10px; font-size:13.5px; color:var(--pp-navy);">Unggah / Perbarui Berkas (PDF/JPG/PNG maks. 2 MB)</strong>
                     <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center;">

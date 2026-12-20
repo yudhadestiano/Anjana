@@ -200,6 +200,20 @@ class Gaji extends BaseFinanceController
             'updated_at' => date('Y-m-d H:i:s'),
         ]);
 
+        \App\Libraries\ActivityAuditService::log(
+            $this->schoolId,
+            'finance',
+            'penggajian_guru',
+            $slipId,
+            'cancel_gaji',
+            'Membatalkan slip gaji ' . $slip['kode_slip'],
+            ['status' => $slip['status'], 'total_dibayar' => $slip['total_dibayar']],
+            ['status' => 'batal'],
+            null,
+            null,
+            $this->db
+        );
+
         return redirect()->to(site_url('finance/gaji?bulan=' . (int) $slip['bulan'] . '&tahun=' . (int) $slip['tahun']))
             ->with('success', 'Slip gaji ' . $slip['kode_slip'] . ' berhasil dibatalkan.');
     }
