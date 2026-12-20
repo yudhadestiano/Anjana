@@ -22,6 +22,8 @@ $nominalPendapatan = $gajiBulanIni
 ?>
 
 <!-- 1. TOP SUMMARY STRIP -->
+<?= view('partials/pengumuman_widget', ['pengumuman' => $pengumuman ?? []]) ?>
+
 <div class="card">
     <div class="card-header">
         <div class="toolbar">

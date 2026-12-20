@@ -123,6 +123,33 @@
                     </div>
                 <?php endif; ?>
             </div>
+
+            <hr style="border:none; border-top:1px solid var(--border); margin:16px 0;">
+            <div style="text-align:center;">
+                <strong style="font-size:13px; display:block; margin-bottom:8px;">QRIS Statis &amp; Rekening SPP Sekolah</strong>
+                <?php $qrisUrl = sekolah_qris_url(); ?>
+                <?php if ($qrisUrl !== null): ?>
+                    <div style="display:inline-flex; align-items:center; justify-content:center; width:140px; height:140px; border-radius:12px; border:1px dashed var(--border); background:#fff; padding:6px; margin-bottom:8px;">
+                        <img src="<?= esc($qrisUrl) ?>" alt="QRIS Sekolah" style="max-width:100%; max-height:100%; object-fit:contain;">
+                    </div>
+                    <form method="post" action="<?= site_url('admin/profil-sekolah/hapus-qris') ?>" style="margin-top:6px;">
+                        <?= csrf_field() ?>
+                        <button type="submit" class="btn btn-outline-danger btn-sm btn-block" onclick="return confirm('Hapus gambar QRIS sekolah?')">
+                            Hapus Gambar QRIS
+                        </button>
+                    </form>
+                <?php else: ?>
+                    <div style="padding:10px; border:1px dashed var(--border); border-radius:12px; color:var(--text-muted); font-size:12px;">
+                        Belum ada QRIS Statis. Unggah di form sebelah kanan agar muncul di Portal Siswa &amp; Wali Murid.
+                    </div>
+                <?php endif; ?>
+                <?php if (! empty($profil['bank_rekening'])): ?>
+                    <div style="margin-top:8px; font-size:12px; color:var(--text-muted); text-align:left;">
+                        <strong><?= esc($profil['bank_nama'] ?: 'Bank') ?>:</strong> <code><?= esc($profil['bank_rekening']) ?></code><br>
+                        a.n. <?= esc($profil['bank_atas_nama'] ?: '-') ?>
+                    </div>
+                <?php endif; ?>
+            </div>
         </div>
     </div>
 
@@ -251,6 +278,30 @@
                             accept="image/png,.png"
                         >
                         <small style="color:var(--text-muted);">Gunakan file <strong>.png</strong> berlatar transparan agar stempel tercetak rapi di rekap nilai.</small>
+                    </div>
+                </div>
+
+                <hr style="border:none; border-top:1px solid var(--border); margin:20px 0;">
+                <h4 style="margin:0 0 4px; font-size:15px;">Rekening Penerimaan SPP &amp; QRIS Statis Sekolah (Nol Biaya Gateway)</h4>
+                <p style="margin:0 0 12px; font-size:12.5px; color:var(--text-muted);">
+                    Ditampilkan ke Siswa &amp; Orang Tua di Portal Pembayaran agar dapat transfer langsung lalu mengunggah bukti bayar untuk diverifikasi Bendahara.
+                </p>
+                <div class="form-row">
+                    <div class="form-group">
+                        <label for="bank_nama">Nama Bank (contoh: BRI / BSI / BCA / Mandiri)</label>
+                        <input type="text" id="bank_nama" name="bank_nama" class="form-control" maxlength="80" value="<?= esc(old('bank_nama', $profil['bank_nama'] ?? '')) ?>">
+                    </div>
+                    <div class="form-group">
+                        <label for="bank_rekening">Nomor Rekening Sekolah / Yayasan</label>
+                        <input type="text" id="bank_rekening" name="bank_rekening" class="form-control" maxlength="60" value="<?= esc(old('bank_rekening', $profil['bank_rekening'] ?? '')) ?>">
+                    </div>
+                    <div class="form-group">
+                        <label for="bank_atas_nama">Atas Nama Pemilik Rekening</label>
+                        <input type="text" id="bank_atas_nama" name="bank_atas_nama" class="form-control" maxlength="120" value="<?= esc(old('bank_atas_nama', $profil['bank_atas_nama'] ?? '')) ?>">
+                    </div>
+                    <div class="form-group">
+                        <label for="qris_image">Upload Gambar QRIS Statis (JPG/PNG/WEBP, maks. 2 MB)</label>
+                        <input type="file" id="qris_image" name="qris_image" class="form-control" accept="image/jpeg,image/png,image/webp">
                     </div>
                 </div>
 

@@ -3,6 +3,7 @@
 namespace App\Controllers\Guru;
 
 use App\Controllers\BaseController;
+use App\Libraries\SchoolAnnouncementService;
 
 class Dashboard extends BaseController
 {
@@ -193,6 +194,7 @@ class Dashboard extends BaseController
             'jadwalHariLabel'  => $jadwalHariLabel,
             'isJadwalHariIni'  => $isJadwalHariIni,
             'gajiBulanIni'     => $gajiBulanIni,
+            'pengumuman'       => SchoolAnnouncementService::getForRole($db, $schoolId, 'guru', 5),
         ]);
     }
 

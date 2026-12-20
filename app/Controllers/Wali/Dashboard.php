@@ -3,7 +3,10 @@
 namespace App\Controllers\Wali;
 
 use App\Controllers\BaseController;
+use App\Libraries\FinanceSppProofService;
 use App\Libraries\PenilaianService;
+use App\Libraries\SchoolAnnouncementService;
+use App\Libraries\StudentAttendanceService;
 
 /**
  * Portal Wali Murid Multi-Anak (mendukung anak kembar / kakak-adik dari 1 baris parents).
@@ -32,7 +35,7 @@ class Dashboard extends BaseController
                 ->getResultArray();
         }
 
-        $selectedId = (int) ($this->request->getGet('siswa_id') ?? 0);
+        $selectedId  = (int) ($this->request->getGet('siswa_id') ?? 0);
         $activeChild = null;
         foreach ($children as $c) {
             if ((int) $c['id'] === $selectedId) {
@@ -44,12 +47,26 @@ class Dashboard extends BaseController
             $activeChild = $children[0];
         }
 
-        $tagihan   = [];
-        $raporData = null;
+        $tagihan         = [];
+        $penerimaan      = [];
+        $raporData       = null;
+        $selectedTaId    = 0;
+        $presensiSummary = ['counts' => ['hadir' => 0, 'terlambat' => 0, 'izin' => 0, 'sakit' => 0, 'alpa' => 0], 'recent' => []];
+
         if ($activeChild) {
             $sid = (int) $activeChild['id'];
             if ($db->tableExists('tagihan_siswa')) {
                 $tagihan = $db->table('tagihan_siswa')
+                    ->where('school_id', $schoolId)
+                    ->where('siswa_id', $sid)
+                    ->where('status_pembayaran !=', 'dibatalkan')
+                    ->orderBy('id', 'DESC')
+                    ->limit(20)
+                    ->get()
+                    ->getResultArray();
+            }
+            if ($db->tableExists('pembayaran_penerimaan')) {
+                $penerimaan = $db->table('pembayaran_penerimaan')
                     ->where('school_id', $schoolId)
                     ->where('siswa_id', $sid)
                     ->orderBy('id', 'DESC')
@@ -57,19 +74,106 @@ class Dashboard extends BaseController
                     ->get()
                     ->getResultArray();
             }
-            $taAktif   = $db->table('tahun_ajaran')->where('school_id', $schoolId)->where('is_aktif', 1)->get()->getRowArray();
-            $taId      = $taAktif ? (int) $taAktif['id'] : 0;
-            $raporData = (new PenilaianService($db))->buildRaporPayload($schoolId, $sid, $taId);
+
+            $taAktif      = $db->table('tahun_ajaran')->where('school_id', $schoolId)->where('is_aktif', 1)->get()->getRowArray();
+            $selectedTaId = $taAktif ? (int) $taAktif['id'] : 0;
+            $raporData    = (new PenilaianService($db))->buildRaporPayload($schoolId, $sid, $selectedTaId);
+            $presensiSummary = StudentAttendanceService::getStudentAttendanceSummary($db, $schoolId, $sid, 12);
         }
 
         return view('wali/dashboard', [
-            'title'       => 'Portal Orang Tua / Wali Murid',
-            'activeMenu'  => 'dashboard',
-            'parent'      => $parent,
-            'children'    => $children,
-            'activeChild' => $activeChild,
-            'tagihan'     => $tagihan,
-            'raporData'   => $raporData,
+            'title'           => 'Portal Orang Tua / Wali Murid',
+            'activeMenu'      => 'dashboard',
+            'parent'          => $parent,
+            'children'        => $children,
+            'activeChild'     => $activeChild,
+            'tagihan'         => $tagihan,
+            'penerimaan'      => $penerimaan,
+            'raporData'       => $raporData,
+            'selectedTaId'    => $selectedTaId,
+            'presensiSummary' => $presensiSummary,
+            'pengumuman'      => SchoolAnnouncementService::getForRole($db, $schoolId, 'wali_murid', 5),
+            'profil'          => profil_sekolah(),
+            'qrisUrl'         => sekolah_qris_url(),
+        ]);
+    }
+
+    public function uploadBukti()
+    {
+        $db       = \Config\Database::connect();
+        $userId   = (int) session()->get('user_id');
+        $schoolId = $this->currentSchoolId();
+        $siswaId  = (int) ($this->request->getPost('siswa_id') ?? 0);
+
+        $parent = $db->table('parents')->where('school_id', $schoolId)->where('user_id', $userId)->get()->getRowArray();
+        $child  = $parent
+            ? $db->table('siswa')->where('school_id', $schoolId)->where('parent_id', (int) $parent['id'])->where('id', $siswaId)->get()->getRowArray()
+            : null;
+
+        if (! $child) {
+            return redirect()->to(site_url('wali/dashboard'))->with('error', 'Data anak tidak valid untuk akun Wali Murid Anda.');
+        }
+
+        $res = FinanceSppProofService::submitTransferProof(
+            $schoolId,
+            $siswaId,
+            (int) ($this->request->getPost('tagihan_id') ?? 0),
+            (float) ($this->request->getPost('nominal') ?? 0),
+            (string) ($this->request->getPost('metode') ?? 'transfer'),
+            trim((string) ($this->request->getPost('referensi_eksternal') ?? '')) ?: null,
+            trim((string) ($this->request->getPost('catatan') ?? '')) ?: null,
+            $this->request->getFile('bukti_bayar'),
+            $userId,
+            'wali_murid'
+        );
+
+        return redirect()->to(site_url('wali/dashboard?siswa_id=' . $siswaId))
+            ->with($res['ok'] ? 'success' : 'error', $res['message']);
+    }
+
+    public function cetakRapor(int $siswaId)
+    {
+        $db       = \Config\Database::connect();
+        $userId   = (int) session()->get('user_id');
+        $schoolId = $this->currentSchoolId();
+
+        $parent = $db->table('parents')->where('school_id', $schoolId)->where('user_id', $userId)->get()->getRowArray();
+        $child  = $parent
+            ? $db->table('siswa')->where('school_id', $schoolId)->where('parent_id', (int) $parent['id'])->where('id', $siswaId)->get()->getRowArray()
+            : null;
+
+        if (! $child) {
+            return redirect()->to(site_url('wali/dashboard'))->with('error', 'Anda tidak memiliki akses ke rapor siswa ini.');
+        }
+
+        $tahunAktif = $db->table('tahun_ajaran')->where('school_id', $schoolId)->where('is_aktif', 1)->get()->getRowArray();
+        $selectedTa = (int) ($this->request->getGet('tahun_ajaran_id') ?? ($tahunAktif['id'] ?? 0));
+        $rapor      = (new PenilaianService($db))->buildRaporPayload($schoolId, $siswaId, $selectedTa);
+        if (! $rapor) {
+            return redirect()->to(site_url('wali/dashboard?siswa_id=' . $siswaId))->with('error', 'Data rapor belum tersedia.');
+        }
+
+        $effectiveTa = (int) ($rapor['tahun_ajaran']['id'] ?? $selectedTa);
+        $kelasAktif  = $rapor['kelas'];
+        $signer      = [
+            'id'          => $kelasAktif['wali_guru_id'] ?? null,
+            'nama'        => $kelasAktif['wali_kelas'] ?? '-',
+            'nip'         => $kelasAktif['wali_nip'] ?? '-',
+            'ttd_digital' => $kelasAktif['wali_ttd'] ?? null,
+            'updated_at'  => $kelasAktif['wali_updated_at'] ?? null,
+        ];
+
+        return view('rapor/cetak', [
+            'rapor'         => $rapor,
+            'siswa'         => $rapor['siswa'],
+            'kelasAktif'    => $kelasAktif,
+            'tahunCetak'    => $rapor['tahun_ajaran'],
+            'selectedTa'    => $effectiveTa,
+            'nilaiList'     => $rapor['nilai_mapel'],
+            'tanggalCetak'  => date('Y-m-d'),
+            'signer'        => $signer,
+            'jabatanSigner' => trim('Wali Kelas ' . ($kelasAktif['nama_kelas'] ?? '')),
+            'backUrl'       => site_url('wali/dashboard?siswa_id=' . $siswaId),
         ]);
     }
 }

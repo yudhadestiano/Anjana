@@ -129,6 +129,11 @@ $verifBadge = static function (string $s): array {
                                 <?php endif; ?>
                             </td>
                             <td class="actions-cell">
+                                <?php if (! empty($row['bukti_bayar_path'])): ?>
+                                    <a href="<?= site_url('media/spp-bukti/' . $pid) ?>" target="_blank" rel="noopener" class="btn btn-outline-primary btn-sm">
+                                        Lihat Bukti &nearr;
+                                    </a>
+                                <?php endif; ?>
                                 <?php if ($row['status_verifikasi'] === 'pending_verification'): ?>
                                     <form method="post" action="<?= site_url('finance/pembayaran/penerimaan/verifikasi/' . $pid) ?>" style="display:inline;">
                                         <?= csrf_field() ?>

@@ -52,12 +52,14 @@ class Ekspor extends BaseAdminController
         }
 
         $matrix = match ($dataset) {
-            'siswa'    => $this->buildSiswaMatrix(),
-            'guru'     => $this->buildGuruMatrix(),
-            'nilai'    => $this->buildNilaiMatrix(),
-            'keuangan' => $this->buildKeuanganMatrix(),
-            'presensi' => $this->buildPresensiMatrix(),
-            default    => null,
+            'siswa'         => $this->buildSiswaMatrix(),
+            'siswa_dapodik' => $this->buildSiswaDapodikMatrix(),
+            'guru'          => $this->buildGuruMatrix(),
+            'guru_dapodik'  => $this->buildGuruDapodikMatrix(),
+            'nilai'         => $this->buildNilaiMatrix(),
+            'keuangan'      => $this->buildKeuanganMatrix(),
+            'presensi'      => $this->buildPresensiMatrix(),
+            default         => null,
         };
 
         if ($matrix === null) {
@@ -68,7 +70,7 @@ class Ekspor extends BaseAdminController
 
         $slug = (string) (session()->get('school_slug') ?: 'sekolah');
 
-        return $this->sendSpreadsheetDownload($matrix, $format, 'backup_' . $dataset . '_' . $slug . '_' . date('Ymd'));
+        return $this->sendSpreadsheetDownload($matrix, $format, 'backup_' . $dataset . '_' . $slug . '_' . date('Ymd'), 'Data_' . ucfirst($dataset));
     }
 
     public function submitPdpRequest()
@@ -185,6 +187,64 @@ class Ekspor extends BaseAdminController
                 (string) ($r['no_hp_ortu'] ?? ''),
                 (string) ($r['email_ortu'] ?? ''),
                 (string) ($r['status'] ?? ''),
+            ];
+        }
+
+        return $out;
+    }
+
+    /** @return list<list<string>> */
+    private function buildSiswaDapodikMatrix(): array
+    {
+        $rows = $this->db->table('siswa s')
+            ->select('s.*, k.nama_kelas')
+            ->join('penempatan_kelas pk', 'pk.siswa_id = s.id AND pk.school_id = s.school_id', 'left')
+            ->join('kelas k', 'k.id = pk.kelas_id AND k.school_id = s.school_id', 'left')
+            ->where('s.school_id', $this->schoolId)
+            ->where('s.status', 'aktif')
+            ->orderBy('k.nama_kelas', 'ASC')
+            ->orderBy('s.nama', 'ASC')
+            ->get()
+            ->getResultArray();
+
+        $out = [['Nama', 'NIPD', 'JK', 'NISN', 'Tempat Lahir', 'Tanggal Lahir', 'Agama', 'Alamat', 'Nama Orang Tua/Wali', 'HP', 'E-Mail', 'Rombel Saat Ini']];
+        foreach ($rows as $r) {
+            $out[] = [
+                (string) ($r['nama'] ?? ''),
+                (string) ($r['nis'] ?? ''),
+                (string) ($r['jenis_kelamin'] ?? ''),
+                (string) ($r['nisn'] ?? ''),
+                (string) ($r['tempat_lahir'] ?? ''),
+                (string) ($r['tanggal_lahir'] ?? ''),
+                (string) ($r['agama'] ?? ''),
+                (string) ($r['alamat'] ?? ''),
+                (string) ($r['nama_ortu'] ?? ''),
+                (string) ($r['no_hp_ortu'] ?? ''),
+                (string) ($r['email_ortu'] ?? ''),
+                (string) ($r['nama_kelas'] ?? ''),
+            ];
+        }
+
+        return $out;
+    }
+
+    /** @return list<list<string>> */
+    private function buildGuruDapodikMatrix(): array
+    {
+        $rows = $this->db->table('guru')->where('school_id', $this->schoolId)->where('status', 'aktif')->orderBy('nama', 'ASC')->get()->getResultArray();
+        $out  = [['Nama', 'NIP/NUPTK/NIK', 'Jenis PTK', 'Tahun Masuk', 'No HP', 'Alamat Jalan', 'Pendidikan Terakhir', 'Nama Bank', 'No Rekening', 'Status Keaktifan']];
+        foreach ($rows as $r) {
+            $out[] = [
+                (string) ($r['nama'] ?? ''),
+                (string) ($r['nip'] ?? ''),
+                (string) ($r['kode_tipe'] ?? 'Guru'),
+                (string) ($r['tahun_masuk'] ?? ''),
+                (string) ($r['no_hp'] ?? ''),
+                (string) ($r['alamat'] ?? ''),
+                (string) ($r['pendidikan_terakhir'] ?? ''),
+                (string) ($r['nama_bank'] ?? ''),
+                (string) ($r['no_rekening'] ?? ''),
+                (string) ($r['status'] ?? 'aktif'),
             ];
         }
 

@@ -101,6 +101,24 @@ $profil     = profil_sekolah();
                             <span>Presensi Lokasi Guru</span>
                         </a>
                     </li>
+                    <li class="geex-sidebar__menu__item">
+                        <a class="geex-sidebar__menu__link <?= $activeMenu === 'presensi-siswa' ? 'active' : '' ?>" href="<?= site_url('admin/presensi-siswa') ?>">
+                            <i class="uil uil-qrcode-scan"></i>
+                            <span>Presensi &amp; QR Siswa</span>
+                        </a>
+                    </li>
+                    <li class="geex-sidebar__menu__item">
+                        <a class="geex-sidebar__menu__link <?= $activeMenu === 'jurnal' ? 'active' : '' ?>" href="<?= site_url('admin/jurnal') ?>">
+                            <i class="uil uil-notebooks"></i>
+                            <span>Jurnal Mengajar Guru</span>
+                        </a>
+                    </li>
+                    <li class="geex-sidebar__menu__item">
+                        <a class="geex-sidebar__menu__link <?= $activeMenu === 'pengumuman' ? 'active' : '' ?>" href="<?= site_url('admin/pengumuman') ?>">
+                            <i class="uil uil-megaphone"></i>
+                            <span>Pengumuman Sekolah</span>
+                        </a>
+                    </li>
                 </ul>
 
                 <div class="geex-nav-section">Pengaturan</div>
@@ -193,6 +211,18 @@ $profil     = profil_sekolah();
                             <span>Presensi Lokasi GPS</span>
                         </a>
                     </li>
+                    <li class="geex-sidebar__menu__item">
+                        <a class="geex-sidebar__menu__link <?= $activeMenu === 'jurnal' ? 'active' : '' ?>" href="<?= site_url('guru/jurnal') ?>">
+                            <i class="uil uil-notebooks"></i>
+                            <span>Jurnal Mengajar</span>
+                        </a>
+                    </li>
+                    <li class="geex-sidebar__menu__item">
+                        <a class="geex-sidebar__menu__link <?= $activeMenu === 'presensi-siswa' ? 'active' : '' ?>" href="<?= site_url('guru/presensi-siswa') ?>">
+                            <i class="uil uil-qrcode-scan"></i>
+                            <span>Absensi &amp; QR Siswa</span>
+                        </a>
+                    </li>
                 </ul>
 
             <?php elseif (in_array($role, ['kepala_sekolah', 'yayasan'], true)): ?>
@@ -208,6 +238,12 @@ $profil     = profil_sekolah();
                         <a class="geex-sidebar__menu__link <?= $activeMenu === 'presensi-guru' ? 'active' : '' ?>" href="<?= site_url('admin/presensi-guru') ?>">
                             <i class="uil uil-map-marker"></i>
                             <span>Presensi &amp; Izin Guru</span>
+                        </a>
+                    </li>
+                    <li class="geex-sidebar__menu__item">
+                        <a class="geex-sidebar__menu__link <?= $activeMenu === 'jurnal' ? 'active' : '' ?>" href="<?= site_url('admin/jurnal') ?>">
+                            <i class="uil uil-notebooks"></i>
+                            <span>Jurnal Mengajar Guru</span>
                         </a>
                     </li>
                     <li class="geex-sidebar__menu__item">

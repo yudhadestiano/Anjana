@@ -52,6 +52,12 @@ $anjanaLogoUrl = \App\Libraries\AnjanaCms::getLogoUrl();
                             <span>Akun Owner &amp; Audit</span>
                         </a>
                     </li>
+                    <li class="geex-sidebar__menu__item">
+                        <a class="geex-sidebar__menu__link <?= ($activeMenu ?? '') === 'telegram' ? 'active' : '' ?>" href="<?= site_url('platform/telegram') ?>">
+                            <i class="uil uil-telegram-alt"></i>
+                            <span>Notifikasi Telegram</span>
+                        </a>
+                    </li>
                 </ul>
 
                 <div class="geex-nav-section">Konten Homepage (CMS)</div>
@@ -61,6 +67,7 @@ $anjanaLogoUrl = \App\Libraries\AnjanaCms::getLogoUrl();
                         'topbar'        => 'uil-bars',
                         'header_footer' => 'uil-window',
                         'hero'          => 'uil-image',
+                        'hot_campaign'  => 'uil-megaphone',
                         'keunggulan'    => 'uil-award',
                         'fitur'         => 'uil-apps',
                         'alur'          => 'uil-process',

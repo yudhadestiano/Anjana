@@ -3,6 +3,8 @@
 namespace App\Controllers\Siswa;
 
 use App\Controllers\BaseController;
+use App\Libraries\SchoolAnnouncementService;
+use App\Libraries\StudentAttendanceService;
 
 class Dashboard extends BaseController
 {
@@ -34,6 +36,9 @@ class Dashboard extends BaseController
             'rata_rata'    => null,
             'items'        => [],
         ];
+
+        $presensiSummary = ['counts' => ['hadir' => 0, 'terlambat' => 0, 'izin' => 0, 'sakit' => 0, 'alpa' => 0], 'recent' => []];
+        $qrToken         = '';
 
         if ($siswa) {
             $siswaId = (int) $siswa['id'];
@@ -135,7 +140,11 @@ class Dashboard extends BaseController
                     }
                 }
             }
+            $presensiSummary = StudentAttendanceService::getStudentAttendanceSummary($db, $schoolId, $siswaId, 10);
+            $qrToken         = StudentAttendanceService::makeQrToken($schoolId, $siswaId);
         }
+
+        $pengumuman = SchoolAnnouncementService::getForRole($db, $schoolId, 'siswa', 5);
 
         return view('siswa/dashboard', [
             'title'               => 'Dashboard Siswa',
@@ -149,6 +158,9 @@ class Dashboard extends BaseController
             'hariIni'             => $hariIni,
             'billingSummary'      => $billingSummary,
             'nilaiSummary'        => $nilaiSummary,
+            'presensiSummary'     => $presensiSummary,
+            'qrToken'             => $qrToken,
+            'pengumuman'          => $pengumuman,
         ]);
     }
 }

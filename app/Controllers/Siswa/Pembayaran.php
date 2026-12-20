@@ -3,6 +3,7 @@
 namespace App\Controllers\Siswa;
 
 use App\Controllers\BaseController;
+use App\Libraries\FinanceSppProofService;
 
 class Pembayaran extends BaseController
 {
@@ -14,9 +15,10 @@ class Pembayaran extends BaseController
 
         $siswa = $db->table('siswa')->where('user_id', $userId)->where('school_id', $schoolId)->get()->getRowArray();
 
-        $tagihan   = [];
-        $transaksi = [];
-        $summary   = ['total_tagihan' => 0.0, 'total_terbayar' => 0.0];
+        $tagihan     = [];
+        $transaksi   = [];
+        $penerimaan  = [];
+        $summary     = ['total_tagihan' => 0.0, 'total_terbayar' => 0.0];
 
         if ($siswa) {
             $siswaId = (int) $siswa['id'];
@@ -46,6 +48,16 @@ class Pembayaran extends BaseController
                 ->limit(30)
                 ->get()
                 ->getResultArray();
+
+            if ($db->tableExists('pembayaran_penerimaan')) {
+                $penerimaan = $db->table('pembayaran_penerimaan')
+                    ->where('school_id', $schoolId)
+                    ->where('siswa_id', $siswaId)
+                    ->orderBy('id', 'DESC')
+                    ->limit(20)
+                    ->get()
+                    ->getResultArray();
+            }
         }
 
         return view('siswa/pembayaran/index', [
@@ -54,7 +66,38 @@ class Pembayaran extends BaseController
             'siswa'      => $siswa,
             'tagihan'    => $tagihan,
             'transaksi'  => $transaksi,
+            'penerimaan' => $penerimaan,
             'summary'    => $summary,
+            'profil'     => profil_sekolah(),
+            'qrisUrl'    => sekolah_qris_url(),
         ]);
+    }
+
+    public function uploadBukti()
+    {
+        $db       = \Config\Database::connect();
+        $userId   = (int) session()->get('user_id');
+        $schoolId = $this->currentSchoolId();
+
+        $siswa = $db->table('siswa')->where('user_id', $userId)->where('school_id', $schoolId)->get()->getRowArray();
+        if (! $siswa) {
+            return redirect()->to(site_url('siswa/pembayaran'))->with('error', 'Data profil siswa tidak ditemukan.');
+        }
+
+        $res = FinanceSppProofService::submitTransferProof(
+            $schoolId,
+            (int) $siswa['id'],
+            (int) ($this->request->getPost('tagihan_id') ?? 0),
+            (float) ($this->request->getPost('nominal') ?? 0),
+            (string) ($this->request->getPost('metode') ?? 'transfer'),
+            trim((string) ($this->request->getPost('referensi_eksternal') ?? '')) ?: null,
+            trim((string) ($this->request->getPost('catatan') ?? '')) ?: null,
+            $this->request->getFile('bukti_bayar'),
+            $userId,
+            'siswa'
+        );
+
+        return redirect()->to(site_url('siswa/pembayaran'))
+            ->with($res['ok'] ? 'success' : 'error', $res['message']);
     }
 }

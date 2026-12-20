@@ -141,13 +141,27 @@ class ProfilSekolah extends BaseAdminController
             return redirect()->back()->withInput()->with('error', $capUpload['message']);
         }
 
+        $qrisUpload = $this->handleLogoUpload('qris_image', 'gambar QRIS sekolah', 'qris_');
+        if (! $qrisUpload['ok']) {
+            $this->removeLogoFile($logoUpload['filename']);
+            $this->removeLogoFile($faviconUpload['filename']);
+            $this->removeLogoFile($capUpload['filename']);
+
+            return redirect()->back()->withInput()->with('error', $qrisUpload['message']);
+        }
+
         $existing   = $this->db->table('schools')->where('id', $this->schoolId)->get()->getRowArray();
         $oldLogo    = $existing['logo'] ?? null;
         $oldFavicon = $existing['favicon'] ?? null;
         $oldCap     = $existing['cap_sekolah'] ?? null;
+        $oldQris    = $existing['qris_image_path'] ?? null;
         $jenjang    = trim((string) $this->request->getPost('jenjang')) !== ''
             ? trim((string) $this->request->getPost('jenjang'))
             : (string) ($existing['jenjang'] ?? 'SMA');
+
+        $bankNama     = mb_substr(trim((string) ($this->request->getPost('bank_nama') ?? '')), 0, 80);
+        $bankRekening = mb_substr(trim((string) ($this->request->getPost('bank_rekening') ?? '')), 0, 60);
+        $bankAtasNama = mb_substr(trim((string) ($this->request->getPost('bank_atas_nama') ?? '')), 0, 120);
 
         $payload = [
             'nama_sekolah'          => $namaSekolah,
@@ -158,6 +172,10 @@ class ProfilSekolah extends BaseAdminController
             'logo'                  => $logoUpload['filename'] ?? $oldLogo,
             'favicon'               => $faviconUpload['filename'] ?? $oldFavicon,
             'cap_sekolah'           => $capUpload['filename'] ?? $oldCap,
+            'qris_image_path'       => $qrisUpload['filename'] ?? $oldQris,
+            'bank_nama'             => $bankNama !== '' ? $bankNama : null,
+            'bank_rekening'         => $bankRekening !== '' ? $bankRekening : null,
+            'bank_atas_nama'        => $bankAtasNama !== '' ? $bankAtasNama : null,
             'latitude'              => $lat,
             'longitude'             => $lng,
             'radius_meter'          => $radiusMeter,
@@ -200,6 +218,7 @@ class ProfilSekolah extends BaseAdminController
             $this->removeLogoFile($logoUpload['filename']);
             $this->removeLogoFile($faviconUpload['filename']);
             $this->removeLogoFile($capUpload['filename']);
+            $this->removeLogoFile($qrisUpload['filename']);
 
             return redirect()->back()->withInput()->with('error', 'Gagal menyimpan profil sekolah.');
         }
@@ -214,6 +233,9 @@ class ProfilSekolah extends BaseAdminController
         }
         if ($capUpload['filename'] !== null && ! empty($oldCap) && $oldCap !== $capUpload['filename']) {
             $this->removeLogoFile($oldCap);
+        }
+        if ($qrisUpload['filename'] !== null && ! empty($oldQris) && $oldQris !== $qrisUpload['filename']) {
+            $this->removeLogoFile($oldQris);
         }
 
         ActivityAuditService::log(
@@ -282,6 +304,23 @@ class ProfilSekolah extends BaseAdminController
         $this->removeLogoFile($oldFav);
 
         return redirect()->to(site_url('admin/profil-sekolah'))->with('success', 'Favicon kustom dihapus; browser akan memakai logo sekolah.');
+    }
+
+    public function deleteQris()
+    {
+        $existing = $this->db->table('schools')->where('id', $this->schoolId)->get()->getRowArray();
+        if (! $existing || empty($existing['qris_image_path'])) {
+            return redirect()->to(site_url('admin/profil-sekolah'))->with('error', 'Tidak ada gambar QRIS sekolah untuk dihapus.');
+        }
+
+        $oldQris = (string) $existing['qris_image_path'];
+        $now     = date('Y-m-d H:i:s');
+
+        $this->db->table('schools')->where('id', $this->schoolId)->update(['qris_image_path' => null, 'updated_at' => $now]);
+        $this->db->table('profil_sekolah')->where('school_id', $this->schoolId)->update(['qris_image_path' => null, 'updated_at' => $now]);
+        $this->removeLogoFile($oldQris);
+
+        return redirect()->to(site_url('admin/profil-sekolah'))->with('success', 'Gambar QRIS sekolah berhasil dihapus.');
     }
 
     /**

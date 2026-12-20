@@ -163,6 +163,18 @@ class Auth extends BaseController
                 'updated_at' => date('Y-m-d H:i:s'),
             ]);
 
+        // Kirim notifikasi Telegram saat ada pengunjung mencoba portal Demo atau login sekolah Trial (non-blocking)
+        try {
+            (new \App\Libraries\TelegramNotifier($db))->notifyDemoOrTrialLogin(
+                $school,
+                $user,
+                $displayName,
+                (string) ($this->request->getIPAddress() ?: '')
+            );
+        } catch (\Throwable $e) {
+            log_message('warning', '[Auth] Telegram login notify error: ' . $e->getMessage());
+        }
+
         if ($subscription['is_blocked'] && (string) $user['role'] === 'admin') {
             return redirect()->to(site_url('admin/langganan'))
                 ->with('warning', 'Masa aktif paket sekolah berakhir. Silakan lakukan perpanjangan paket atau ekspor backup data Anda.');
@@ -241,7 +253,7 @@ class Auth extends BaseController
         $db->transCommit();
         TenantContext::clear();
 
-        // Kirim email selamat datang (non-blocking)
+        // Kirim email selamat datang & notifikasi Telegram (non-blocking)
         try {
             $freshSchool = $db->table('schools')->where('id', $schoolId)->get()->getRowArray();
             if (is_array($freshSchool)) {
@@ -249,9 +261,10 @@ class Auth extends BaseController
                     $freshSchool,
                     \App\Libraries\TrialEmailService::STAGE_WELCOME
                 );
+                (new \App\Libraries\TelegramNotifier($db))->notifyTrialActivated($freshSchool, $trialDays);
             }
         } catch (\Throwable $e) {
-            log_message('error', '[Verify] Gagal mengirim email welcome setelah verifikasi: ' . $e->getMessage());
+            log_message('error', '[Verify] Gagal mengirim email welcome/Telegram setelah verifikasi: ' . $e->getMessage());
         }
 
         return redirect()->to(site_url('s/' . $slug . '/login'))

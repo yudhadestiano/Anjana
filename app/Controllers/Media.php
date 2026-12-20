@@ -213,6 +213,93 @@ class Media extends BaseController
             ->setBody((string) file_get_contents($filePath));
     }
 
+    public function sekolahQris()
+    {
+        $db       = \Config\Database::connect();
+        $schoolId = $this->currentSchoolId();
+        $row      = null;
+
+        try {
+            $row = $db->table('schools')->select('qris_image_path')->where('id', $schoolId)->get()->getRowArray();
+            if (! $row || empty($row['qris_image_path'])) {
+                $row = $db->table('profil_sekolah')->select('qris_image_path')->where('school_id', $schoolId)->get()->getRowArray();
+            }
+        } catch (\Throwable $e) {
+            $row = null;
+        }
+
+        $qrisName = ! empty($row['qris_image_path']) ? basename((string) $row['qris_image_path']) : '';
+        $filePath = $qrisName !== '' ? resolve_tenant_upload_path($schoolId, 'sekolah', $qrisName) : null;
+
+        if ($qrisName === '' || $filePath === null || ! is_file($filePath)) {
+            return $this->response->setStatusCode(404)->setBody('QRIS sekolah belum diunggah.');
+        }
+
+        $mime = $this->detectMime($filePath);
+        if (! in_array($mime, self::IMAGE_MIMES, true)) {
+            return $this->response->setStatusCode(415)->setBody('Format gambar QRIS tidak valid.');
+        }
+
+        return $this->response
+            ->setHeader('Content-Type', $mime)
+            ->setHeader('X-Content-Type-Options', 'nosniff')
+            ->setHeader('Cache-Control', 'private, max-age=3600')
+            ->setBody((string) file_get_contents($filePath));
+    }
+
+    public function sppBukti(int $penerimaanId)
+    {
+        $db       = \Config\Database::connect();
+        $schoolId = $this->currentSchoolId();
+        $role     = (string) session()->get('role');
+        $userId   = (int) session()->get('user_id');
+
+        $row = $db->table('pembayaran_penerimaan')
+            ->where('id', $penerimaanId)
+            ->where('school_id', $schoolId)
+            ->get()
+            ->getRowArray();
+
+        if (! $row || empty($row['bukti_bayar_path'])) {
+            return $this->response->setStatusCode(404)->setBody('Bukti transfer SPP tidak ditemukan.');
+        }
+
+        if ($role === 'siswa') {
+            $siswa = $db->table('siswa')->select('id')->where('school_id', $schoolId)->where('user_id', $userId)->get()->getRowArray();
+            if (! $siswa || (int) $siswa['id'] !== (int) $row['siswa_id']) {
+                return $this->response->setStatusCode(403)->setBody('Forbidden');
+            }
+        } elseif ($role === 'wali_murid') {
+            $parent = $db->table('parents')->select('id')->where('school_id', $schoolId)->where('user_id', $userId)->get()->getRowArray();
+            $child  = $parent
+                ? $db->table('siswa')->select('id')->where('school_id', $schoolId)->where('parent_id', (int) $parent['id'])->where('id', (int) $row['siswa_id'])->get()->getRowArray()
+                : null;
+            if (! $child) {
+                return $this->response->setStatusCode(403)->setBody('Forbidden');
+            }
+        } elseif (! in_array($role, ['admin', 'finance'], true)) {
+            return $this->response->setStatusCode(403)->setBody('Forbidden');
+        }
+
+        $safeName = basename((string) $row['bukti_bayar_path']);
+        $filePath = resolve_tenant_upload_path($schoolId, 'spp_bukti', $safeName);
+        if ($safeName === '' || $filePath === null || ! is_file($filePath)) {
+            return $this->response->setStatusCode(404)->setBody('Berkas bukti bayar tidak tersedia di server.');
+        }
+
+        $mime = $this->detectMime($filePath);
+        if (! in_array($mime, ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'], true)) {
+            return $this->response->setStatusCode(415)->setBody('Format bukti bayar tidak didukung.');
+        }
+
+        return $this->response
+            ->setHeader('Content-Type', $mime)
+            ->setHeader('Content-Disposition', 'inline; filename="' . $safeName . '"')
+            ->setHeader('X-Content-Type-Options', 'nosniff')
+            ->setHeader('Cache-Control', 'private, max-age=600')
+            ->setBody((string) file_get_contents($filePath));
+    }
+
     public function guruTtd(int $guruId)
     {
         $db       = \Config\Database::connect();

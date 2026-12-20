@@ -120,6 +120,28 @@ class SchoolModel extends Model
         return is_array($row) ? $row : null;
     }
 
+    /**
+     * Pencarian parsial sekolah aktif berdasarkan nama, slug, atau kode sekolah.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function searchActiveByName(string $query, int $limit = 6): array
+    {
+        $clean = trim($query);
+        if (mb_strlen($clean) < 2) {
+            return [];
+        }
+
+        return $this->whereNotIn('status', ['suspended', 'pending_verification'])
+            ->groupStart()
+            ->like('LOWER(nama_sekolah)', strtolower($clean))
+            ->orLike('LOWER(slug)', strtolower($clean))
+            ->orLike('UPPER(kode_sekolah)', strtoupper($clean))
+            ->groupEnd()
+            ->orderBy('nama_sekolah', 'ASC')
+            ->findAll($limit);
+    }
+
     public function findByVerificationToken(string $token): ?array
     {
         $clean = trim($token);

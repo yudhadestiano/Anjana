@@ -123,9 +123,16 @@ $ekskulList    = $rapor['ekstrakurikuler'] ?? [];
                     <?php endforeach; ?>
                 </select>
             </form>
-            <a href="<?= site_url('siswa/dashboard') ?>" class="geex-content__summary__balance__chip">
-                &larr; Kembali ke Dashboard
-            </a>
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                <?php if (! empty($rapor)): ?>
+                    <a href="<?= site_url('siswa/nilai/cetak?tahun_ajaran_id=' . (int) $selectedTa) ?>" class="geex-content__summary__balance__chip" style="background:rgba(255,255,255,0.22); color:#ffffff !important;">
+                        Unduh / Cetak Rapor PDF A4 &nearr;
+                    </a>
+                <?php endif; ?>
+                <a href="<?= site_url('siswa/dashboard') ?>" class="geex-content__summary__balance__chip">
+                    &larr; Kembali ke Dashboard
+                </a>
+            </div>
         </div>
     </div>
 </div>

@@ -37,13 +37,51 @@ class Onboarding extends BaseController
             $selectedPlanCode = $defaultCode;
         }
 
-        $billingCycle = in_array($requestedCycle, ['monthly', 'yearly'], true) ? $requestedCycle : 'monthly';
+        $billingCycle      = in_array($requestedCycle, ['monthly', 'yearly'], true) ? $requestedCycle : 'monthly';
+        $campaignRaw       = strtolower(trim((string) ($this->request->getGet('campaign') ?? '')));
+        $campaign          = preg_replace('/[^a-z0-9_\-]/', '', $campaignRaw) ?: '';
+        $prefillSchoolName = mb_substr(trim((string) ($this->request->getGet('school_name') ?? '')), 0, 150);
+        $availableHook     = ($this->request->getGet('available') ?? '') === '1' && $prefillSchoolName !== '';
+
+        $prefillSlug = '';
+        if ($prefillSchoolName !== '') {
+            $baseSlug = strtolower(trim((string) preg_replace('/[^a-zA-Z0-9]+/', '-', $prefillSchoolName), '-'));
+            $baseSlug = mb_substr($baseSlug, 0, 50);
+            if (strlen($baseSlug) >= 3) {
+                $db          = \Config\Database::connect();
+                $prefillSlug = $baseSlug;
+                if (in_array($prefillSlug, self::RESERVED_SLUGS, true) || TenantRegistrationGuard::isSlugRegistered($db, $prefillSlug)) {
+                    $prefillSlug = mb_substr($baseSlug, 0, 44) . '-baru';
+                }
+            }
+        }
+
+        $detectedJenjang = 'SMA';
+        $upperName       = strtoupper($prefillSchoolName);
+        if ($upperName !== '') {
+            if (preg_match('/\b(SMK|STM)\b/', $upperName) === 1) {
+                $detectedJenjang = 'SMK';
+            } elseif (preg_match('/\b(SMA|MA|ALIYAH)\b/', $upperName) === 1) {
+                $detectedJenjang = 'SMA';
+            } elseif (preg_match('/\b(SMP|MTS|TSANAWIYAH)\b/', $upperName) === 1) {
+                $detectedJenjang = 'SMP';
+            } elseif (preg_match('/\b(SD|SDN|SDS|SDIT|MI|IBTIDAIYAH)\b/', $upperName) === 1) {
+                $detectedJenjang = 'SD';
+            } elseif (preg_match('/\b(TK|PAUD|KB|RA|RAUDHATUL)\b/', $upperName) === 1) {
+                $detectedJenjang = 'TK/PAUD';
+            }
+        }
 
         return view('auth/daftar_sekolah', [
-            'title'            => 'Daftarkan Sekolah Baru — Anjana',
-            'plans'            => $plans,
-            'selectedPlanCode' => $selectedPlanCode,
-            'billingCycle'     => $billingCycle,
+            'title'             => 'Daftarkan Sekolah Baru — Anjana',
+            'plans'             => $plans,
+            'selectedPlanCode'  => $selectedPlanCode,
+            'billingCycle'      => $billingCycle,
+            'campaign'          => $campaign,
+            'prefillSchoolName' => $prefillSchoolName,
+            'prefillSlug'       => $prefillSlug,
+            'availableHook'     => $availableHook,
+            'detectedJenjang'   => $detectedJenjang,
         ]);
     }
 
@@ -171,6 +209,8 @@ class Onboarding extends BaseController
         $alamat       = trim((string) $this->request->getPost('alamat_sekolah'));
         $adminUser    = trim((string) $this->request->getPost('admin_username'));
         $adminPass    = (string) $this->request->getPost('admin_password');
+        $campaignRaw  = strtolower(trim((string) ($this->request->getPost('campaign') ?? '')));
+        $campaign     = preg_replace('/[^a-z0-9_\-]/', '', $campaignRaw) ?: '';
 
         if ($namaSekolah === '' || $taNama === '' || $adminUser === '' || $emailSekolah === '' || strlen($noTelpNorm) < 8) {
             return redirect()->back()->withInput()->with('error', 'Nama sekolah, email, nomor telepon, tahun ajaran, dan username admin wajib diisi lengkap.');
@@ -268,6 +308,9 @@ class Onboarding extends BaseController
             'created_at'                    => $now,
             'updated_at'                    => $now,
         ];
+        if ($db->fieldExists('onboarding_campaign', 'schools')) {
+            $schoolPayload['onboarding_campaign'] = $campaign !== '' ? mb_substr($campaign, 0, 60) : null;
+        }
 
         $db->table('schools')->insert($schoolPayload);
         $newSchoolId = (int) $db->insertID();
@@ -365,6 +408,20 @@ class Onboarding extends BaseController
 
         $verifyUrl = site_url('auth/verify?token=' . urlencode($verificationToken));
         $mailRes   = $this->sendVerificationEmail($emailSekolah, $namaSekolah, $slug, $planName, $trialDays, $verifyUrl);
+
+        // Kirim notifikasi ke Telegram Owner Anjana (non-blocking)
+        try {
+            (new \App\Libraries\TelegramNotifier($db))->notifyTrialRegistered($schoolPayload, [
+                'plan_name'      => $planName,
+                'billing_cycle'  => $billingCycle,
+                'trial_days'     => $trialDays,
+                'admin_username' => $adminUser,
+                'campaign'       => $campaign,
+                'mail_ok'        => ! empty($mailRes['ok']),
+            ]);
+        } catch (\Throwable $e) {
+            log_message('warning', '[Onboarding] Telegram notify error: ' . $e->getMessage());
+        }
 
         if (! empty($mailRes['ok'])) {
             return redirect()->to(site_url('daftar-sekolah/menunggu-verifikasi?school=' . urlencode($slug)))

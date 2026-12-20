@@ -100,8 +100,8 @@
                     <label for="req_plan">Pilih Paket Tujuan</label>
                     <select id="req_plan" name="plan_code" class="form-control" required>
                         <?php foreach ($plans as $pl): ?>
-                            <?php if (($pl['code'] ?? '') === 'trial') continue; ?>
-                            <option value="<?= esc($pl['code']) ?>" <?= ($subscription['plan'] === $pl['code']) ? 'selected' : '' ?>>
+                            <?php if ((float) ($pl['price_monthly'] ?? 0) <= 0) continue; ?>
+                            <option value="<?= esc($pl['code']) ?>" <?= ($subscription['plan'] === $pl['code'] || ($subscription['plan'] === 'trial' && $pl['code'] === 'hemat')) ? 'selected' : '' ?>>
                                 <?= esc($pl['name']) ?> &mdash; Rp <?= number_format((float) $pl['price_monthly'], 0, ',', '.') ?>/bln
                                 (<?= $pl['max_students'] !== null ? 'Maks ' . $pl['max_students'] . ' siswa' : 'Unlimited' ?>)
                             </option>
@@ -144,20 +144,18 @@
     <div class="card">
         <div class="card-header"><h3>Riwayat Tagihan &amp; Aktivasi Paket</h3></div>
         <div class="card-body table-responsive">
-            <table class="table">
+            <table class="table" style="font-size:12.5px;">
                 <thead>
                 <tr>
-                    <th>Kode Order</th>
+                    <th>Order</th>
                     <th>Paket</th>
                     <th>Nominal</th>
-                    <th>Metode</th>
                     <th>Status</th>
-                    <th>Tanggal</th>
                 </tr>
                 </thead>
                 <tbody>
                 <?php if (empty($orders)): ?>
-                    <tr><td colspan="6" style="text-align:center; color:var(--text-muted);">Belum ada riwayat pengajuan paket.</td></tr>
+                    <tr><td colspan="4" style="text-align:center; color:var(--text-muted);">Belum ada riwayat pengajuan paket.</td></tr>
                 <?php else: ?>
                     <?php foreach ($orders as $ord): ?>
                         <?php
@@ -169,12 +167,16 @@
                         };
                         ?>
                         <tr>
-                            <td><code><?= esc($ord['order_code']) ?></code></td>
-                            <td><strong><?= esc(strtoupper((string) $ord['plan_code'])) ?></strong> (<?= $ord['billing_cycle'] === 'yearly' ? 'Thn' : 'Bln' ?>)</td>
-                            <td>Rp <?= number_format((float) $ord['amount'], 0, ',', '.') ?></td>
-                            <td><?= esc(strtoupper((string) ($ord['payment_channel'] ?? 'manual'))) ?></td>
+                            <td>
+                                <code><?= esc($ord['order_code']) ?></code><br>
+                                <small style="color:var(--text-muted);"><?= esc(substr((string) ($ord['created_at'] ?? '-'), 0, 16)) ?></small>
+                            </td>
+                            <td>
+                                <strong><?= esc(strtoupper((string) $ord['plan_code'])) ?></strong><br>
+                                <small style="color:var(--text-muted);"><?= $ord['billing_cycle'] === 'yearly' ? 'Tahunan' : 'Bulanan' ?> &bull; <?= esc(strtoupper((string) ($ord['payment_channel'] ?? 'manual'))) ?></small>
+                            </td>
+                            <td style="white-space:nowrap;">Rp <?= number_format((float) $ord['amount'], 0, ',', '.') ?></td>
                             <td><span class="badge <?= $ordBadge ?>"><?= esc(strtoupper((string) $ord['status'])) ?></span></td>
-                            <td><?= esc(substr((string) ($ord['created_at'] ?? '-'), 0, 16)) ?></td>
                         </tr>
                     <?php endforeach; ?>
                 <?php endif; ?>

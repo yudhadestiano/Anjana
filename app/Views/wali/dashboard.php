@@ -1,6 +1,8 @@
 <?= $this->extend('layouts/main') ?>
 
 <?= $this->section('content') ?>
+<?= view('partials/pengumuman_widget', ['pengumuman' => $pengumuman ?? []]) ?>
+
 <?php if (empty($children)): ?>
     <div class="card">
         <div class="card-body">
@@ -9,6 +11,13 @@
         </div>
     </div>
 <?php else: ?>
+    <?php
+    $rp = static fn ($val): string => 'Rp ' . number_format((float) $val, 0, ',', '.');
+    $unpaidWali = array_values(array_filter($tagihan, static fn ($t) => ($t['status_pembayaran'] ?? '') !== 'lunas'));
+    $hasBankOrQris = ! empty($qrisUrl) || ! empty($profil['bank_rekening']);
+    $pCnt = $presensiSummary['counts'] ?? ['hadir' => 0, 'terlambat' => 0, 'izin' => 0, 'sakit' => 0, 'alpa' => 0];
+    ?>
+
     <?php if (count($children) > 1): ?>
         <div class="card" style="margin-bottom:18px;">
             <div class="card-body" style="display:flex; flex-wrap:wrap; align-items:center; gap:10px;">
@@ -23,13 +32,45 @@
         </div>
     <?php endif; ?>
 
-    <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap:18px;">
-        <div class="card">
-            <div class="card-header"><h3>Ringkasan Akademik: <?= esc($activeChild['nama']) ?></h3></div>
+    <!-- Ringkasan Presensi Harian Anak -->
+    <div class="card" style="margin-bottom:18px;">
+        <div class="card-header" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+            <h3 style="margin:0;">Presensi Harian: <?= esc($activeChild['nama']) ?></h3>
+            <div style="display:flex; flex-wrap:wrap; gap:6px;">
+                <span class="badge badge-success">Hadir: <?= (int) $pCnt['hadir'] ?></span>
+                <span class="badge badge-warning">Terlambat: <?= (int) $pCnt['terlambat'] ?></span>
+                <span class="badge badge-info">Izin: <?= (int) $pCnt['izin'] ?></span>
+                <span class="badge badge-info">Sakit: <?= (int) $pCnt['sakit'] ?></span>
+                <span class="badge badge-danger">Alpa: <?= (int) $pCnt['alpa'] ?></span>
+            </div>
+        </div>
+        <?php if (! empty($presensiSummary['recent'])): ?>
+            <div class="card-body" style="padding:12px 18px; font-size:13px;">
+                Kehadiran terbaru:
+                <?php foreach (array_slice($presensiSummary['recent'], 0, 5) as $pr): ?>
+                    <span class="badge <?= in_array($pr['status'], ['hadir', 'terlambat'], true) ? 'badge-success' : 'badge-warning' ?>" style="margin-right:4px;">
+                        <?= esc($pr['tanggal']) ?>: <?= esc(strtoupper((string) $pr['status'])) ?>
+                        <?= ! empty($pr['jam_masuk']) ? '(' . esc(substr((string) $pr['jam_masuk'], 0, 5)) . ')' : '' ?>
+                    </span>
+                <?php endforeach; ?>
+            </div>
+        <?php endif; ?>
+    </div>
+
+    <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap:18px; margin-bottom:20px;">
+        <div class="card" style="margin-bottom:0;">
+            <div class="card-header" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+                <h3 style="margin:0;">Ringkasan Akademik: <?= esc($activeChild['nama']) ?></h3>
+                <?php if (! empty($raporData)): ?>
+                    <a href="<?= site_url('wali/rapor/cetak/' . (int) $activeChild['id'] . '?tahun_ajaran_id=' . (int) ($selectedTaId ?? 0)) ?>" class="btn btn-primary btn-sm">
+                        Unduh Rapor PDF A4 &nearr;
+                    </a>
+                <?php endif; ?>
+            </div>
             <div class="card-body table-responsive">
                 <div style="font-size:13px; color:var(--text-muted); margin-bottom:10px;">
                     Kelas: <strong><?= esc($raporData['kelas']['nama_kelas'] ?? 'Belum Ditempatkan') ?></strong>
-                    &bull; Rata-rata: <strong><?= $raporData['rata_rata'] ?? '-' ?></strong>
+                    &bull; Rata-rata: <strong><?= esc($raporData['ringkasan']['rata_rata'] ?? ($raporData['rata_rata'] ?? '-')) ?></strong>
                 </div>
                 <table class="table">
                     <thead><tr><th>Mata Pelajaran</th><th>Nilai Akhir</th><th>Predikat</th></tr></thead>
@@ -50,8 +91,8 @@
             </div>
         </div>
 
-        <div class="card">
-            <div class="card-header"><h3>Tagihan &amp; SPP: <?= esc($activeChild['nama']) ?></h3></div>
+        <div class="card" style="margin-bottom:0;">
+            <div class="card-header"><h3 style="margin:0;">Tagihan &amp; SPP: <?= esc($activeChild['nama']) ?></h3></div>
             <div class="card-body table-responsive">
                 <table class="table">
                     <thead><tr><th>Keterangan</th><th>Tagihan</th><th>Terbayar</th><th>Status</th></tr></thead>
@@ -62,8 +103,8 @@
                         <?php foreach ($tagihan as $tg): ?>
                             <tr>
                                 <td><?= esc($tg['keterangan']) ?></td>
-                                <td>Rp <?= number_format((float) $tg['nominal_tagihan'], 0, ',', '.') ?></td>
-                                <td>Rp <?= number_format((float) $tg['total_terbayar'], 0, ',', '.') ?></td>
+                                <td><?= esc($rp($tg['nominal_tagihan'])) ?></td>
+                                <td><?= esc($rp($tg['total_terbayar'])) ?></td>
                                 <td>
                                     <span class="badge <?= $tg['status_pembayaran'] === 'lunas' ? 'badge-success' : ($tg['status_pembayaran'] === 'sebagian' ? 'badge-warning' : 'badge-danger') ?>">
                                         <?= esc(strtoupper((string) $tg['status_pembayaran'])) ?>
@@ -77,5 +118,106 @@
             </div>
         </div>
     </div>
+
+    <?php if ($unpaidWali !== [] && $hasBankOrQris): ?>
+        <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(300px, 1fr)); gap:18px; margin-bottom:20px;">
+            <div class="card" style="margin-bottom:0;">
+                <div class="card-header"><h3>Pembayaran Langsung ke Rekening / QRIS Sekolah</h3></div>
+                <div class="card-body">
+                    <?php if (! empty($profil['bank_rekening'])): ?>
+                        <div style="background:var(--surface-subtle); border:1px solid var(--border); border-radius:12px; padding:12px; margin-bottom:12px;">
+                            <div style="font-size:12px; color:var(--text-muted);">Rekening Resmi:</div>
+                            <div style="font-size:16px; font-weight:700;"><?= esc($profil['bank_nama'] ?: 'Bank') ?> &mdash; <code><?= esc($profil['bank_rekening']) ?></code></div>
+                            <div style="font-size:13px;">a.n. <strong><?= esc($profil['bank_atas_nama'] ?: $profil['nama_sekolah']) ?></strong></div>
+                        </div>
+                    <?php endif; ?>
+                    <?php if (! empty($qrisUrl)): ?>
+                        <div style="text-align:center;">
+                            <img src="<?= esc($qrisUrl) ?>" alt="QRIS Sekolah" style="max-width:200px; border:1px solid var(--border); border-radius:12px; padding:6px; background:#fff;">
+                        </div>
+                    <?php endif; ?>
+                </div>
+            </div>
+
+            <div class="card" style="margin-bottom:0;">
+                <div class="card-header"><h3>Upload Bukti Transfer Pembayaran Anak</h3></div>
+                <form method="post" action="<?= site_url('wali/pembayaran/upload-bukti') ?>" enctype="multipart/form-data">
+                    <?= csrf_field() ?>
+                    <input type="hidden" name="siswa_id" value="<?= (int) $activeChild['id'] ?>">
+                    <div class="card-body">
+                        <div class="form-group">
+                            <label for="wali_tagihan_id">Pilih Tagihan *</label>
+                            <select id="wali_tagihan_id" name="tagihan_id" class="form-control" required onchange="const o=this.options[this.selectedIndex]; if(o && o.dataset.sisa){ document.getElementById('wali_nom').value = o.dataset.sisa; }">
+                                <?php foreach ($unpaidWali as $uw): ?>
+                                    <?php $uwSisa = max(0.0, (float) $uw['nominal_tagihan'] - (float) $uw['total_terbayar']); ?>
+                                    <option value="<?= (int) $uw['id'] ?>" data-sisa="<?= esc((string) $uwSisa) ?>">
+                                        <?= esc($uw['keterangan']) ?> (Sisa <?= esc($rp($uwSisa)) ?>)
+                                    </option>
+                                <?php endforeach; ?>
+                            </select>
+                        </div>
+                        <div class="form-row">
+                            <div class="form-group">
+                                <label for="wali_nom">Nominal Transfer (Rp) *</label>
+                                <input type="number" id="wali_nom" name="nominal" class="form-control" min="1000" step="1" value="<?= esc((string) max(0.0, (float) $unpaidWali[0]['nominal_tagihan'] - (float) $unpaidWali[0]['total_terbayar'])) ?>" required>
+                            </div>
+                            <div class="form-group">
+                                <label for="wali_metode">Metode</label>
+                                <select id="wali_metode" name="metode" class="form-control">
+                                    <option value="transfer">Transfer Bank</option>
+                                    <option value="qris">QRIS Sekolah</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div class="form-row">
+                            <div class="form-group">
+                                <label for="wali_ref">Nama Pengirim / Ref</label>
+                                <input type="text" id="wali_ref" name="referensi_eksternal" class="form-control" placeholder="Nama pemilik rekening">
+                            </div>
+                            <div class="form-group">
+                                <label for="wali_bukti">File Bukti (JPG/PNG/PDF, maks. 1,5 MB) *</label>
+                                <input type="file" id="wali_bukti" name="bukti_bayar" class="form-control" accept="image/jpeg,image/png,image/webp,application/pdf" required>
+                            </div>
+                        </div>
+                        <button type="submit" class="btn btn-primary btn-block">Kirim Bukti ke Bendahara</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    <?php endif; ?>
+
+    <?php if (! empty($penerimaan)): ?>
+        <div class="card">
+            <div class="card-header"><h3>Status Bukti Transfer &amp; Verifikasi</h3></div>
+            <div class="table-responsive">
+                <table class="table">
+                    <thead><tr><th>Kuitansi</th><th>Tanggal</th><th>Metode</th><th>Nominal</th><th>Status</th><th>Bukti</th></tr></thead>
+                    <tbody>
+                    <?php foreach ($penerimaan as $pn): ?>
+                        <?php $stV = (string) ($pn['status_verifikasi'] ?? ''); ?>
+                        <tr>
+                            <td><code><?= esc($pn['kode_kuitansi']) ?></code></td>
+                            <td><?= esc($pn['tanggal_bayar']) ?></td>
+                            <td style="text-transform:uppercase;"><?= esc($pn['metode_bayar']) ?></td>
+                            <td><strong><?= esc($rp($pn['total_diterima'])) ?></strong></td>
+                            <td>
+                                <span class="badge <?= $stV === 'verified' ? 'badge-success' : ($stV === 'pending_verification' ? 'badge-warning' : 'badge-danger') ?>">
+                                    <?= esc(strtoupper(str_replace('_', ' ', $stV))) ?>
+                                </span>
+                            </td>
+                            <td>
+                                <?php if (! empty($pn['bukti_bayar_path'])): ?>
+                                    <a href="<?= site_url('media/spp-bukti/' . (int) $pn['id']) ?>" target="_blank" class="btn btn-outline-primary btn-sm">Lihat Bukti</a>
+                                <?php else: ?>
+                                    -
+                                <?php endif; ?>
+                            </td>
+                        </tr>
+                    <?php endforeach; ?>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    <?php endif; ?>
 <?php endif; ?>
 <?= $this->endSection() ?>

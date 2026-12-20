@@ -3,6 +3,7 @@
 namespace App\Controllers\Finance;
 
 use App\Libraries\FinanceBillingService;
+use App\Libraries\FinanceSppProofService;
 
 class Pembayaran extends BaseFinanceController
 {
@@ -38,9 +39,13 @@ class Pembayaran extends BaseFinanceController
             ->get()
             ->getResultArray();
 
-        $today = date('Y-m-d');
+        $today  = date('Y-m-d');
+        $profil = profil_sekolah();
         foreach ($items as &$row) {
             $row['lifecycle'] = FinanceBillingService::computeTagihanLifecycle($row, $today);
+            $row['wa_url']    = ((float) $row['lifecycle']['sisa'] > 0 && $row['lifecycle']['code'] !== 'VOID')
+                ? FinanceSppProofService::buildWhatsAppTagihanUrl($row['no_hp_ortu'] ?? null, $row, $profil)
+                : null;
         }
         unset($row);
 
@@ -691,7 +696,7 @@ class Pembayaran extends BaseFinanceController
     private function buildTagihanQuery(int $taId, string $q, string $jenis, string $status, int $kelasId, int $bulan, int $siswaId)
     {
         $builder = $this->db->table('tagihan_siswa t')
-            ->select('t.*, s.nis, s.nama as nama_siswa, k.nama_kelas')
+            ->select('t.*, s.nis, s.nama as nama_siswa, s.nama_ortu, s.no_hp_ortu, k.nama_kelas')
             ->join('siswa s', 's.id = t.siswa_id', 'inner')
             ->join('penempatan_kelas pk', 'pk.siswa_id = s.id AND pk.school_id = t.school_id AND pk.tahun_ajaran_id = t.tahun_ajaran_id', 'left')
             ->join('kelas k', 'k.id = pk.kelas_id AND k.school_id = t.school_id', 'left')

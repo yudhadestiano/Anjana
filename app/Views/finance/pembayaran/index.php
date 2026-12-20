@@ -151,6 +151,11 @@ $pendingVerifCount = (int) ($pendingVerifCount ?? 0);
                                     >
                                         Bayar
                                     </button>
+                                    <?php if (! empty($row['wa_url'])): ?>
+                                        <a href="<?= esc($row['wa_url']) ?>" target="_blank" rel="noopener" class="btn btn-outline-primary btn-sm" title="Kirim pengingat tagihan ke WhatsApp Orang Tua">
+                                            Tagih WA
+                                        </a>
+                                    <?php endif; ?>
                                 <?php endif; ?>
                                 <a href="<?= site_url('finance/pembayaran/detail/' . (int) $row['id']) ?>" class="btn btn-secondary btn-sm">
                                     Detail

@@ -8,9 +8,12 @@ if (! in_array($billingCycle, ['monthly', 'yearly'], true)) {
     $billingCycle = 'monthly';
 }
 
-$jenjangList      = daftar_jenjang_sekolah();
-$selectedJenjang  = old('jenjang') ?? 'SMA';
-$selectedSemester = old('semester') ?? 'ganjil';
+$jenjangList       = daftar_jenjang_sekolah();
+$selectedJenjang   = old('jenjang') ?? ($detectedJenjang ?? 'SMA');
+$selectedSemester  = old('semester') ?? 'ganjil';
+$prefillSchoolName = $prefillSchoolName ?? '';
+$prefillSlug       = $prefillSlug ?? '';
+$availableHook     = ! empty($availableHook) && $prefillSchoolName !== '';
 $flashErrors      = session()->getFlashdata('errors');
 $flashError       = session()->getFlashdata('error');
 
@@ -1039,8 +1042,13 @@ if (! $selectedPlanObj && ! empty($plans)) {
                 </div>
 
                 <div class="onboard-head">
+                    <?php $activeCampaign = (string) old('campaign', $campaign ?? ''); ?>
                     <div class="onboard-head-badge">
-                        <i class="uil uil-rocket"></i> Aktif dalam 1 Menit • Tanpa Kartu Kredit
+                        <?php if ($activeCampaign === 'ppdb'): ?>
+                            <i class="uil uil-megaphone"></i> Edisi Siap PPDB 2026/2027 &bull; Portal PPDB Sekolah Gratis 14 Hari
+                        <?php else: ?>
+                            <i class="uil uil-rocket"></i> Aktif dalam 1 Menit &bull; Tanpa Kartu Kredit
+                        <?php endif; ?>
                     </div>
                     <h1>Daftarkan <span>Sekolah Baru</span></h1>
                     <p>Bangun portal terisolasi untuk akademik, PPDB online, rapor digital, dan tagihan SPP sekolah Anda.</p>
@@ -1068,6 +1076,18 @@ if (! $selectedPlanObj && ! empty($plans)) {
                     </button>
                 </div>
 
+                <?php if ($availableHook): ?>
+                    <div class="anjana-alert anjana-alert-success" role="status" style="background:linear-gradient(135deg, #ecfdf5 0%, #fff7ed 100%); border:1.5px solid #6ee7b7; color:#065f46; padding:14px 16px; border-radius:14px; margin-bottom:16px; align-items:flex-start;">
+                        <div style="line-height:1.5;">
+                            <strong style="display:block; font-size:14.5px; color:#047857; margin-bottom:3px;">
+                                <i class="uil uil-check-circle"></i> Selamat! Nama sekolah &ldquo;<?= esc($prefillSchoolName) ?>&rdquo; masih tersedia!
+                            </strong>
+                            <span style="font-size:13px; color:#065f46;">
+                                Anda mendapatkan akses <strong>Gratis 14 Hari Penuh</strong> (semua fitur aktif, tanpa kartu kredit). Lengkapi data di bawah untuk setup portal sekolah Anda sekarang.
+                            </span>
+                        </div>
+                    </div>
+                <?php endif; ?>
                 <?php if (session()->getFlashdata('success')): ?>
                     <div class="anjana-alert anjana-alert-success" role="alert">
                         <div><?= esc(session()->getFlashdata('success')) ?></div>
@@ -1096,6 +1116,7 @@ if (! $selectedPlanObj && ! empty($plans)) {
                     <input type="hidden" id="ob_plan" name="plan_code" value="<?= esc($selectedPlanCode) ?>">
                     <input type="hidden" id="ob_cycle" name="billing_cycle" value="<?= esc($billingCycle) ?>">
                     <input type="hidden" id="ob_jenjang" name="jenjang" value="<?= esc($selectedJenjang) ?>">
+                    <input type="hidden" name="campaign" value="<?= esc($activeCampaign) ?>">
                     <input type="hidden" id="ob_sem" name="semester" value="<?= esc($selectedSemester) ?>">
 
                     <!-- LANGKAH 1: Paket & Identitas Utama Sekolah -->
@@ -1167,7 +1188,7 @@ if (! $selectedPlanObj && ! empty($plans)) {
 
                         <div class="ob-field">
                             <label for="ob_nama">Nama Sekolah <span class="ob-req">*</span></label>
-                            <input type="text" id="ob_nama" name="nama_sekolah" class="ob-input" value="<?= esc(old('nama_sekolah') ?? '') ?>" placeholder="Contoh: SMA Harapan Bangsa" maxlength="150">
+                            <input type="text" id="ob_nama" name="nama_sekolah" class="ob-input" value="<?= esc(old('nama_sekolah') ?? $prefillSchoolName) ?>" placeholder="Contoh: SMA Harapan Bangsa" maxlength="150">
                             <span class="ob-inline-err" data-err-for="ob_nama">Nama sekolah wajib diisi.</span>
                         </div>
 
@@ -1175,10 +1196,10 @@ if (! $selectedPlanObj && ! empty($plans)) {
                             <label for="ob_slug">Alamat URL Portal Sekolah <span class="ob-req">*</span></label>
                             <div class="ob-slug-box" id="obSlugBox">
                                 <span class="ob-slug-prefix">/s/</span>
-                                <input type="text" id="ob_slug" name="slug" value="<?= esc(old('slug') ?? '') ?>" placeholder="sma-harapan-bangsa" maxlength="60">
+                                <input type="text" id="ob_slug" name="slug" value="<?= esc(old('slug') ?? $prefillSlug) ?>" placeholder="sma-harapan-bangsa" maxlength="60">
                                 <span class="ob-slug-suffix">/login</span>
                             </div>
-                            <small class="ob-helper">Tautan login khusus sekolah Anda: <code>/s/<span id="obSlugPreview"><?= esc(old('slug') ?: 'nama-sekolah') ?></span>/login</code> <span id="obSlugStatus" style="margin-left:6px; font-weight:700;"></span></small>
+                            <small class="ob-helper">Tautan login khusus sekolah Anda: <code>/s/<span id="obSlugPreview"><?= esc(old('slug') ?: ($prefillSlug ?: 'nama-sekolah')) ?></span>/login</code> <span id="obSlugStatus" style="margin-left:6px; font-weight:700; <?= ($availableHook && $prefillSlug !== '') ? 'color:#059669;' : '' ?>"><?= ($availableHook && $prefillSlug !== '') ? '&bull; Tersedia' : '' ?></span></small>
                             <span class="ob-inline-err" data-err-for="ob_slug">URL sekolah minimal 3 karakter (hanya huruf, angka, dan tanda hubung).</span>
                         </div>
 

@@ -14,7 +14,9 @@
             <?php
             $cards = [
                 ['key' => 'siswa', 'title' => 'Master Data Siswa & Kelas', 'count' => $counts['siswa'] . ' siswa'],
+                ['key' => 'siswa_dapodik', 'title' => 'Template Siap Dapodik (Peserta Didik)', 'count' => $counts['siswa'] . ' siswa (kolom NIPD/NISN/Rombel)'],
                 ['key' => 'guru', 'title' => 'Master Data Guru & Bank', 'count' => $counts['guru'] . ' guru'],
+                ['key' => 'guru_dapodik', 'title' => 'Template Siap Dapodik (PTK / Guru)', 'count' => $counts['guru'] . ' guru'],
                 ['key' => 'nilai', 'title' => 'Rekap Nilai & KKTP', 'count' => $counts['nilai'] . ' entri nilai'],
                 ['key' => 'keuangan', 'title' => 'Jurnal Keuangan (SPP/OPEX/Gaji)', 'count' => $counts['keuangan'] . ' kuitansi'],
                 ['key' => 'presensi', 'title' => 'Rekap Presensi Lokasi Guru', 'count' => $counts['presensi'] . ' catatan'],

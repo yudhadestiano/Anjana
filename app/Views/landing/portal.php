@@ -155,13 +155,13 @@
             <!-- Kolom Kiri: Form Cari & Masuk Portal Sekolah -->
             <div class="col-lg-6">
                 <div class="anjana-portal-pill">
-                    <i class="fas fa-shield-alt"></i> Portal Multi-Sekolah Terisolasi
+                    <i class="fas fa-shield-alt"></i> Cek Sekolah &bull; Portal Multi-Tenant
                 </div>
                 <h1 class="anjana-portal-title">
-                    Masuk ke Portal <span>Sekolah Anda</span>
+                    Cek Sekolahmu &amp; <span>Masuk Portal</span>
                 </h1>
                 <p style="color:#475569; font-size:15px; margin-bottom:22px;">
-                    Masukkan nama atau kode sekolah Anda untuk diarahkan langsung ke halaman login resmi sekolah terkait.
+                    Ketik nama sekolah Anda untuk masuk ke halaman login (Admin, Guru, Finance, Siswa &amp; Wali), atau amankan nama sekolah Anda dan dapatkan Trial 14 Hari gratis bila belum terdaftar.
                 </p>
 
                 <div class="anjana-portal-card">
@@ -210,6 +210,61 @@
                                 </form>
                             </div>
                         </div>
+                    <?php elseif (! empty($portalAlreadyRegistered) && is_array($portalAlreadyRegistered)): ?>
+                        <div class="alert alert-info" role="status" style="border-radius:14px; padding:16px; margin-bottom:18px; background:#eff6ff; border:1.5px solid #93c5fd; color:#1e3a8a;">
+                            <strong style="display:block; font-size:15px; margin-bottom:4px;">
+                                <i class="fas fa-school"></i> Sekolah &ldquo;<?= esc($portalAlreadyRegistered['nama_sekolah']) ?>&rdquo; Sudah Terdaftar!
+                            </strong>
+                            <div style="font-size:13.5px; line-height:1.5; margin-bottom:12px;">
+                                Portal resmi sekolah ini (<?= esc($portalAlreadyRegistered['jenjang'] ?? 'Sekolah') ?> &bull; <code>/s/<?= esc($portalAlreadyRegistered['slug']) ?>/login</code>) sudah aktif di Anjana.
+                            </div>
+                            <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+                                <a href="<?= site_url('s/' . urlencode((string) $portalAlreadyRegistered['slug']) . '/login') ?>" class="btn circle btn-sm btn-gradient orange" style="padding:8px 16px; font-size:13px;">
+                                    Masuk ke Login Sekolah &rarr;
+                                </a>
+                                <a href="<?= site_url('daftar-sekolah?plan=starter') ?>" class="btn circle btn-sm btn-dark" style="padding:8px 16px; font-size:13px;">
+                                    Daftarkan Nama Sekolah Lain
+                                </a>
+                            </div>
+                        </div>
+                    <?php elseif (! empty($availableClaim)): ?>
+                        <div class="alert alert-success" role="status" style="border-radius:14px; padding:16px; margin-bottom:18px; background:#ecfdf5; border:1.5px solid #6ee7b7; color:#065f46;">
+                            <strong style="display:block; font-size:15px; margin-bottom:4px;">
+                                <i class="fas fa-check-circle"></i> Selamat! Nama Sekolah &ldquo;<?= esc($availableClaim) ?>&rdquo; Masih Tersedia
+                            </strong>
+                            <div style="font-size:13.5px; line-height:1.5;">
+                                Silakan logout dari sesi aktif di atas terlebih dahulu agar Anda dapat langsung klaim nama sekolah ini &amp; mengaktifkan Trial 14 Hari Gratis.
+                            </div>
+                        </div>
+                    <?php elseif (! empty($portalMatches) && is_array($portalMatches)): ?>
+                        <div style="background:#f8fafc; border:1.5px solid #cbd5e1; border-radius:16px; padding:16px; margin-bottom:18px;">
+                            <strong style="display:block; font-size:14.5px; color:#0f172a; margin-bottom:8px;">
+                                <i class="fas fa-search"></i> Ditemukan <?= count($portalMatches) ?> sekolah yang mirip dengan &ldquo;<?= esc($portalQuery ?? '') ?>&rdquo;:
+                            </strong>
+                            <div style="display:grid; gap:8px; margin-bottom:14px;">
+                                <?php foreach ($portalMatches as $mSchool): ?>
+                                    <a href="<?= site_url('s/' . urlencode((string) $mSchool['slug']) . '/login') ?>"
+                                       style="display:flex; justify-content:space-between; align-items:center; gap:10px; padding:10px 14px; border-radius:12px; background:#ffffff; border:1px solid #e2e8f0; text-decoration:none; color:#19377D; font-weight:700; font-size:13.5px;">
+                                        <span>
+                                            <?= esc($mSchool['nama_sekolah']) ?>
+                                            <small style="display:block; font-weight:500; color:#64748b;"><?= esc($mSchool['jenjang'] ?? 'Sekolah') ?> &bull; /s/<?= esc($mSchool['slug']) ?>/login</small>
+                                        </span>
+                                        <span style="color:#fe551f; white-space:nowrap;">Masuk &rarr;</span>
+                                    </a>
+                                <?php endforeach; ?>
+                            </div>
+                            <?php if (! empty($portalQuery) && ($portalMode ?? 'login') === 'check'): ?>
+                                <div style="border-top:1px dashed #cbd5e1; padding-top:12px; font-size:13px; color:#065f46; background:#ecfdf5; padding:12px; border-radius:12px;">
+                                    <strong>Belum ada sekolah Anda di atas?</strong>
+                                    Nama &ldquo;<?= esc($portalQuery) ?>&rdquo; masih tersedia untuk paket <strong>Gratis 14 Hari</strong>.
+                                    <div style="margin-top:8px;">
+                                        <a href="<?= site_url('daftar-sekolah?plan=starter&school_name=' . rawurlencode((string) $portalQuery) . '&available=1') ?>" class="btn circle btn-sm btn-gradient orange" style="padding:7px 14px; font-size:12.5px;">
+                                            Klaim &amp; Setup Gratis 14 Hari Sekarang &rarr;
+                                        </a>
+                                    </div>
+                                </div>
+                            <?php endif; ?>
+                        </div>
                     <?php elseif (session()->getFlashdata('error')): ?>
                         <div class="alert alert-danger" role="alert" style="border-radius:12px;">
                             <?= esc(session()->getFlashdata('error')) ?>
@@ -218,6 +273,8 @@
 
                     <form method="post" action="<?= site_url('masuk') ?>">
                         <?= csrf_field() ?>
+                        <input type="hidden" name="intent" value="login">
+                        <input type="hidden" name="source_page" value="portal">
                         <div class="form-group mb-3">
                             <label for="school_slug" style="font-weight:700; margin-bottom:8px; display:block; color:#1e293b;">Nama Sekolah</label>
                             <div class="anjana-input-icon-wrap">
@@ -239,14 +296,14 @@
                         </div>
 
                         <button type="submit" class="btn circle btn-md btn-gradient orange w-100" style="margin-top:6px;">
-                            Lanjut ke Login Sekolah &rarr;
+                            Masuk ke Portal Sekolah &rarr;
                         </button>
                     </form>
 
                     <div style="margin-top:20px; padding-top:16px; border-top:1px solid #e2e8f0; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; font-size:13.5px; color:#64748b;">
                         <span>Sekolah belum terdaftar di Anjana?</span>
-                        <a href="<?= site_url('daftar-sekolah?plan=trial') ?>" class="anjana-trial-link">
-                            Daftar Trial Gratis Sekarang &rarr;
+                        <a href="<?= site_url('daftar-sekolah?plan=starter') ?>" class="anjana-trial-link">
+                            Daftar Gratis 14 Hari Sekarang &rarr;
                         </a>
                     </div>
                 </div>

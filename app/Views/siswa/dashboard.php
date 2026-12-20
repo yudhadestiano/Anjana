@@ -319,6 +319,57 @@ $hariLabel     = ($hariIni >= 1 && $hariIni <= 5) ? nama_hari_jadwal((int) $hari
     </div>
 </div>
 
+<?= view('partials/pengumuman_widget', ['pengumuman' => $pengumuman ?? []]) ?>
+
+<?php if (! empty($siswa)): ?>
+<?php $pCnt = $presensiSummary['counts'] ?? ['hadir' => 0, 'terlambat' => 0, 'izin' => 0, 'sakit' => 0, 'alpa' => 0]; ?>
+<div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(290px, 1fr)); gap:18px; margin-bottom:20px;">
+    <div class="card" style="margin-bottom:0;">
+        <div class="card-header"><h3>Presensi Harian Saya</h3></div>
+        <div class="card-body">
+            <div style="display:flex; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+                <span class="badge badge-success">Hadir: <?= (int) $pCnt['hadir'] ?></span>
+                <span class="badge badge-warning">Terlambat: <?= (int) $pCnt['terlambat'] ?></span>
+                <span class="badge badge-info">Izin: <?= (int) $pCnt['izin'] ?></span>
+                <span class="badge badge-info">Sakit: <?= (int) $pCnt['sakit'] ?></span>
+                <span class="badge badge-danger">Alpa: <?= (int) $pCnt['alpa'] ?></span>
+            </div>
+            <?php if (! empty($presensiSummary['recent'])): ?>
+                <div style="font-size:12.5px; color:var(--text-muted);">
+                    Terakhir tercatat: <strong><?= esc($presensiSummary['recent'][0]['tanggal']) ?></strong>
+                    (<?= esc(strtoupper((string) $presensiSummary['recent'][0]['status'])) ?>
+                    <?= ! empty($presensiSummary['recent'][0]['jam_masuk']) ? 'pukul ' . esc(substr((string) $presensiSummary['recent'][0]['jam_masuk'], 0, 5)) : '' ?>)
+                </div>
+            <?php else: ?>
+                <div style="font-size:12.5px; color:var(--text-muted);">Belum ada riwayat presensi harian tercatat.</div>
+            <?php endif; ?>
+        </div>
+    </div>
+
+    <?php if (! empty($qrToken)): ?>
+    <div class="card" style="margin-bottom:0;">
+        <div class="card-header"><h3>QR Kartu Pelajar Digital</h3></div>
+        <div class="card-body" style="display:flex; align-items:center; gap:14px;">
+            <div id="siswaQrBox" data-token="<?= esc($qrToken) ?>" style="width:88px; height:88px; padding:4px; border:1px solid var(--border); border-radius:10px; background:#fff; display:flex; align-items:center; justify-content:center; flex-shrink:0;"></div>
+            <div style="font-size:12.5px; color:var(--text-muted);">
+                Tunjukkan QR Code ini ke guru piket saat masuk gerbang sekolah.<br>
+                NIS: <code><?= esc($siswa['nis']) ?></code>
+            </div>
+        </div>
+    </div>
+    <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
+    <script>
+    (function () {
+        var b = document.getElementById('siswaQrBox');
+        if (b && typeof QRCode !== 'undefined') {
+            new QRCode(b, { text: b.getAttribute('data-token') || '', width: 78, height: 78 });
+        }
+    })();
+    </script>
+    <?php endif; ?>
+</div>
+<?php endif; ?>
+
 <!-- 2. MAIN WORKSPACE: JADWAL + RINGKASAN TAGIHAN & NILAI -->
 <div class="siswa-dash-grid">
     <!-- Kolom Kiri: Jadwal Hari Ini & Ringkasan Mingguan -->

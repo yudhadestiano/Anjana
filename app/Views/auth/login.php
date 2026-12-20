@@ -21,6 +21,8 @@ $logoUrl  = sekolah_logo_url();
     <link rel="icon" href="<?= esc($logoUrl) ?>">
     <link rel="shortcut icon" href="<?= esc($logoUrl) ?>">
     <link rel="apple-touch-icon" href="<?= esc($logoUrl) ?>">
+    <link rel="manifest" href="<?= esc(($loginSlug !== '' && $loginSlug !== 'default') ? site_url('s/' . $loginSlug . '/manifest.webmanifest') : site_url('manifest.webmanifest')) ?>">
+    <meta name="theme-color" content="<?= esc($themeHex) ?>">
 
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@iconscout/unicons@4.0.8/css/line.min.css">
@@ -457,7 +459,7 @@ $logoUrl  = sekolah_logo_url();
                 </div>
             <?php endif; ?>
 
-            <form method="post" action="<?= esc($formAction) ?>" autocomplete="off">
+            <form method="post" action="<?= esc($formAction) ?>" autocomplete="off" id="anjanaLoginForm">
                 <?= csrf_field() ?>
                 <input type="hidden" name="school_slug" value="<?= esc($loginSlug) ?>">
 
@@ -529,12 +531,19 @@ $logoUrl  = sekolah_logo_url();
 
             <?php if (is_dev_hint_allowed() && $loginSlug === 'default'): ?>
                 <div class="anjana-demo-box">
-                    <strong>Akun Awal Default School (Development):</strong><br>
-                    Admin: <code>admin</code> / <code>Admin123!</code> &bull;
-                    Finance: <code>finance1</code> / <code>Finance123!</code><br>
-                    Guru: <code>guru1</code> / <code>Guru123!</code> &bull;
-                    Siswa: <code>siswa1</code> / <code>Siswa123!</code> &bull;
-                    Panitia PPDB: <code>ppdb1</code> / <code>Ppdb123!</code>
+                    <div style="font-weight:800; color:#1E293B; margin-bottom:8px;">
+                        1-Klik Masuk Demo Role (Development):
+                    </div>
+                    <div style="display:flex; flex-wrap:wrap; gap:6px; margin-bottom:8px;">
+                        <button type="button" class="anjana-demo-role-btn" data-demo-user="admin" data-demo-pass="Admin123!" style="border:1px solid #CBD5E1; background:#ffffff; color:#0F172A; font-size:11.5px; font-weight:700; padding:5px 10px; border-radius:999px; cursor:pointer;">Admin Sekolah</button>
+                        <button type="button" class="anjana-demo-role-btn" data-demo-user="finance1" data-demo-pass="Finance123!" style="border:1px solid #CBD5E1; background:#ffffff; color:#0F172A; font-size:11.5px; font-weight:700; padding:5px 10px; border-radius:999px; cursor:pointer;">Bendahara / Finance</button>
+                        <button type="button" class="anjana-demo-role-btn" data-demo-user="guru1" data-demo-pass="Guru123!" style="border:1px solid #CBD5E1; background:#ffffff; color:#0F172A; font-size:11.5px; font-weight:700; padding:5px 10px; border-radius:999px; cursor:pointer;">Guru Mapel</button>
+                        <button type="button" class="anjana-demo-role-btn" data-demo-user="siswa1" data-demo-pass="Siswa123!" style="border:1px solid #CBD5E1; background:#ffffff; color:#0F172A; font-size:11.5px; font-weight:700; padding:5px 10px; border-radius:999px; cursor:pointer;">Siswa / Wali</button>
+                        <button type="button" class="anjana-demo-role-btn" data-demo-user="ppdb1" data-demo-pass="Ppdb123!" style="border:1px solid #CBD5E1; background:#ffffff; color:#0F172A; font-size:11.5px; font-weight:700; padding:5px 10px; border-radius:999px; cursor:pointer;">Panitia PPDB</button>
+                    </div>
+                    <div style="font-size:11px; color:#64748B;">
+                        Klik role di atas untuk langsung mengisi &amp; masuk otomatis ke dashboard demo.
+                    </div>
                 </div>
             <?php endif; ?>
         </section>
@@ -591,6 +600,27 @@ $logoUrl  = sekolah_logo_url();
         if (switchBtn && switchBox) {
             switchBtn.addEventListener('click', function () {
                 switchBox.style.display = switchBox.style.display === 'none' ? 'flex' : 'none';
+            });
+        }
+
+        document.querySelectorAll('.anjana-demo-role-btn').forEach(function (btn) {
+            btn.addEventListener('click', function () {
+                var u = btn.getAttribute('data-demo-user') || '';
+                var p = btn.getAttribute('data-demo-pass') || '';
+                var form = document.getElementById('anjanaLoginForm');
+                var uInput = document.getElementById('username');
+                var pInput = document.getElementById('password');
+                if (uInput && pInput && form) {
+                    uInput.value = u;
+                    pInput.value = p;
+                    form.submit();
+                }
+            });
+        });
+
+        if ('serviceWorker' in navigator) {
+            window.addEventListener('load', function () {
+                navigator.serviceWorker.register('<?= base_url('sw.js') ?>').catch(function () {});
             });
         }
     </script>

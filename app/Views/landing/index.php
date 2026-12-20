@@ -7,8 +7,9 @@ $cmsData  = $cms ?? \App\Libraries\AnjanaCms::getHomepagePayload();
 $sections = $cmsData['sections'] ?? [];
 $items    = $cmsData['items'] ?? [];
 
-$hero       = $sections['hero'] ?? [];
-$keunggulan = $sections['keunggulan'] ?? [];
+$hero        = $sections['hero'] ?? [];
+$hotCampaign = $sections['hot_campaign'] ?? [];
+$keunggulan  = $sections['keunggulan'] ?? [];
 $fitur      = $sections['fitur'] ?? [];
 $alur       = $sections['alur'] ?? [];
 $harga      = $sections['harga'] ?? [];
@@ -21,6 +22,9 @@ $harga      = $sections['harga'] ?? [];
         <div class="double-items">
             <div class="row align-center">
                 <div class="col-lg-6 info">
+                    <a href="#ppdb-campaign" class="anjana-hero-pill wow fadeInDown" data-wow-duration="0.8s">
+                        <i class="fas fa-fire"></i> <?= esc($hero['pill_text'] ?? 'Edisi Siap PPDB 2026/2027 • Portal PPDB & Sekolah Mulai Rp 50rb/bln') ?> <i class="fas fa-arrow-right" style="font-size:10.5px;"></i>
+                    </a>
                     <h2 class="wow fadeInDown" data-wow-duration="1s">
                         <?= esc($hero['heading_prefix'] ?? '') ?> <br>
                         <span><?= esc($hero['heading_highlight'] ?? '') ?></span>
@@ -31,8 +35,8 @@ $harga      = $sections['harga'] ?? [];
                     </p>
                     <div style="display:flex; flex-wrap:wrap; align-items:center; gap:12px;">
                         <a class="btn circle btn-md btn-gradient orange wow fadeInUp" data-wow-duration="1.6s"
-                           href="<?= esc(\App\Libraries\AnjanaCms::resolveUrl($hero['cta_primary_url'] ?? 'daftar-sekolah?plan=trial')) ?>">
-                            <?= esc($hero['cta_primary_text'] ?? 'Mulai Trial Gratis') ?>
+                           href="<?= esc(\App\Libraries\AnjanaCms::resolveUrl($hero['cta_primary_url'] ?? 'daftar-sekolah?plan=starter')) ?>">
+                            <?= esc($hero['cta_primary_text'] ?? 'Coba Gratis 14 Hari') ?>
                         </a>
                         <?php if (trim((string) ($hero['cta_secondary_text'] ?? '')) !== ''): ?>
                             <a class="btn circle btn-md btn-dark border wow fadeInUp" data-wow-duration="1.8s"
@@ -40,6 +44,12 @@ $harga      = $sections['harga'] ?? [];
                                 <?= esc($hero['cta_secondary_text']) ?>
                             </a>
                         <?php endif; ?>
+                    </div>
+                    <div class="anjana-hero-trust">
+                        <span><i class="fas fa-check-circle"></i> Gratis 14 hari penuh</span>
+                        <span><i class="fas fa-check-circle"></i> Tanpa kartu kredit</span>
+                        <span><i class="fas fa-check-circle"></i> 0% fee QRIS &amp; WA</span>
+                        <span><i class="fas fa-check-circle"></i> Impor Excel 5 menit</span>
                     </div>
                 </div>
                 <div class="col-lg-6 thumb width-110 wow fadeInRight" data-wow-duration="1s">
@@ -50,6 +60,85 @@ $harga      = $sections['harga'] ?? [];
     </div>
 </div>
 <!-- End Banner -->
+<?php endif; ?>
+
+<?php if ((int) ($hotCampaign['is_visible'] ?? 1) === 1): ?>
+<?php
+$bentoMeta = [
+    'bullet_1' => ['title' => 'Link PPDB Resmi Sekolah', 'icon' => 'fas fa-link', 'highlight' => false, 'tag' => ''],
+    'bullet_2' => ['title' => 'Atur Biaya Formulir', 'icon' => 'fas fa-receipt', 'highlight' => true, 'tag' => 'Fleksibel'],
+    'bullet_3' => ['title' => 'Verifikasi Berkas & Transfer', 'icon' => 'fas fa-check-double', 'highlight' => false, 'tag' => ''],
+    'bullet_4' => ['title' => 'Monitoring Uang Gedung', 'icon' => 'fas fa-building', 'highlight' => true, 'tag' => 'Cicilan & NIS'],
+];
+?>
+<!-- Start Hot Campaign PPDB (CMS: hot_campaign) -->
+<section id="ppdb-campaign" class="anjana-hot-wrap">
+    <div class="container">
+        <div class="anjana-hot-card">
+            <div class="anjana-hot-left">
+                <div class="anjana-hot-badges">
+                    <span class="anjana-hot-badge"><i class="fas fa-fire"></i> <?= esc($hotCampaign['badge_text'] ?? 'PROGRAM SIAP PPDB 2026/2027') ?></span>
+                    <?php if (trim((string) ($hotCampaign['urgency_text'] ?? '')) !== ''): ?>
+                        <span class="anjana-hot-urgency"><?= esc($hotCampaign['urgency_text']) ?></span>
+                    <?php endif; ?>
+                </div>
+                <h3><?= esc($hotCampaign['title'] ?? 'Masih Pakai Google Form & Rekap Excel untuk PPDB Tahun Ini?') ?></h3>
+                <p><?= esc($hotCampaign['subtitle'] ?? '') ?></p>
+
+                <div class="anjana-hot-bento">
+                    <?php foreach ($bentoMeta as $bKey => $bm): ?>
+                        <?php if (trim((string) ($hotCampaign[$bKey] ?? '')) !== ''): ?>
+                            <div class="anjana-hot-tile <?= $bm['highlight'] ? 'is-highlight' : '' ?>">
+                                <div class="anjana-hot-tile-icon">
+                                    <i class="<?= esc($bm['icon']) ?>"></i>
+                                </div>
+                                <div class="anjana-hot-tile-body">
+                                    <div class="anjana-hot-tile-head">
+                                        <strong><?= esc($bm['title']) ?></strong>
+                                        <?php if ($bm['tag'] !== ''): ?>
+                                            <span><?= esc($bm['tag']) ?></span>
+                                        <?php endif; ?>
+                                    </div>
+                                    <small><?= esc($hotCampaign[$bKey]) ?></small>
+                                </div>
+                            </div>
+                        <?php endif; ?>
+                    <?php endforeach; ?>
+                </div>
+            </div>
+
+            <div class="anjana-hot-offer">
+                <div class="anjana-hot-offer-top">
+                    <span class="anjana-hot-offer-eyebrow"><?= esc($hotCampaign['offer_eyebrow'] ?? 'Khusus Persiapan PPDB') ?></span>
+                    <span class="anjana-hot-offer-speed"><i class="fas fa-bolt"></i> Aktif 15 Menit</span>
+                </div>
+                <div class="anjana-hot-offer-price">
+                    <strong>Rp 0</strong> <span>/ 14 Hari Pertama</span>
+                </div>
+                <h4><?= esc($hotCampaign['offer_title'] ?? 'Gratis Trial 14 Hari Penuh') ?></h4>
+                <p><?= esc($hotCampaign['offer_note'] ?? '') ?></p>
+                <div class="anjana-hot-offer-tags">
+                    <span><i class="fas fa-check"></i> 0% Fee Formulir</span>
+                    <span><i class="fas fa-check"></i> 0% Fee Uang Gedung</span>
+                </div>
+                <div class="anjana-hot-actions">
+                    <a class="btn circle btn-md btn-theme orange effect"
+                       href="<?= esc(\App\Libraries\AnjanaCms::resolveUrl($hotCampaign['cta_primary_url'] ?? 'daftar-sekolah?plan=starter&campaign=ppdb')) ?>">
+                        <i class="fas fa-rocket"></i> <?= esc($hotCampaign['cta_primary_text'] ?? 'Buat Portal PPDB Sekolah Sekarang') ?>
+                    </a>
+                    <?php if (trim((string) ($hotCampaign['cta_secondary_text'] ?? '')) !== ''): ?>
+                        <a class="anjana-hot-demo-link"
+                           href="<?= esc(\App\Libraries\AnjanaCms::resolveUrl($hotCampaign['cta_secondary_url'] ?? 's/default/ppdb')) ?>"
+                           target="_blank" rel="noopener noreferrer">
+                            <i class="fas fa-external-link-alt"></i> <?= esc($hotCampaign['cta_secondary_text']) ?>
+                        </a>
+                    <?php endif; ?>
+                </div>
+            </div>
+        </div>
+    </div>
+</section>
+<!-- End Hot Campaign PPDB -->
 <?php endif; ?>
 
 <?php if ((int) ($keunggulan['is_visible'] ?? 1) === 1): ?>
@@ -84,51 +173,135 @@ $harga      = $sections['harga'] ?? [];
 <!-- End Our Benefits -->
 
 <!-- Start Portal Finder Form -->
-<div class="seo-form subscribe-area half-bg-gray default-padding-bottom text-center">
+<?php
+$finderIntent = old('intent') ?? (session()->getFlashdata('portal_intent') ?? 'check');
+if (! in_array($finderIntent, ['check', 'login'], true)) {
+    $finderIntent = 'check';
+}
+?>
+<section id="portal-finder" class="anjana-finder-section">
     <div class="container">
-        <div class="sebscribe-items wow fadeInUp">
-            <div class="row">
-                <div class="col-lg-8 offset-lg-2 form">
-                    <h2 class="title">
-                        <?= esc($keunggulan['portal_title'] ?? 'Sudah Terdaftar? Masuk ke Portal Sekolah Anda') ?>
-                        <strong><?= esc($keunggulan['portal_highlight'] ?? 'Sekarang!') ?></strong>
-                    </h2>
-                    <?php if (! empty($activeSessionSchool)): ?>
-                        <div class="anjana-session-bar" style="background:#eff6ff; border:1px solid #bfdbfe; border-radius:14px; padding:12px 16px; margin:0 auto 16px; max-width:660px; text-align:left; font-size:13.5px; color:#1e3a8a; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
-                            <div>
-                                <strong>Status Login Aktif: <?= esc($activeSessionSchool['nama_sekolah']) ?></strong>
-                                (Role: <code><?= esc($activeSessionSchool['role']) ?></code>)<br>
-                                <small style="color:#475569;">Anda sedang login di sekolah ini. Logout terlebih dahulu jika ingin masuk ke sekolah lain.</small>
-                            </div>
-                            <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
-                                <a href="<?= esc($activeSessionSchool['dashboard_url']) ?>" class="btn circle btn-sm btn-dark" style="padding:7px 14px; font-size:12px;">Ke Dashboard</a>
-                                <form method="post" action="<?= site_url('logout') ?>">
-                                    <?= csrf_field() ?>
-                                    <button type="submit">Logout</button>
-                                </form>
-                            </div>
-                        </div>
+        <div class="anjana-finder-card wow fadeInUp">
+            <div class="anjana-finder-head">
+                <span class="anjana-finder-pill">
+                    <span class="anjana-wa-mini-dot light" aria-hidden="true"></span> Pintu Masuk Resmi &bull; Portal Sekolah Anjana
+                </span>
+                <h2 id="anjanaFinderHeading">
+                    <?php if ($finderIntent === 'login'): ?>
+                        Masuk ke Portal Sekolah <span>Anda Sekarang</span>
+                    <?php else: ?>
+                        Amankan Nama Portal Sekolah Anda &amp; Dapatkan <span>Gratis 14 Hari</span>
                     <?php endif; ?>
-                    <form method="post" action="<?= site_url('masuk') ?>">
-                        <?= csrf_field() ?>
-                        <div class="input">
-                            <div class="row">
-                                <div class="col-lg-12">
-                                    <div class="form-group">
-                                        <input class="form-control anjana-portal-input" name="school_slug"
-                                               placeholder="<?= esc($keunggulan['portal_placeholder'] ?? 'Masukkan Nama Sekolah (contoh: Anjana)') ?>"
-                                               type="text" required>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                        <button type="submit"><?= esc($keunggulan['portal_btn_text'] ?? 'Masuk Portal Sekolah') ?></button>
-                    </form>
+                </h2>
+                <p id="anjanaFinderSub">
+                    <?php if ($finderIntent === 'login'): ?>
+                        Ketik nama atau kode sekolah Anda untuk masuk ke halaman login Admin, Bendahara, Guru, Siswa, dan Wali Murid.
+                    <?php else: ?>
+                        Cek apakah nama sekolah Anda masih tersedia. Jika belum terdaftar, langsung klaim akses Trial 14 Hari penuh tanpa kartu kredit.
+                    <?php endif; ?>
+                </p>
+            </div>
+
+            <!-- 2-Tab Intent Switcher -->
+            <div class="anjana-finder-tabs" role="tablist" aria-label="Pilih Kebutuhan Portal">
+                <button type="button"
+                        class="anjana-finder-tab <?= $finderIntent === 'check' ? 'is-active' : '' ?>"
+                        data-finder-mode="check"
+                        role="tab"
+                        aria-selected="<?= $finderIntent === 'check' ? 'true' : 'false' ?>">
+                    <i class="fas fa-gift"></i> Cek Nama &amp; Gratis 14 Hari
+                </button>
+                <button type="button"
+                        class="anjana-finder-tab <?= $finderIntent === 'login' ? 'is-active' : '' ?>"
+                        data-finder-mode="login"
+                        role="tab"
+                        aria-selected="<?= $finderIntent === 'login' ? 'true' : 'false' ?>">
+                    <i class="fas fa-sign-in-alt"></i> Masuk Sekolah Terdaftar
+                </button>
+            </div>
+
+            <?php if (session()->getFlashdata('error')): ?>
+                <div class="alert alert-warning anjana-finder-alert" role="alert">
+                    <i class="fas fa-exclamation-circle"></i> <?= esc(session()->getFlashdata('error')) ?>
                 </div>
+            <?php endif; ?>
+
+            <?php if (! empty($activeSessionSchool)): ?>
+                <div class="anjana-finder-session">
+                    <div>
+                        <strong>Status Login Aktif: <?= esc($activeSessionSchool['nama_sekolah']) ?></strong>
+                        <small>Sedang masuk sebagai <code><?= esc($activeSessionSchool['role']) ?></code>. Logout dahulu bila ingin masuk ke sekolah lain.</small>
+                    </div>
+                    <div class="anjana-finder-session-actions">
+                        <a href="<?= esc($activeSessionSchool['dashboard_url']) ?>" class="anjana-finder-dash-btn">Ke Dashboard</a>
+                        <form method="post" action="<?= site_url('logout') ?>" style="margin:0;">
+                            <?= csrf_field() ?>
+                            <button type="submit" class="anjana-finder-logout-btn">Logout</button>
+                        </form>
+                    </div>
+                </div>
+            <?php endif; ?>
+
+            <form method="post" action="<?= site_url('masuk') ?>" class="anjana-finder-form">
+                <?= csrf_field() ?>
+                <input type="hidden" name="intent" id="anjanaFinderIntent" value="<?= esc($finderIntent) ?>">
+                <input type="hidden" name="source_page" value="home">
+                <div class="anjana-finder-console">
+                    <div class="anjana-finder-row">
+                        <div class="anjana-finder-input-wrap">
+                            <i class="fas fa-school" aria-hidden="true"></i>
+                            <input
+                                type="text"
+                                id="anjanaFinderInput"
+                                name="school_slug"
+                                class="anjana-finder-input"
+                                value="<?= esc(old('school_slug') ?? '') ?>"
+                                placeholder="<?= $finderIntent === 'login' ? 'Cari nama atau kode sekolah Anda (mis. Anjana)' : 'Ketik nama sekolah baru Anda (mis. SD Harapan Bangsa)' ?>"
+                                minlength="3"
+                                required
+                            >
+                        </div>
+                        <button type="submit" id="anjanaFinderBtn" class="anjana-finder-submit <?= $finderIntent === 'login' ? 'is-login-mode' : '' ?>">
+                            <span id="anjanaFinderBtnText"><?= $finderIntent === 'login' ? 'Masuk ke Login Sekolah' : 'Cek Ketersediaan Sekolah' ?></span>
+                            <i class="fas fa-arrow-right"></i>
+                        </button>
+                    </div>
+                </div>
+            </form>
+
+            <div class="anjana-finder-pillars">
+                <div class="anjana-finder-pillar is-accent">
+                    <i class="fas fa-gift"></i>
+                    <div>
+                        <strong>Belum Terdaftar?</strong>
+                        <small>Cek nama sekolah &amp; langsung klaim Trial 14 Hari Penuh</small>
+                    </div>
+                </div>
+                <div class="anjana-finder-pillar">
+                    <i class="fas fa-sign-in-alt"></i>
+                    <div>
+                        <strong>Sekolah Sudah Aktif?</strong>
+                        <small>Pilih tab Masuk Sekolah &amp; langsung ke URL login resmi</small>
+                    </div>
+                </div>
+                <div class="anjana-finder-pillar">
+                    <i class="fas fa-users"></i>
+                    <div>
+                        <strong>Semua Peran Sekolah</strong>
+                        <small>Admin, Finance, Guru, Siswa &amp; Wali Murid</small>
+                    </div>
+                </div>
+            </div>
+
+            <div class="anjana-finder-meta">
+                <span>Ingin melihat wujud halaman login sekolah terlebih dahulu?</span>
+                <a href="<?= site_url('s/default/login') ?>" class="anjana-finder-demo-link">
+                    <i class="fas fa-external-link-alt"></i> Lihat Contoh Login Portal &rarr;
+                </a>
             </div>
         </div>
     </div>
-</div>
+</section>
 <!-- End Portal Finder Form -->
 
 <!-- Start Why Choose Us -->
@@ -219,6 +392,273 @@ $harga      = $sections['harga'] ?? [];
 <!-- End Fun Factor Area -->
 <?php endif; ?>
 
+<?php
+$showcaseTabs = [
+    [
+        'key'     => 'admin',
+        'tab'     => 'Pusat Kontrol Admin',
+        'icon'    => 'fas fa-chart-pie',
+        'badge'   => 'Dashboard Kepala & Admin Sekolah',
+        'title'   => 'Pantau Siswa, Guru, SPP & Kehadiran dalam 1 Layar',
+        'desc'    => 'Semua ringkasan akademik, grafik penerimaan keuangan, dan status aktif sekolah langsung terpantau real-time tanpa bongkar file Excel.',
+        'url'     => 'anjana.id/admin/dashboard',
+        'image'   => base_url('assets/anjana_showcase/admin-dashboard.png'),
+        'alt'     => 'Tangkapan layar Dashboard Admin Sekolah Anjana',
+        'cta_url' => base_url('daftar-sekolah?plan=trial'),
+        'cta'     => 'Coba Dashboard Gratis 14 Hari',
+    ],
+    [
+        'key'     => 'ppdb',
+        'tab'     => 'PPDB Online',
+        'icon'    => 'fas fa-user-plus',
+        'badge'   => 'Penerimaan Siswa Baru Tanpa Login Rumit',
+        'title'   => 'Formulir Berjenjang, Atur Biaya Daftar & Cek Kelulusan',
+        'desc'    => 'Orang tua bisa mendaftar langsung dari HP dengan Kode Pendaftaran & PIN Akses, sementara panitia memverifikasi berkas dan uang gedung dari satu dashboard.',
+        'url'     => 'anjana.id/s/sekolah-anda/ppdb',
+        'image'   => base_url('assets/anjana_showcase/ppdb-online.png'),
+        'alt'     => 'Tangkapan layar Portal PPDB Online Anjana',
+        'cta_url' => base_url('daftar-sekolah?plan=starter&campaign=ppdb'),
+        'cta'     => 'Aktifkan PPDB Sekolah Sekarang',
+    ],
+    [
+        'key'     => 'presensi',
+        'tab'     => 'Absen QR Siswa',
+        'icon'    => 'fas fa-qrcode',
+        'badge'   => 'Scan Kamera HP & Rekap Otomatis',
+        'title'   => 'Scan Kartu Pelajar QR Code Tanpa Beli Mesin Fingerprint',
+        'desc'    => 'Cukup gunakan kamera HP atau webcam laptop petugas piket untuk mencatat Hadir, Terlambat, Izin, Sakit, dan Alpa secara instan per kelas.',
+        'url'     => 'anjana.id/admin/presensi-siswa',
+        'image'   => base_url('assets/anjana_showcase/presensi-qr.png'),
+        'alt'     => 'Tangkapan layar Presensi QR Code Siswa Anjana',
+        'cta_url' => base_url('daftar-sekolah?plan=trial'),
+        'cta'     => 'Coba Absen QR Gratis 14 Hari',
+    ],
+    [
+        'key'     => 'finance',
+        'tab'     => 'SPP, WA & Payroll',
+        'icon'    => 'fas fa-wallet',
+        'badge'   => 'Keuangan Sekolah & Penggajian Guru',
+        'title'   => 'Tagihan SPP Otomatis, Klik Tagih WhatsApp & Slip Gaji Guru',
+        'desc'    => 'Pantau tunggakan SPP dan uang masuk real-time, kirim pengingat WhatsApp dalam sekali klik, hingga hitung payroll guru dan OPEX sekolah di satu tempat.',
+        'url'     => 'anjana.id/finance/pembayaran',
+        'image'   => base_url('assets/anjana_showcase/finance-spp.png'),
+        'alt'     => 'Tangkapan layar Keuangan SPP dan Tagih WA Anjana',
+        'cta_url' => base_url('daftar-sekolah?plan=trial'),
+        'cta'     => 'Coba Modul Keuangan Gratis',
+    ],
+    [
+        'key'     => 'rapor',
+        'tab'     => 'Rapor KKTP A4',
+        'icon'    => 'fas fa-file-pdf',
+        'badge'   => 'Kurikulum Merdeka & Cetak PDF Resmi',
+        'title'   => 'Cetak Rapor A4 Berlogo & Watermark Sekolah Siap Tanda Tangan',
+        'desc'    => 'Nilai Formatif, Sumatif, dan Capaian Kompetensi berbasis KKTP terhitung otomatis dan siap dicetak menjadi rapor PDF A4 lengkap dengan watermark sekolah.',
+        'url'     => 'anjana.id/guru/nilai/cetak',
+        'image'   => base_url('assets/anjana_showcase/rapor-kktp-a4.png'),
+        'alt'     => 'Tangkapan layar Cetak Rapor KKTP A4 Anjana',
+        'cta_url' => base_url('daftar-sekolah?plan=trial'),
+        'cta'     => 'Coba Input Nilai & Rapor Gratis',
+    ],
+    [
+        'key'     => 'siswa',
+        'tab'     => 'Portal Siswa & Wali',
+        'icon'    => 'fas fa-id-card',
+        'badge'   => 'Akses Mobile / PWA Orang Tua & Siswa',
+        'title'   => 'Kartu Pelajar Digital, Jadwal, Nilai & Status SPP di Genggaman',
+        'desc'    => 'Siswa dan wali murid tidak perlu install aplikasi berat dari Play Store—cukup buka link sekolah untuk cek jadwal, presensi, nilai rapor, dan QR kartu pelajar.',
+        'url'     => 'anjana.id/siswa/dashboard',
+        'image'   => base_url('assets/anjana_showcase/portal-siswa.png'),
+        'alt'     => 'Tangkapan layar Portal Dashboard Siswa Anjana',
+        'cta_url' => base_url('daftar-sekolah?plan=trial'),
+        'cta'     => 'Buka Demo Portal Siswa',
+    ],
+];
+$firstShowcase = $showcaseTabs[0];
+?>
+<!-- Start Interactive App Showcase (#preview-aplikasi) -->
+<section id="preview-aplikasi" class="anjana-showcase-section">
+    <div class="container">
+        <div class="anjana-showcase-head">
+            <span class="anjana-showcase-eyebrow">
+                <i class="fas fa-desktop"></i> Pratinjau Aplikasi Asli
+            </span>
+            <h2>Lihat Tampilan <span>Dashboard Asli Anjana</span> Sebelum Daftar</h2>
+            <p>Bukan sekadar ilustrasi. Klik tab modul di bawah untuk melihat tampilan nyata Admin, PPDB Online, Absen QR, Keuangan &amp; Payroll, Cetak Rapor KKTP A4, hingga Portal Siswa.</p>
+        </div>
+
+        <div class="anjana-showcase-tabs-wrap">
+            <div class="anjana-showcase-tabs" role="tablist" aria-label="Pratinjau Modul Anjana">
+                <?php foreach ($showcaseTabs as $i => $tab): ?>
+                    <button
+                        type="button"
+                        class="anjana-showcase-tab <?= $i === 0 ? 'is-active' : '' ?>"
+                        role="tab"
+                        aria-selected="<?= $i === 0 ? 'true' : 'false' ?>"
+                        data-showcase-tab="<?= esc($tab['key']) ?>"
+                        data-badge="<?= esc($tab['badge']) ?>"
+                        data-title="<?= esc($tab['title']) ?>"
+                        data-desc="<?= esc($tab['desc']) ?>"
+                        data-url="<?= esc($tab['url']) ?>"
+                        data-image="<?= esc($tab['image']) ?>"
+                        data-alt="<?= esc($tab['alt']) ?>"
+                        data-cta-url="<?= esc($tab['cta_url']) ?>"
+                        data-cta-label="<?= esc($tab['cta']) ?>">
+                        <i class="<?= esc($tab['icon']) ?>"></i>
+                        <span><?= esc($tab['tab']) ?></span>
+                    </button>
+                <?php endforeach; ?>
+            </div>
+        </div>
+
+        <div class="anjana-browser-frame">
+            <div class="anjana-browser-chrome">
+                <div class="anjana-browser-dots" aria-hidden="true">
+                    <span class="dot-red"></span>
+                    <span class="dot-yellow"></span>
+                    <span class="dot-green"></span>
+                </div>
+                <div class="anjana-browser-url" title="Alamat modul di portal sekolah">
+                    <i class="fas fa-lock"></i>
+                    <span id="anjanaShowcaseUrl"><?= esc($firstShowcase['url']) ?></span>
+                </div>
+                <button type="button" class="anjana-browser-zoom-btn" id="anjanaShowcaseZoomBtn" aria-label="Perbesar tampilan aplikasi">
+                    <i class="fas fa-expand-alt"></i>
+                    <span>Perbesar</span>
+                </button>
+            </div>
+
+            <div class="anjana-browser-viewport" id="anjanaShowcaseViewport" title="Klik gambar untuk memperbesar">
+                <img
+                    id="anjanaShowcaseImg"
+                    src="<?= esc($firstShowcase['image']) ?>"
+                    alt="<?= esc($firstShowcase['alt']) ?>"
+                    loading="lazy">
+            </div>
+
+            <div class="anjana-showcase-footer">
+                <div class="anjana-showcase-meta">
+                    <span class="anjana-showcase-badge" id="anjanaShowcaseBadge"><?= esc($firstShowcase['badge']) ?></span>
+                    <h4 id="anjanaShowcaseTitle"><?= esc($firstShowcase['title']) ?></h4>
+                    <p id="anjanaShowcaseDesc"><?= esc($firstShowcase['desc']) ?></p>
+                </div>
+                <a href="<?= esc($firstShowcase['cta_url']) ?>" class="anjana-showcase-cta" id="anjanaShowcaseCta">
+                    <span id="anjanaShowcaseCtaText"><?= esc($firstShowcase['cta']) ?></span>
+                    <i class="fas fa-arrow-right"></i>
+                </a>
+            </div>
+        </div>
+    </div>
+</section>
+
+<div class="anjana-lightbox" id="anjanaShowcaseModal" role="dialog" aria-modal="true" aria-labelledby="anjanaLightboxTitle" aria-hidden="true">
+    <div class="anjana-lightbox-dialog">
+        <div class="anjana-lightbox-top">
+            <span id="anjanaLightboxTitle"><?= esc($firstShowcase['title']) ?></span>
+            <button type="button" class="anjana-lightbox-close" id="anjanaLightboxClose" aria-label="Tutup pratinjau">&times;</button>
+        </div>
+        <div class="anjana-lightbox-body">
+            <img id="anjanaLightboxImg" src="" alt="Pratinjau Penuh Anjana">
+        </div>
+    </div>
+</div>
+<!-- End Interactive App Showcase -->
+
+<!-- Start Trust Strip Standar Indonesia -->
+<section id="kepercayaan-indonesia" class="anjana-trust-strip-section" aria-label="Standar Kesiapan Sekolah Indonesia">
+    <div class="container">
+        <div class="anjana-trust-grid">
+            <div class="anjana-trust-card">
+                <span class="anjana-trust-ico"><i class="fas fa-graduation-cap"></i></span>
+                <div>
+                    <h5>Sesuai Kurikulum Merdeka (KKTP)</h5>
+                    <p>Bobot Formatif, Sumatif, Proyek &amp; deskripsi capaian kompetensi otomatis.</p>
+                </div>
+            </div>
+            <div class="anjana-trust-card">
+                <span class="anjana-trust-ico"><i class="fas fa-file-excel"></i></span>
+                <div>
+                    <h5>Siap Import Excel Dapodik</h5>
+                    <p>Migrasi ratusan siswa &amp; guru dalam menit lengkap dengan auto-NIS &amp; NIP.</p>
+                </div>
+            </div>
+            <div class="anjana-trust-card">
+                <span class="anjana-trust-ico"><i class="fas fa-shield-alt"></i></span>
+                <div>
+                    <h5>Isolasi Data Per Sekolah (UU PDP)</h5>
+                    <p>Setiap sekolah terpisah per tenant, aman dan hak akses peran terstruktur.</p>
+                </div>
+            </div>
+            <div class="anjana-trust-card">
+                <span class="anjana-trust-ico"><i class="fas fa-stamp"></i></span>
+                <div>
+                    <h5>Dokumen Resmi A4 Siap Cetak</h5>
+                    <p>Rapor PDF &amp; kartu pelajar QR lengkap dengan logo, watermark &amp; cap sekolah.</p>
+                </div>
+            </div>
+        </div>
+    </div>
+</section>
+<!-- End Trust Strip Standar Indonesia -->
+
+<!-- Start Comparison Section (#perbandingan) -->
+<section id="perbandingan" class="anjana-compare-section">
+    <div class="container">
+        <div class="anjana-compare-head">
+            <span class="anjana-compare-eyebrow">Perbandingan Nyata</span>
+            <h2>Cara Lama vs Aplikasi Per-Siswa vs <span>Anjana Rp 50rb/Bln</span></h2>
+            <p>Lihat mengapa sekolah swasta &amp; yayasan beralih dari rekap manual atau biaya per-kepala yang membengkak.</p>
+        </div>
+
+        <div class="anjana-compare-board">
+            <div class="anjana-compare-row is-head">
+                <div class="anjana-compare-cell is-aspect">Aspek Operasional</div>
+                <div class="anjana-compare-cell">Cara Lama (Excel + WA)</div>
+                <div class="anjana-compare-cell">SaaS Per-Siswa (Rp 5rb–10rb/siswa)</div>
+                <div class="anjana-compare-cell is-anjana">
+                    <span class="anjana-compare-badge">Hemat Hingga 95%</span>
+                    <span>Anjana Sekolah</span>
+                </div>
+            </div>
+
+            <div class="anjana-compare-row">
+                <div class="anjana-compare-cell is-aspect">Biaya Untuk 300 Siswa</div>
+                <div class="anjana-compare-cell"><span class="anjana-compare-mob-label">Cara Lama (Excel + WA)</span>Habis di ATK, cetak formulir &amp; lembur</div>
+                <div class="anjana-compare-cell"><span class="anjana-compare-mob-label">SaaS Per-Siswa</span>Rp 1.500.000 – Rp 3.000.000 / bulan</div>
+                <div class="anjana-compare-cell is-anjana"><span class="anjana-compare-mob-label">Anjana Sekolah</span>Flat Rp 50.000 / bulan per sekolah</div>
+            </div>
+
+            <div class="anjana-compare-row">
+                <div class="anjana-compare-cell is-aspect">Migrasi Data Awal</div>
+                <div class="anjana-compare-cell"><span class="anjana-compare-mob-label">Cara Lama (Excel + WA)</span>Ketik ulang manual berminggu-minggu</div>
+                <div class="anjana-compare-cell"><span class="anjana-compare-mob-label">SaaS Per-Siswa</span>Tunggu tim vendor / format kaku</div>
+                <div class="anjana-compare-cell is-anjana"><span class="anjana-compare-mob-label">Anjana Sekolah</span>Import Excel mandiri + auto NIS &amp; NIP</div>
+            </div>
+
+            <div class="anjana-compare-row">
+                <div class="anjana-compare-cell is-aspect">Absensi Siswa Harian</div>
+                <div class="anjana-compare-cell"><span class="anjana-compare-mob-label">Cara Lama (Excel + WA)</span>Buku absen kertas atau mesin mahal</div>
+                <div class="anjana-compare-cell"><span class="anjana-compare-mob-label">SaaS Per-Siswa</span>Wajib beli mesin fingerprint / kartu khusus</div>
+                <div class="anjana-compare-cell is-anjana"><span class="anjana-compare-mob-label">Anjana Sekolah</span>Scan QR pakai kamera HP petugas piket</div>
+            </div>
+
+            <div class="anjana-compare-row">
+                <div class="anjana-compare-cell is-aspect">Tagihan SPP &amp; PPDB</div>
+                <div class="anjana-compare-cell"><span class="anjana-compare-mob-label">Cara Lama (Excel + WA)</span>Rekap manual &amp; chat orang tua satu-satu</div>
+                <div class="anjana-compare-cell"><span class="anjana-compare-mob-label">SaaS Per-Siswa</span>Potongan biaya per transaksi payment</div>
+                <div class="anjana-compare-cell is-anjana"><span class="anjana-compare-mob-label">Anjana Sekolah</span>Tagih WA 1-klik + verifikasi bukti QRIS 0% fee</div>
+            </div>
+
+            <div class="anjana-compare-row">
+                <div class="anjana-compare-cell is-aspect">Rapor KKTP &amp; Akses Wali</div>
+                <div class="anjana-compare-cell"><span class="anjana-compare-mob-label">Cara Lama (Excel + WA)</span>Copy-paste deskripsi &amp; info tercecer di grup</div>
+                <div class="anjana-compare-cell"><span class="anjana-compare-mob-label">SaaS Per-Siswa</span>Wajib install aplikasi berat di Play Store</div>
+                <div class="anjana-compare-cell is-anjana"><span class="anjana-compare-mob-label">Anjana Sekolah</span>Rapor PDF A4 berstempel &amp; portal PWA 1 link</div>
+            </div>
+        </div>
+    </div>
+</section>
+<!-- End Comparison Section -->
+
 <?php if ((int) ($alur['is_visible'] ?? 1) === 1): ?>
 <!-- Start Process Area (CMS: alur + alur_steps) -->
 <div id="alur" class="process-area default-padding-bottom bg-gray">
@@ -250,6 +690,54 @@ $harga      = $sections['harga'] ?? [];
 </div>
 <!-- End Process Area -->
 <?php endif; ?>
+
+<!-- Start ROI Savings Calculator (#kalkulator-hemat) -->
+<section id="kalkulator-hemat" class="anjana-calc-section">
+    <div class="container">
+        <div class="anjana-calc-box">
+            <div class="anjana-calc-left">
+                <span class="anjana-calc-eyebrow"><i class="fas fa-calculator"></i> Simulasi Penghematan Yayasan</span>
+                <h2>Hitung Berapa Juta Anggaran Sekolah yang Bisa Dihemat Setiap Bulan</h2>
+                <p>Geser jumlah siswa aktif sekolah Anda. Bandingkan biaya aplikasi sekolah berbasis per-siswa (rata-rata Rp 7.500/siswa/bln + biaya cetak ATK &amp; rapor) dengan tarif flat Anjana.</p>
+
+                <div class="anjana-calc-slider-head">
+                    <span>Jumlah Siswa Aktif</span>
+                    <strong id="anjanaCalcStudentText">300 Siswa</strong>
+                </div>
+                <input type="range" min="50" max="1000" step="10" value="300" id="anjanaCalcRange" class="anjana-calc-range" aria-label="Pilih jumlah siswa aktif">
+
+                <div class="anjana-calc-presets" role="group" aria-label="Preset jumlah siswa">
+                    <button type="button" class="anjana-calc-preset" data-calc-students="100">100 Siswa</button>
+                    <button type="button" class="anjana-calc-preset is-active" data-calc-students="300">300 Siswa</button>
+                    <button type="button" class="anjana-calc-preset" data-calc-students="500">500 Siswa</button>
+                    <button type="button" class="anjana-calc-preset" data-calc-students="1000">1.000 Siswa</button>
+                </div>
+            </div>
+
+            <div class="anjana-calc-card">
+                <div class="anjana-calc-row">
+                    <span>Aplikasi Per-Siswa + Cetak Manual</span>
+                    <strong class="is-strike" id="anjanaCalcCompetitor">Rp 2.370.000 / bln</strong>
+                </div>
+                <div class="anjana-calc-row">
+                    <span id="anjanaCalcPlanLabel">Anjana (Sekolah Hemat)</span>
+                    <strong class="is-anjana" id="anjanaCalcAnjana">Rp 50.000 / bln</strong>
+                </div>
+
+                <div class="anjana-calc-save-box">
+                    <small>Estimasi Penghematan Sekolah</small>
+                    <div class="anjana-calc-save-num" id="anjanaCalcSavingsMonth">Rp 2.320.000 / bln</div>
+                    <div class="anjana-calc-save-year" id="anjanaCalcSavingsYear">Setara hemat Rp 27.840.000 per tahun</div>
+                </div>
+
+                <a href="<?= site_url('daftar-sekolah?plan=starter') ?>" class="anjana-calc-cta">
+                    <i class="fas fa-bolt"></i> Klaim Trial 14 Hari Sekarang
+                </a>
+            </div>
+        </div>
+    </div>
+</section>
+<!-- End ROI Savings Calculator -->
 
 <?php if ((int) ($harga['is_visible'] ?? 1) === 1): ?>
 <!-- Start Pricing Area (CMS: harga + Master Paket plans) -->
@@ -294,7 +782,7 @@ $harga      = $sections['harga'] ?? [];
                         $maxTeachers  = $plan['max_teachers'] !== null && $plan['max_teachers'] !== '' ? (int) $plan['max_teachers'] : null;
                         $features     = \App\Models\PlanModel::parseFeatures($plan['features_text'] ?? '');
                         $isTrialPlan  = $priceMonthly <= 0 || $code === 'trial' || stripos((string) ($plan['name'] ?? ''), 'trial') !== false;
-                        $isPopular    = strtolower((string) ($plan['badge_label'] ?? '')) === 'paling populer' || $code === 'pro';
+                        $isPopular    = strtolower(trim((string) ($plan['badge_label'] ?? ''))) === 'paling populer';
                         $replaceVars  = [
                             '{nama}'       => (string) ($plan['name'] ?? ''),
                             '{trial_days}' => (string) $trialDays,
@@ -342,6 +830,11 @@ $harga      = $sections['harga'] ?? [];
                                             <span class="price-text"><?= $priceMonthly <= 0 ? 'Gratis' : 'Rp ' . number_format($priceMonthly, 0, ',', '.') ?></span>
                                             <sub class="price-unit"><?= $priceMonthly <= 0 ? '/ ' . $trialDays . ' hr' : '/ bln' ?></sub>
                                         </h2>
+                                        <?php if ($priceMonthly > 0 && $priceYearly > 0 && $priceYearly < ($priceMonthly * 12)): ?>
+                                            <small class="aj-yearly-note" style="display:none; margin-top:4px; color:#15803d; font-size:11.5px; font-weight:600;">
+                                                Hemat 2 bulan (setara Rp <?= number_format(round($priceYearly / 12), 0, ',', '.') ?>/bln)
+                                            </small>
+                                        <?php endif; ?>
                                     </li>
 
                                     <li class="icon">
@@ -382,6 +875,92 @@ $harga      = $sections['harga'] ?? [];
 </div>
 <!-- End Pricing Area -->
 <?php endif; ?>
+
+<?php
+$tbSec   = $sections['topbar'] ?? [];
+$waDigits = preg_replace('/[^0-9]/', '', (string) ($tbSec['phone'] ?? '081319246091'));
+if (str_starts_with($waDigits, '0')) {
+    $waDigits = '62' . substr($waDigits, 1);
+}
+$waConsultUrl = 'https://wa.me/' . ($waDigits !== '' ? $waDigits : '6281319246091') . '?text=' . rawurlencode('Halo Tim Anjana, saya ingin konsultasi Trial 14 Hari / Paket Rp 50rb/bulan untuk sekolah kami.');
+?>
+<?php
+$faqList = [
+    [
+        'q' => 'Apakah harga Rp 50.000/bulan itu dihitung per siswa atau untuk satu sekolah?',
+        'a' => 'Flat per sekolah, bukan per kepala. Pada paket Sekolah Hemat (Rp 50.000/bulan), sekolah Anda sudah bisa mengelola hingga 500 siswa dan 50 guru dengan akses semua fitur inti tanpa biaya tambahan per siswa.',
+    ],
+    [
+        'q' => 'Kami sudah punya ratusan atau ribuan data siswa & guru di Excel. Apakah harus ketik ulang?',
+        'a' => 'Tidak perlu. Tersedia template Import Excel Siswa & Guru lengkap dengan deteksi kolom otomatis. Jika NIS atau NIP internal belum terisi, sistem otomatis membuatkannya agar langsung rapi per sekolah.',
+    ],
+    [
+        'q' => 'Apakah orang tua dan siswa wajib mengunduh aplikasi berat di Play Store?',
+        'a' => 'Tidak wajib. Portal Siswa, Wali Murid, dan PPDB berjalan ringan langsung dari browser HP (mendukung PWA Tambah ke Layar Utama) lewat link khusus sekolah Anda.',
+    ],
+    [
+        'q' => 'Apakah guru senior yang kurang terbiasa dengan komputer bisa langsung memakainya?',
+        'a' => 'Bisa. Setelah login pertama kali, admin dan guru langsung dipandu tutorial klik interaktif langkah demi langkah untuk melengkapi data penting sekolah, kelas, hingga input nilai rapor.',
+    ],
+    [
+        'q' => 'Bagaimana keamanan data sekolah kami agar tidak bercampur dengan sekolah lain?',
+        'a' => 'Anjana menerapkan isolasi data per sekolah (tenant_id), pemisahan 5 peran akses (Admin Sekolah, Bendahara/Finance, Guru, Siswa, Panitia PPDB), serta penguncian periode nilai rapor setelah diterbitkan.',
+    ],
+    [
+        'q' => 'Bagaimana jika suatu saat sekolah ingin berhenti berlangganan?',
+        'a' => 'Data sekolah sepenuhnya milik sekolah. Anda tetap dapat mengekspor data penting siswa, nilai, dan laporan sekolah kapan saja tanpa ada biaya penalti berhenti langganan.',
+    ],
+];
+?>
+<!-- Start FAQ Accordion (#faq) -->
+<section id="faq" class="anjana-faq-section">
+    <div class="container">
+        <div class="anjana-faq-wrap">
+            <div class="anjana-faq-head">
+                <span>Pertanyaan Umum Sekolah</span>
+                <h2>Yang Sering Ditanyakan Sebelum Daftar</h2>
+                <p>Semua jawaban penting mengenai biaya, migrasi data Excel, akses wali murid, dan keamanan sekolah.</p>
+            </div>
+
+            <div class="anjana-faq-list" id="anjanaFaqList">
+                <?php foreach ($faqList as $idx => $faq): ?>
+                    <div class="anjana-faq-item <?= $idx === 0 ? 'is-open' : '' ?>">
+                        <button type="button" class="anjana-faq-q" aria-expanded="<?= $idx === 0 ? 'true' : 'false' ?>">
+                            <span><?= esc($faq['q']) ?></span>
+                            <i class="fas fa-chevron-down" aria-hidden="true"></i>
+                        </button>
+                        <div class="anjana-faq-a">
+                            <?= esc($faq['a']) ?>
+                        </div>
+                    </div>
+                <?php endforeach; ?>
+            </div>
+        </div>
+    </div>
+</section>
+<!-- End FAQ Accordion -->
+
+<!-- Start Final Conversion CTA -->
+<div class="anjana-final-cta-wrap">
+    <div class="container">
+        <div class="anjana-final-cta">
+            <div class="anjana-final-cta-text">
+                <span class="anjana-final-eyebrow">Siap Mulai Hari Ini</span>
+                <h3>Rapikan PPDB, SPP QRIS &amp; Rapor KKTP Sebelum Tahun Ajaran Dimulai</h3>
+                <p>Aktifkan Trial 14 Hari penuh tanpa biaya &amp; tanpa kartu kredit, atau diskusi langsung dengan tim Anjana untuk impor data Excel sekolah Anda.</p>
+            </div>
+            <div class="anjana-final-cta-actions">
+                <a href="<?= site_url('daftar-sekolah?plan=starter') ?>" class="btn circle btn-md btn-theme orange effect">
+                    <i class="fas fa-rocket"></i> Aktifkan Trial 14 Hari Gratis
+                </a>
+                <a href="<?= esc($waConsultUrl) ?>" target="_blank" rel="noopener noreferrer" class="anjana-wa-outline-btn">
+                    <span class="anjana-wa-mini-dot light" aria-hidden="true"></span> <i class="fab fa-whatsapp"></i> Chat WhatsApp (Online)
+                </a>
+            </div>
+        </div>
+    </div>
+</div>
+<!-- End Final Conversion CTA -->
 <?= $this->endSection() ?>
 
 <?= $this->section('scripts') ?>
@@ -407,6 +986,10 @@ document.addEventListener('DOMContentLoaded', function () {
                 if (val !== 'Gratis' && unitEl) {
                     unitEl.textContent = cycle === 'yearly' ? '/ thn' : '/ bln';
                 }
+                var noteEl = el.querySelector('.aj-yearly-note');
+                if (noteEl) {
+                    noteEl.style.display = cycle === 'yearly' ? 'block' : 'none';
+                }
             });
 
             ctas.forEach(function (cta) {
@@ -418,6 +1001,189 @@ document.addEventListener('DOMContentLoaded', function () {
                     cta.setAttribute('href', base);
                 }
             });
+        });
+    });
+
+    // 2-Tab Portal Gateway Switcher (#portal-finder)
+    var finderTabs    = document.querySelectorAll('[data-finder-mode]');
+    var finderIntent  = document.getElementById('anjanaFinderIntent');
+    var finderHeading = document.getElementById('anjanaFinderHeading');
+    var finderSub     = document.getElementById('anjanaFinderSub');
+    var finderInput   = document.getElementById('anjanaFinderInput');
+    var finderBtn     = document.getElementById('anjanaFinderBtn');
+    var finderBtnText = document.getElementById('anjanaFinderBtnText');
+
+    var finderCopy = {
+        check: {
+            heading: 'Amankan Nama Portal Sekolah Anda &amp; Dapatkan <span>Gratis 14 Hari</span>',
+            sub: 'Cek apakah nama sekolah Anda masih tersedia. Jika belum terdaftar, langsung klaim akses Trial 14 Hari penuh tanpa kartu kredit.',
+            placeholder: 'Ketik nama sekolah baru Anda (mis. SD Harapan Bangsa)',
+            btn: 'Cek Ketersediaan Sekolah'
+        },
+        login: {
+            heading: 'Masuk ke Portal Sekolah <span>Anda Sekarang</span>',
+            sub: 'Ketik nama atau kode sekolah Anda untuk masuk ke halaman login Admin, Bendahara, Guru, Siswa, dan Wali Murid.',
+            placeholder: 'Cari nama atau kode sekolah Anda (mis. Anjana)',
+            btn: 'Masuk ke Login Sekolah'
+        }
+    };
+
+    finderTabs.forEach(function (tab) {
+        tab.addEventListener('click', function () {
+            var mode = tab.getAttribute('data-finder-mode') === 'login' ? 'login' : 'check';
+            finderTabs.forEach(function (t) {
+                var active = (t === tab);
+                t.classList.toggle('is-active', active);
+                t.setAttribute('aria-selected', active ? 'true' : 'false');
+            });
+            if (finderIntent) finderIntent.value = mode;
+            if (finderHeading && finderCopy[mode]) finderHeading.innerHTML = finderCopy[mode].heading;
+            if (finderSub && finderCopy[mode]) finderSub.textContent = finderCopy[mode].sub;
+            if (finderInput && finderCopy[mode]) finderInput.setAttribute('placeholder', finderCopy[mode].placeholder);
+            if (finderBtnText && finderCopy[mode]) finderBtnText.textContent = finderCopy[mode].btn;
+            if (finderBtn) finderBtn.classList.toggle('is-login-mode', mode === 'login');
+        });
+    });
+
+    // Interactive App Showcase Tabs & Lightbox (#preview-aplikasi)
+    var scTabs     = document.querySelectorAll('[data-showcase-tab]');
+    var scViewport = document.getElementById('anjanaShowcaseViewport');
+    var scImg      = document.getElementById('anjanaShowcaseImg');
+    var scUrl      = document.getElementById('anjanaShowcaseUrl');
+    var scBadge    = document.getElementById('anjanaShowcaseBadge');
+    var scTitle    = document.getElementById('anjanaShowcaseTitle');
+    var scDesc     = document.getElementById('anjanaShowcaseDesc');
+    var scCta      = document.getElementById('anjanaShowcaseCta');
+    var scCtaText  = document.getElementById('anjanaShowcaseCtaText');
+    var scZoomBtn  = document.getElementById('anjanaShowcaseZoomBtn');
+    var scModal    = document.getElementById('anjanaShowcaseModal');
+    var scModalImg = document.getElementById('anjanaLightboxImg');
+    var scModalTit = document.getElementById('anjanaLightboxTitle');
+    var scModalCls = document.getElementById('anjanaLightboxClose');
+
+    scTabs.forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            scTabs.forEach(function (t) {
+                var active = (t === btn);
+                t.classList.toggle('is-active', active);
+                t.setAttribute('aria-selected', active ? 'true' : 'false');
+            });
+            var nextSrc = btn.getAttribute('data-image') || '';
+            if (scViewport && scImg && nextSrc && scImg.getAttribute('src') !== nextSrc) {
+                scViewport.classList.add('is-fading');
+                var pre = new Image();
+                pre.onload = function () {
+                    scImg.setAttribute('src', nextSrc);
+                    scImg.setAttribute('alt', btn.getAttribute('data-alt') || '');
+                    scViewport.classList.remove('is-fading');
+                };
+                pre.onerror = function () {
+                    scImg.setAttribute('src', nextSrc);
+                    scViewport.classList.remove('is-fading');
+                };
+                pre.src = nextSrc;
+            }
+            if (scUrl) scUrl.textContent = btn.getAttribute('data-url') || '';
+            if (scBadge) scBadge.textContent = btn.getAttribute('data-badge') || '';
+            if (scTitle) scTitle.textContent = btn.getAttribute('data-title') || '';
+            if (scDesc) scDesc.textContent = btn.getAttribute('data-desc') || '';
+            if (scCta) scCta.setAttribute('href', btn.getAttribute('data-cta-url') || '#');
+            if (scCtaText) scCtaText.textContent = btn.getAttribute('data-cta-label') || '';
+        });
+    });
+
+    function openShowcaseLightbox() {
+        if (!scModal || !scImg || !scModalImg) return;
+        scModalImg.setAttribute('src', scImg.getAttribute('src') || '');
+        scModalImg.setAttribute('alt', scImg.getAttribute('alt') || '');
+        if (scModalTit && scTitle) scModalTit.textContent = scTitle.textContent;
+        scModal.classList.add('is-open');
+        scModal.setAttribute('aria-hidden', 'false');
+    }
+
+    function closeShowcaseLightbox() {
+        if (!scModal) return;
+        scModal.classList.remove('is-open');
+        scModal.setAttribute('aria-hidden', 'true');
+    }
+
+    if (scViewport) scViewport.addEventListener('click', openShowcaseLightbox);
+    if (scZoomBtn) scZoomBtn.addEventListener('click', openShowcaseLightbox);
+    if (scModalCls) scModalCls.addEventListener('click', closeShowcaseLightbox);
+    if (scModal) {
+        scModal.addEventListener('click', function (e) {
+            if (e.target === scModal) closeShowcaseLightbox();
+        });
+    }
+    document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape' && scModal && scModal.classList.contains('is-open')) {
+            closeShowcaseLightbox();
+        }
+    });
+
+    // ROI Savings Calculator (#kalkulator-hemat)
+    var calcRange   = document.getElementById('anjanaCalcRange');
+    var calcStTxt   = document.getElementById('anjanaCalcStudentText');
+    var calcComp    = document.getElementById('anjanaCalcCompetitor');
+    var calcPlanLbl = document.getElementById('anjanaCalcPlanLabel');
+    var calcAnj     = document.getElementById('anjanaCalcAnjana');
+    var calcSaveM   = document.getElementById('anjanaCalcSavingsMonth');
+    var calcSaveY   = document.getElementById('anjanaCalcSavingsYear');
+    var calcPresets = document.querySelectorAll('[data-calc-students]');
+
+    function formatRpId(num) {
+        return 'Rp ' + Number(num || 0).toLocaleString('id-ID');
+    }
+
+    function updateRoiCalculator(students) {
+        var count = Math.max(50, Math.min(1000, parseInt(students, 10) || 300));
+        var competitorCost = (count * 7500) + 120000;
+        var isPro = count > 500;
+        var anjanaCost = isPro ? 99000 : 50000;
+        var saveMonth = Math.max(0, competitorCost - anjanaCost);
+        var saveYear = saveMonth * 12;
+
+        if (calcRange) calcRange.value = count;
+        if (calcStTxt) calcStTxt.textContent = count.toLocaleString('id-ID') + ' Siswa';
+        if (calcComp) calcComp.textContent = formatRpId(competitorCost) + ' / bln';
+        if (calcPlanLbl) calcPlanLbl.textContent = isPro ? 'Anjana (Pro Unlimited)' : 'Anjana (Sekolah Hemat)';
+        if (calcAnj) calcAnj.textContent = formatRpId(anjanaCost) + ' / bln';
+        if (calcSaveM) calcSaveM.textContent = formatRpId(saveMonth) + ' / bln';
+        if (calcSaveY) calcSaveY.textContent = 'Setara hemat ' + formatRpId(saveYear) + ' per tahun';
+
+        calcPresets.forEach(function (btn) {
+            btn.classList.toggle('is-active', parseInt(btn.getAttribute('data-calc-students'), 10) === count);
+        });
+    }
+
+    if (calcRange) {
+        calcRange.addEventListener('input', function () {
+            updateRoiCalculator(calcRange.value);
+        });
+        updateRoiCalculator(calcRange.value);
+    }
+    calcPresets.forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            updateRoiCalculator(btn.getAttribute('data-calc-students'));
+        });
+    });
+
+    // FAQ Accordion (#faq)
+    var faqButtons = document.querySelectorAll('.anjana-faq-q');
+    faqButtons.forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            var item = btn.closest('.anjana-faq-item');
+            if (!item) return;
+            var willOpen = !item.classList.contains('is-open');
+            document.querySelectorAll('.anjana-faq-item').forEach(function (other) {
+                other.classList.remove('is-open');
+                var qBtn = other.querySelector('.anjana-faq-q');
+                if (qBtn) qBtn.setAttribute('aria-expanded', 'false');
+            });
+            if (willOpen) {
+                item.classList.add('is-open');
+                btn.setAttribute('aria-expanded', 'true');
+            }
         });
     });
 });

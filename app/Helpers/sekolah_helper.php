@@ -123,6 +123,24 @@ if (! function_exists('sekolah_favicon_url')) {
     }
 }
 
+if (! function_exists('sekolah_qris_url')) {
+    /**
+     * Menghasilkan URL gambar QRIS Statis sekolah (bila telah diunggah oleh Admin Sekolah).
+     */
+    function sekolah_qris_url(): ?string
+    {
+        $profil = profil_sekolah();
+        if (empty($profil['qris_image_path'])) {
+            return null;
+        }
+        $version = ! empty($profil['updated_at']) ? (string) $profil['updated_at'] : '1';
+        $slug    = ! empty($profil['slug']) ? (string) $profil['slug'] : 'default';
+
+        return site_url('media/sekolah/qris') . '?v=' . rawurlencode($version)
+            . ($slug !== '' && $slug !== 'default' ? '&school=' . rawurlencode($slug) : '');
+    }
+}
+
 if (! function_exists('resolve_tenant_upload_path')) {
     /**
      * Resolusi file upload mendukung struktur terpartisi per school_id sekaligus fallback folder datar lama.

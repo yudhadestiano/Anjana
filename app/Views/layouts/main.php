@@ -15,6 +15,15 @@ $profil       = profil_sekolah();
     <link rel="icon" href="<?= esc(sekolah_favicon_url()) ?>">
     <link rel="shortcut icon" href="<?= esc(sekolah_favicon_url()) ?>">
     <link rel="apple-touch-icon" href="<?= esc(sekolah_logo_url()) ?>">
+    <?php
+    $pwaSlug     = trim((string) ($profil['slug'] ?? 'default'));
+    $manifestUrl = ($pwaSlug !== '' && $pwaSlug !== 'default')
+        ? site_url('s/' . $pwaSlug . '/manifest.webmanifest')
+        : site_url('manifest.webmanifest');
+    $themeHex    = preg_match('/^#[0-9a-fA-F]{6}$/', (string) ($profil['warna_tema'] ?? '')) === 1 ? $profil['warna_tema'] : '#19377D';
+    ?>
+    <link rel="manifest" href="<?= esc($manifestUrl) ?>">
+    <meta name="theme-color" content="<?= esc($themeHex) ?>">
     <link href="https://fonts.googleapis.com/css2?family=Jost:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@iconscout/unicons@4.0.8/css/line.min.css">
     <link rel="stylesheet" href="<?= $geex ?>/vendor/css/bootstrap/bootstrap.css">
@@ -96,6 +105,13 @@ $profil       = profil_sekolah();
 <?php if (session()->get('role') === 'admin'): ?>
     <script src="<?= base_url('assets/vendor/driverjs/driver.js.iife.js') ?>?v=1.3.1"></script>
 <?php endif; ?>
+<script>
+if ('serviceWorker' in navigator) {
+    window.addEventListener('load', function () {
+        navigator.serviceWorker.register('<?= base_url('sw.js') ?>').catch(function () {});
+    });
+}
+</script>
 <?= $this->renderSection('scripts') ?>
 </body>
 </html>
