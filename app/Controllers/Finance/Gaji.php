@@ -80,10 +80,38 @@ class Gaji extends BaseFinanceController
             }
         }
 
+        // Rekap presensi guru GPS pada bulan & tahun terpilih
+        $presensiMap = [];
+        if ($this->db->tableExists('presensi_guru')) {
+            $startDate = sprintf('%04d-%02d-01', $tahun, $bulan);
+            $endDate   = date('Y-m-t', strtotime($startDate));
+            $pRows     = $this->db->table('presensi_guru')
+                ->select(
+                    'guru_id, '
+                    . "SUM(CASE WHEN status = 'hadir' THEN 1 ELSE 0 END) as hadir, "
+                    . "SUM(CASE WHEN status = 'terlambat' THEN 1 ELSE 0 END) as terlambat, "
+                    . "SUM(CASE WHEN status IN ('izin','sakit','dinas_luar') THEN 1 ELSE 0 END) as izin_dinas"
+                )
+                ->where('school_id', $this->schoolId)
+                ->where('tanggal >=', $startDate)
+                ->where('tanggal <=', $endDate)
+                ->groupBy('guru_id')
+                ->get()
+                ->getResultArray();
+            foreach ($pRows as $pr) {
+                $presensiMap[(int) $pr['guru_id']] = [
+                    'hadir'      => (int) $pr['hadir'],
+                    'terlambat'  => (int) $pr['terlambat'],
+                    'izin_dinas' => (int) $pr['izin_dinas'],
+                ];
+            }
+        }
+
         return view('finance/gaji/index', [
             'title'          => 'Pembayaran Gaji Guru',
             'activeMenu'     => 'gaji',
             'items'          => $items,
+            'presensiMap'    => $presensiMap,
             'bulan'          => $bulan,
             'tahun'          => $tahun,
             'status'         => $status,

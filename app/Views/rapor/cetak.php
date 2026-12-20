@@ -70,8 +70,16 @@ $totalSubjects = count($orderedRows);
 $singlePage    = $totalSubjects <= 4 && count($ekskulList) <= 2;
 $page1Limit    = $singlePage ? $totalSubjects : min(11, $totalSubjects);
 $page1Rows     = array_slice($orderedRows, 0, $page1Limit);
-$page2Rows     = array_slice($orderedRows, $page1Limit);
-$totalPages    = $singlePage ? 1 : 2;
+$remainingRows = array_slice($orderedRows, $page1Limit);
+if (count($remainingRows) > 6) {
+    $page2Rows  = array_slice($remainingRows, 0, 11);
+    $page3Rows  = array_slice($remainingRows, 11);
+    $totalPages = 3;
+} else {
+    $page2Rows  = $remainingRows;
+    $page3Rows  = [];
+    $totalPages = $singlePage ? 1 : 2;
+}
 
 $renderCapaian = static function (array $row): string {
     $unggul  = trim((string) ($row['deskripsi_keunggulan'] ?? ''));
@@ -630,6 +638,59 @@ $renderFooter = static function (int $pageNum) use ($totalPages, $kelasAktif, $s
                 </thead>
                 <tbody>
                     <?= $renderSubjectRows($page2Rows, $lastP1Group) ?>
+                    <?php if ($page3Rows === []): ?>
+                        <tr>
+                            <td colspan="2" class="text-center"><strong>Jumlah / Rata-Rata Nilai Akhir</strong></td>
+                            <td class="text-center">
+                                <strong><?= $rataNilai !== null ? esc(number_format($rataNilai, 2)) : '-' ?></strong>
+                                <div style="font-size:9.5px; color:#475569;">Total: <?= esc(number_format($totalNilai, 0)) ?></div>
+                            </td>
+                            <td style="font-size:10.5px; color:#334155;">
+                                <?= $countNilai ?> mata pelajaran dinilai &bull;
+                                Sikap Spiritual: <strong><?= esc($sikap['spiritual'] ?: 'Baik') ?></strong> &bull;
+                                Sikap Sosial: <strong><?= esc($sikap['sosial'] ?: 'Baik') ?></strong>
+                            </td>
+                        </tr>
+                    <?php endif; ?>
+                </tbody>
+            </table>
+        <?php endif; ?>
+
+        <?php if ($totalPages === 2): ?>
+            <?= view('rapor/_bagian_bawah', get_defined_vars()) ?>
+        <?php endif; ?>
+
+        <?= $renderFooter(2) ?>
+    </div>
+</section>
+<?php endif; ?>
+
+<?php if ($totalPages === 3): ?>
+<!-- HALAMAN 3 A4 (Bila jumlah mapel > 17) -->
+<section class="rapor-page">
+    <img src="<?= esc(sekolah_logo_url()) ?>" alt="" class="logo-watermark" aria-hidden="true">
+    <?php if (! $isFinal): ?>
+        <span class="draft-corner-tag">DRAFT</span>
+    <?php endif; ?>
+
+    <div class="rapor-page-inner">
+        <?= $renderIdentitas() ?>
+
+        <?php if ($page3Rows !== []): ?>
+            <?php
+            $lastP2Group = $page2Rows !== [] ? $page2Rows[count($page2Rows) - 1]['group'] : '';
+            ?>
+            <table class="km-table">
+                <thead>
+                    <tr>
+                        <th style="width:34px;">No</th>
+                        <th style="width:168px;">Mata Pelajaran</th>
+                        <th style="width:86px;">Nilai Akhir</th>
+                        <th>Capaian Kompetensi</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <?= $renderSubjectRows($page3Rows, $lastP2Group) ?>
                     <tr>
                         <td colspan="2" class="text-center"><strong>Jumlah / Rata-Rata Nilai Akhir</strong></td>
                         <td class="text-center">
@@ -648,7 +709,7 @@ $renderFooter = static function (int $pageNum) use ($totalPages, $kelasAktif, $s
 
         <?= view('rapor/_bagian_bawah', get_defined_vars()) ?>
 
-        <?= $renderFooter(2) ?>
+        <?= $renderFooter(3) ?>
     </div>
 </section>
 <?php endif; ?>

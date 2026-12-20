@@ -56,6 +56,7 @@ class Plans extends BaseController
             'max_students'  => trim((string) $this->request->getPost('max_students')) !== '' ? (int) $this->request->getPost('max_students') : null,
             'max_teachers'  => trim((string) $this->request->getPost('max_teachers')) !== '' ? (int) $this->request->getPost('max_teachers') : null,
             'features_text' => trim((string) ($this->request->getPost('features_text') ?? '')) ?: null,
+            'feature_flags' => $this->extractFeatureFlagsJson(),
             'badge_label'   => trim((string) ($this->request->getPost('badge_label') ?? '')) ?: null,
             'cta_label'     => trim((string) ($this->request->getPost('cta_label') ?? '')) ?: null,
             'cta_url'       => trim((string) ($this->request->getPost('cta_url') ?? '')) ?: null,
@@ -108,6 +109,7 @@ class Plans extends BaseController
             'max_students'  => trim((string) $this->request->getPost('max_students')) !== '' ? (int) $this->request->getPost('max_students') : null,
             'max_teachers'  => trim((string) $this->request->getPost('max_teachers')) !== '' ? (int) $this->request->getPost('max_teachers') : null,
             'features_text' => trim((string) ($this->request->getPost('features_text') ?? '')) ?: null,
+            'feature_flags' => $this->extractFeatureFlagsJson(),
             'badge_label'   => trim((string) ($this->request->getPost('badge_label') ?? '')) ?: null,
             'cta_label'     => trim((string) ($this->request->getPost('cta_label') ?? '')) ?: null,
             'cta_url'       => trim((string) ($this->request->getPost('cta_url') ?? '')) ?: null,
@@ -121,5 +123,23 @@ class Plans extends BaseController
 
         return redirect()->to(site_url('platform/plans'))
             ->with('success', 'Master paket "' . $plan['code'] . '" berhasil disesuaikan. Perubahan harga, kuota, & masa trial langsung berlaku.');
+    }
+
+    private function extractFeatureFlagsJson(): string
+    {
+        $posted = $this->request->getPost('feature_flags');
+        $keys   = ['ppdb', 'finance', 'presensi_gps', 'rapor_pdf', 'ekspor_penuh', 'portal_wali'];
+        if (! is_array($posted)) {
+            $out = array_fill_keys($keys, true);
+
+            return (string) json_encode($out, JSON_UNESCAPED_SLASHES);
+        }
+
+        $out = [];
+        foreach ($keys as $k) {
+            $out[$k] = isset($posted[$k]) && $posted[$k] === '1';
+        }
+
+        return (string) json_encode($out, JSON_UNESCAPED_SLASHES);
     }
 }

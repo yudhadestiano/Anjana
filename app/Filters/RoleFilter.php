@@ -161,6 +161,24 @@ class RoleFilter implements FilterInterface
             return redirect()->back()->with('error', 'Mode Masa Tenggang (Read-Only): perubahan data ditangguhkan sementara hingga paket diperpanjang di menu Paket & Langganan.');
         }
 
+        // Penegakan Feature Gate per paket langganan (P1-1 / P2-3)
+        $featureKey = null;
+        if (str_contains($uriPath, 'finance/')) {
+            $featureKey = 'finance';
+        } elseif (str_contains($uriPath, 'admin/ppdb')) {
+            $featureKey = 'ppdb';
+        } elseif (str_contains($uriPath, 'presensi')) {
+            $featureKey = 'presensi_gps';
+        } elseif (str_contains($uriPath, 'wali/')) {
+            $featureKey = 'portal_wali';
+        } elseif (str_contains($uriPath, 'cetak') && str_contains($uriPath, 'nilai')) {
+            $featureKey = 'rapor_pdf';
+        }
+        if ($featureKey !== null && ! SubscriptionService::hasFeature($subscription, $featureKey)) {
+            return redirect()->to(site_url('admin/langganan'))
+                ->with('error', 'Fitur modul "' . strtoupper(str_replace('_', ' ', $featureKey)) . '" tidak termasuk dalam paket "' . $subscription['plan_label'] . '". Silakan upgrade ke paket Pro.');
+        }
+
         return null;
     }
 

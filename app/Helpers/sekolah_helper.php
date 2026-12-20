@@ -169,6 +169,23 @@ if (! function_exists('sekolah_cap_url')) {
     }
 }
 
+if (! function_exists('is_dev_hint_allowed')) {
+    /**
+     * Hint akun/password default HANYA boleh tampil di lingkungan development & domain dev/localhost,
+     * dan otomatis dihilangkan 100% saat live production.
+     */
+    function is_dev_hint_allowed(): bool
+    {
+        if (ENVIRONMENT !== 'development') {
+            return false;
+        }
+
+        $host = strtolower(explode(':', (string) ($_SERVER['HTTP_HOST'] ?? ''))[0]);
+
+        return $host === '' || $host === 'localhost' || $host === '127.0.0.1' || str_starts_with($host, 'dev.');
+    }
+}
+
 if (! function_exists('format_tanggal_indonesia')) {
     function format_tanggal_indonesia(?string $date = null): string
     {

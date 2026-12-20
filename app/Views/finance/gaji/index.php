@@ -55,6 +55,7 @@ $rp = static fn ($val): string => 'Rp ' . number_format((float) $val, 0, ',', '.
                     <th>Foto</th>
                     <th>Nama Guru &amp; NIP</th>
                     <th>Bank &amp; Rekening</th>
+                    <th>Presensi Bulan Ini</th>
                     <th>Gaji Pokok</th>
                     <th>Total Dibayar</th>
                     <th>Status</th>
@@ -64,7 +65,7 @@ $rp = static fn ($val): string => 'Rp ' . number_format((float) $val, 0, ',', '.
             <tbody>
                 <?php if ($items === []): ?>
                     <tr>
-                        <td colspan="7" class="empty-state">Tidak ada data guru untuk filter ini.</td>
+                        <td colspan="8" class="empty-state">Tidak ada data guru untuk filter ini.</td>
                     </tr>
                 <?php else: ?>
                     <?php foreach ($items as $row): ?>
@@ -84,6 +85,10 @@ $rp = static fn ($val): string => 'Rp ' . number_format((float) $val, 0, ',', '.
                             <td>
                                 <strong><?= esc($row['nama_bank'] ?? '-') ?></strong><br>
                                 <code><?= esc($row['no_rekening'] ?? '-') ?></code>
+                            </td>
+                            <?php $prInfo = $presensiMap[(int) $row['guru_id']] ?? ['hadir' => 0, 'terlambat' => 0, 'izin_dinas' => 0]; ?>
+                            <td>
+                                <small>Hadir: <strong><?= (int) $prInfo['hadir'] ?></strong> &bull; Telat: <strong><?= (int) $prInfo['terlambat'] ?></strong><br>Izin/Dinas: <?= (int) $prInfo['izin_dinas'] ?></small>
                             </td>
                             <td><?= $row['master_gaji_pokok'] !== null ? esc($rp($row['master_gaji_pokok'])) : '-' ?></td>
                             <td>

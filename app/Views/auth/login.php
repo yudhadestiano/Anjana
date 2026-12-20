@@ -527,7 +527,7 @@ $logoUrl  = sekolah_logo_url();
                 <button type="submit" style="height:40px; background:var(--anj-theme); color:#fff; border:none; border-radius:12px; padding:0 16px; font-size:13px; font-weight:700; cursor:pointer;">Buka</button>
             </form>
 
-            <?php if (ENVIRONMENT === 'development' && $loginSlug === 'default'): ?>
+            <?php if (is_dev_hint_allowed() && $loginSlug === 'default'): ?>
                 <div class="anjana-demo-box">
                     <strong>Akun Awal Default School (Development):</strong><br>
                     Admin: <code>admin</code> / <code>Admin123!</code> &bull;

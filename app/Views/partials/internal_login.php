@@ -444,7 +444,7 @@ $initialPanel      = $showSelectorFirst
                             Masuk ke Panel Anjana
                         </button>
 
-                        <?php if (ENVIRONMENT === 'development'): ?>
+                        <?php if (is_dev_hint_allowed()): ?>
                             <div class="anjana-demo-box">
                                 <strong>Akun Awal Owner Anjana (Development):</strong><br>
                                 Username: <code>owner_anjana</code> &bull; Password: <code>AnjanaOwner123!</code>
@@ -474,7 +474,7 @@ $initialPanel      = $showSelectorFirst
                             Masuk ke Dashboard Sales
                         </button>
 
-                        <?php if (ENVIRONMENT === 'development'): ?>
+                        <?php if (is_dev_hint_allowed()): ?>
                             <div class="anjana-demo-box anjana-demo-box--gtm">
                                 <strong>Akun Awal GTM Sales Team (Development):</strong><br>
                                 Tim Sales: <code>sales1</code> / <code>Sales123!</code><br>

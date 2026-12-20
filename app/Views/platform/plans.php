@@ -151,6 +151,30 @@
                             <label>Daftar Fitur (1 baris per fitur)</label>
                             <textarea name="features_text" rows="3" class="form-control"><?= esc($pl['features_text'] ?? '') ?></textarea>
                         </div>
+                        <?php
+                        $flags = json_decode((string) ($pl['feature_flags'] ?? '{}'), true);
+                        $flags = is_array($flags) ? $flags : [];
+                        $flagLabels = [
+                            'ppdb'         => 'PPDB Online',
+                            'finance'      => 'Finance & SPP',
+                            'presensi_gps' => 'Presensi Guru GPS',
+                            'rapor_pdf'    => 'Rapor KKTP A4',
+                            'ekspor_penuh' => 'Ekspor Backup Penuh',
+                            'portal_wali'  => 'Portal Wali Murid',
+                        ];
+                        ?>
+                        <div class="form-group" style="background:var(--surface-subtle); padding:10px 12px; border-radius:10px; border:1px solid var(--border);">
+                            <label style="display:block; margin-bottom:6px; font-size:12.5px;">Pembatasan Modul Paket (Feature Gate)</label>
+                            <div style="display:flex; flex-wrap:wrap; gap:10px 16px; font-size:12.5px;">
+                                <?php foreach ($flagLabels as $fKey => $fLbl): ?>
+                                    <?php $checked = array_key_exists($fKey, $flags) ? ! empty($flags[$fKey]) : true; ?>
+                                    <label style="margin:0; font-weight:500;">
+                                        <input type="checkbox" name="feature_flags[<?= esc($fKey) ?>]" value="1" <?= $checked ? 'checked' : '' ?>>
+                                        <?= esc($fLbl) ?>
+                                    </label>
+                                <?php endforeach; ?>
+                            </div>
+                        </div>
                         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
                             <div style="display:flex; flex-wrap:wrap; gap:14px;">
                                 <label><input type="checkbox" name="is_active" value="1" <?= (int) $pl['is_active'] === 1 ? 'checked' : '' ?>> Aktif</label>
