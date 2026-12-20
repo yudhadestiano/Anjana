@@ -47,8 +47,7 @@ $renderCapaian = static function (array $row): string {
         $html .= '<div class="capaian-p">' . esc($unggul) . '</div>';
     }
     if ($tingkat !== '') {
-        $prefix = stripos($tingkat, 'perlu peningkatan') === 0 ? '' : '<strong>Perlu peningkatan dalam hal:</strong> ';
-        $html .= '<div class="capaian-p capaian-up">' . $prefix . esc($tingkat) . '</div>';
+        $html .= '<div class="capaian-p capaian-up">' . esc($tingkat) . '</div>';
     }
     if ($html === '') {
         $html = '<div class="capaian-p">' . esc($catatan !== '' ? $catatan : '-') . '</div>';
