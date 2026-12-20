@@ -13,10 +13,12 @@ class DevDummySeeder extends Seeder
 {
     public function run()
     {
-        // Idempotent guard: jika data dummy sekolah default sudah terisi, lewati agar tidak mengganggu data dev
+        // Idempotent guard: jika data dummy sekolah default sudah terisi, jalankan RaporSampleSeeder bila perlu lalu selesai
         $guruCount  = $this->db->table('guru')->where('school_id', 1)->countAllResults();
         $siswaCount = $this->db->table('siswa')->where('school_id', 1)->countAllResults();
         if ($guruCount >= 25 && $siswaCount >= 45) {
+            $this->call('RaporSampleSeeder');
+
             return;
         }
 
@@ -28,5 +30,6 @@ class DevDummySeeder extends Seeder
         $this->call('Fase5FinanceSeeder');
         $this->call('Fase8JadwalSeeder');
         $this->call('PpdbSampleSeeder');
+        $this->call('RaporSampleSeeder');
     }
 }
