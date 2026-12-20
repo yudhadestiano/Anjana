@@ -24,6 +24,18 @@ $pInfo = GtmProspectService::PRIORITY_LEVELS[$prospect['prioritas_level']] ?? Gt
             <form method="post" action="<?= site_url('gtm/prospek/update/' . (int) $prospect['id']) ?>">
                 <?= csrf_field() ?>
                 <?= view('gtm/prospek/_form_fields', ['prospect' => $prospect]) ?>
+                <?php if (! empty($isLead) && ! empty($salesUsers)): ?>
+                    <div style="margin-bottom:12px;">
+                        <label class="form-label">PIC Sales Penanggung Jawab</label>
+                        <select name="assigned_gtm_user_id" class="form-control">
+                            <?php foreach ($salesUsers as $su): ?>
+                                <option value="<?= (int) $su['id'] ?>" <?= (int) ($prospect['assigned_gtm_user_id'] ?? 0) === (int) $su['id'] ? 'selected' : '' ?>>
+                                    <?= esc($su['nama']) ?>
+                                </option>
+                            <?php endforeach; ?>
+                        </select>
+                    </div>
+                <?php endif; ?>
                 <button type="submit" class="btn btn-primary btn-sm">Simpan Pembaruan Prospek</button>
             </form>
         </div>

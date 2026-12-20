@@ -46,6 +46,12 @@ $anjanaLogoUrl = \App\Libraries\AnjanaCms::getLogoUrl();
                             <span>Master Paket (Plans)</span>
                         </a>
                     </li>
+                    <li class="geex-sidebar__menu__item">
+                        <a class="geex-sidebar__menu__link <?= ($activeMenu ?? '') === 'users' ? 'active' : '' ?>" href="<?= site_url('platform/users') ?>">
+                            <i class="uil uil-shield-check"></i>
+                            <span>Akun Owner &amp; Audit</span>
+                        </a>
+                    </li>
                 </ul>
 
                 <div class="geex-nav-section">Konten Homepage (CMS)</div>

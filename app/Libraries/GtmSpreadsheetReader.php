@@ -17,6 +17,14 @@ class GtmSpreadsheetReader
      */
     public static function readAssoc(string $filePath, string $extension, int $maxRows = 5000): array
     {
+        if (! is_file($filePath)) {
+            return ['headers' => [], 'rows' => [], 'error' => 'File unggahan tidak ditemukan.'];
+        }
+        $fileSize = @filesize($filePath);
+        if ($fileSize !== false && $fileSize > 10 * 1024 * 1024) {
+            return ['headers' => [], 'rows' => [], 'error' => 'Ukuran file terlalu besar (maksimal 10 MB per unggahan).'];
+        }
+
         $ext = strtolower(trim($extension));
 
         if ($ext === 'xls') {

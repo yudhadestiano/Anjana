@@ -121,6 +121,12 @@ $gtmRole       = (string) (session()->get('gtm_role') ?? 'sales');
                             <span>Link Daftar Trial</span>
                         </a>
                     </li>
+                    <li class="geex-sidebar__menu__item">
+                        <a class="geex-sidebar__menu__link <?= ($activeMenu ?? '') === 'account' ? 'active' : '' ?>" href="<?= site_url('gtm/account/password') ?>">
+                            <i class="uil uil-key-skeleton"></i>
+                            <span>Ubah Password</span>
+                        </a>
+                    </li>
                 </ul>
             </nav>
 

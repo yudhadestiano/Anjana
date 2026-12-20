@@ -255,10 +255,12 @@
                             <td style="padding:12px 14px;">
                                 <div style="display:flex; gap:6px; align-items:center;">
                                     <a href="<?= site_url('gtm/video/' . (int) $p['id']) ?>" class="btn btn-primary btn-sm">Buka Workspace</a>
-                                    <form method="post" action="<?= site_url('gtm/video/delete/' . (int) $p['id']) ?>" onsubmit="return confirm('Hapus proyek video ini?');">
-                                        <?= csrf_field() ?>
-                                        <button type="submit" class="btn btn-outline-danger btn-sm">Hapus</button>
-                                    </form>
+                                    <?php if (! empty($isLead)): ?>
+                                        <form method="post" action="<?= site_url('gtm/video/delete/' . (int) $p['id']) ?>" onsubmit="return confirm('Hapus proyek video ini beserta berkas medianya?');">
+                                            <?= csrf_field() ?>
+                                            <button type="submit" class="btn btn-outline-danger btn-sm">Hapus</button>
+                                        </form>
+                                    <?php endif; ?>
                                 </div>
                             </td>
                         </tr>

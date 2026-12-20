@@ -30,16 +30,23 @@
                             </span>
                         </td>
                         <td>
-                            <?php if ((int) $u['id'] !== (int) session()->get('gtm_user_id')): ?>
-                                <form method="post" action="<?= site_url('gtm/team/toggle/' . (int) $u['id']) ?>">
+                            <div style="display:flex; flex-wrap:wrap; gap:6px; align-items:center;">
+                                <?php if ((int) $u['id'] !== (int) session()->get('gtm_user_id')): ?>
+                                    <form method="post" action="<?= site_url('gtm/team/toggle/' . (int) $u['id']) ?>">
+                                        <?= csrf_field() ?>
+                                        <button type="submit" class="btn btn-outline btn-sm">
+                                            <?= (int) $u['is_active'] === 1 ? 'Nonaktifkan' : 'Aktifkan' ?>
+                                        </button>
+                                    </form>
+                                <?php else: ?>
+                                    <small style="color:var(--text-muted);">Akun Aktif Anda</small>
+                                <?php endif; ?>
+                                <form method="post" action="<?= site_url('gtm/team/reset-password/' . (int) $u['id']) ?>" style="display:inline-flex; gap:4px; align-items:center;">
                                     <?= csrf_field() ?>
-                                    <button type="submit" class="btn btn-outline btn-sm">
-                                        <?= (int) $u['is_active'] === 1 ? 'Nonaktifkan' : 'Aktifkan' ?>
-                                    </button>
+                                    <input type="password" name="new_password" class="form-control" style="width:130px; height:32px; font-size:12px;" placeholder="Password baru" minlength="8" required>
+                                    <button type="submit" class="btn btn-outline-primary btn-sm">Reset</button>
                                 </form>
-                            <?php else: ?>
-                                <small style="color:var(--text-muted);">Akun Aktif Anda</small>
-                            <?php endif; ?>
+                            </div>
                         </td>
                     </tr>
                 <?php endforeach; ?>

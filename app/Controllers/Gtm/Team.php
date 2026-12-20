@@ -30,6 +30,10 @@ class Team extends BaseController
             return redirect()->back()->withInput()->with('error', 'Username (3-50 alfanumerik/-/_), nama, dan password min. 8 karakter wajib diisi.');
         }
 
+        if ($email !== '' && filter_var($email, FILTER_VALIDATE_EMAIL) === false) {
+            return redirect()->back()->withInput()->with('error', 'Format alamat email anggota tim tidak valid.');
+        }
+
         if (! in_array($role, ['sales', 'gtm_lead'], true)) {
             $role = 'sales';
         }
@@ -75,5 +79,27 @@ class Team extends BaseController
 
         return redirect()->to(site_url('gtm/team'))
             ->with('success', 'Status akun "' . $user['username'] . '" diubah menjadi ' . ($newState === 1 ? 'Aktif' : 'Nonaktif') . '.');
+    }
+
+    public function resetPassword(int $id)
+    {
+        $newPass = (string) $this->request->getPost('new_password');
+        if (strlen($newPass) < 8) {
+            return redirect()->back()->with('error', 'Password reset minimal 8 karakter.');
+        }
+
+        $db   = \Config\Database::connect();
+        $user = $db->table('gtm_users')->where('id', $id)->get()->getRowArray();
+        if (! $user) {
+            return redirect()->back()->with('error', 'Akun tidak ditemukan.');
+        }
+
+        $db->table('gtm_users')->where('id', $id)->update([
+            'password_hash' => password_hash($newPass, PASSWORD_DEFAULT),
+            'updated_at'    => date('Y-m-d H:i:s'),
+        ]);
+
+        return redirect()->to(site_url('gtm/team'))
+            ->with('success', 'Password akun "' . $user['username'] . '" berhasil direset.');
     }
 }

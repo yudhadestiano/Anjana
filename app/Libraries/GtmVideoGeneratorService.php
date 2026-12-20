@@ -7,6 +7,11 @@ namespace App\Libraries;
  */
 class GtmVideoGeneratorService
 {
+    private static ?string $cachedPython = null;
+    private static bool $pythonChecked   = false;
+    private static ?string $cachedFfmpeg = null;
+    private static bool $ffmpegChecked   = false;
+
     public static function isServerRendererAvailable(): bool
     {
         if (! self::isFunctionUsable('proc_open') && ! self::isFunctionUsable('exec')) {
@@ -57,12 +62,12 @@ class GtmVideoGeneratorService
 
         if ($pythonBin === null || $ffmpegBin === null || ! is_file($script)) {
             return [
-                'ok'           => false,
-                'video_url'    => null,
-                'voiceover_url'=> null,
-                'duration_sec' => 0.0,
-                'audio_source' => 'none',
-                'error'        => 'Renderer server (Python + FFmpeg) belum tersedia di environment ini.',
+                'ok'            => false,
+                'video_url'     => null,
+                'voiceover_url' => null,
+                'duration_sec'  => 0.0,
+                'audio_source'  => 'none',
+                'error'         => 'Renderer server (Python + FFmpeg) belum tersedia di environment ini.',
             ];
         }
 
@@ -103,19 +108,22 @@ class GtmVideoGeneratorService
         }
 
         // 2. Hasilkan audio narasi WAV via Gemini Neural TTS (fallback ke Windows SAPI jika tersedia)
-        $stamp       = date('Ymd_His') . '_' . bin2hex(random_bytes(3));
-        $audioRel    = 'uploads/gtm_videos/audio/narasi_' . $id . '_' . $stamp . '.wav';
-        $audioAbs    = rtrim(FCPATH, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR . str_replace('/', DIRECTORY_SEPARATOR, $audioRel);
-        $audioSource = 'silent';
-        $voiceUrl    = (string) ($project['voiceover_url'] ?? '');
+        $stamp        = date('Ymd_His') . '_' . bin2hex(random_bytes(3));
+        $audioRel     = 'uploads/gtm_videos/audio/narasi_' . $id . '_' . $stamp . '.wav';
+        $audioAbs     = rtrim(FCPATH, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR . str_replace('/', DIRECTORY_SEPARATOR, $audioRel);
+        $audioCreated = false;
+        $audioSource  = 'silent';
+        $voiceUrl     = (string) ($project['voiceover_url'] ?? '');
 
         $ttsRes = $gemini->generateVoiceoverWav($narrationText, $audioAbs);
         if ($ttsRes['ok']) {
-            $audioSource = 'gemini_tts';
-            $voiceUrl    = $audioRel;
+            $audioSource  = 'gemini_tts';
+            $voiceUrl     = $audioRel;
+            $audioCreated = true;
         } elseif (stripos(PHP_OS_FAMILY, 'Windows') !== false && self::generateWindowsSapiWav($narrationText, $audioAbs)) {
-            $audioSource = 'windows_sapi';
-            $voiceUrl    = $audioRel;
+            $audioSource  = 'windows_sapi';
+            $voiceUrl     = $audioRel;
+            $audioCreated = true;
         } else {
             $audioAbs = '';
         }
@@ -150,13 +158,21 @@ class GtmVideoGeneratorService
 
         try {
             $cmd = escapeshellarg($pythonBin) . ' ' . escapeshellarg($script) . ' --job ' . escapeshellarg($jobFile);
-            [$exitCode, $stdout, $stderr] = self::runProcess($cmd);
+            [$exitCode, $stdout, $stderr] = self::runProcess($cmd, 90);
 
             if ($exitCode !== 0 || ! is_file($videoAbs) || filesize($videoAbs) < 10240) {
+                // Bersihkan file parsial agar tidak menumpuk di disk saat render gagal
+                if (is_file($videoAbs)) {
+                    @unlink($videoAbs);
+                }
+                if ($audioCreated && $audioAbs !== '' && is_file($audioAbs)) {
+                    @unlink($audioAbs);
+                }
+
                 return [
                     'ok'            => false,
                     'video_url'     => null,
-                    'voiceover_url' => $voiceUrl !== '' ? $voiceUrl : null,
+                    'voiceover_url' => (string) ($project['voiceover_url'] ?? '') ?: null,
                     'duration_sec'  => 0.0,
                     'audio_source'  => $audioSource,
                     'error'         => 'Render video MP4 gagal: ' . mb_substr(trim($stderr !== '' ? $stderr : $stdout), 0, 260),
@@ -166,8 +182,8 @@ class GtmVideoGeneratorService
             $meta     = json_decode(trim($stdout), true);
             $duration = is_array($meta) ? (float) ($meta['duration_sec'] ?? 35.0) : 35.0;
 
-            $now        = date('Y-m-d H:i:s');
-            $audioNote  = match ($audioSource) {
+            $now       = date('Y-m-d H:i:s');
+            $audioNote = match ($audioSource) {
                 'gemini_tts'   => 'Suara AI Gemini TTS Indonesia',
                 'windows_sapi' => 'Suara Windows SAPI TTS',
                 default        => 'Audio hening (siap isi dubbing)',
@@ -219,49 +235,87 @@ class GtmVideoGeneratorService
 
     private static function resolvePythonBinary(): ?string
     {
+        if (self::$pythonChecked) {
+            return self::$cachedPython;
+        }
+        self::$pythonChecked = true;
+
         if (! self::isFunctionUsable('proc_open') && ! self::isFunctionUsable('exec')) {
             return null;
         }
 
         $envPy = trim((string) (getenv('PYTHON_PATH') ?: ($_ENV['PYTHON_PATH'] ?? '')));
         if ($envPy !== '' && is_file($envPy)) {
+            self::$cachedPython = $envPy;
+
             return $envPy;
         }
 
+        $cache     = \Config\Services::cache();
+        $cachedVal = $cache->get('gtm_video_python_bin');
+        if ($cachedVal === 'NONE') {
+            return null;
+        }
+        if (is_string($cachedVal) && $cachedVal !== '') {
+            self::$cachedPython = $cachedVal;
+
+            return $cachedVal;
+        }
+
         $candidates = [
-            'C:\\Users\\yudha\\AppData\\Local\\Python\\pythoncore-3.14-64\\python.exe',
-            'C:\\Users\\yudha\\AppData\\Local\\Microsoft\\WindowsApps\\python.exe',
-            'python',
             'python3',
+            'python',
             '/usr/bin/python3',
+            '/usr/local/bin/python3',
         ];
         foreach ($candidates as $cand) {
             if ((str_contains($cand, '\\') || str_contains($cand, '/')) && ! is_file($cand)) {
                 continue;
             }
-            [$code] = self::runProcess(escapeshellarg($cand) . ' -c "import PIL"');
+            [$code] = self::runProcess(escapeshellarg($cand) . ' -c "import PIL"', 10);
             if ($code === 0) {
+                self::$cachedPython = $cand;
+                $cache->save('gtm_video_python_bin', $cand, 300);
+
                 return $cand;
             }
         }
+
+        $cache->save('gtm_video_python_bin', 'NONE', 300);
 
         return null;
     }
 
     private static function resolveFfmpegBinary(): ?string
     {
+        if (self::$ffmpegChecked) {
+            return self::$cachedFfmpeg;
+        }
+        self::$ffmpegChecked = true;
+
         if (! self::isFunctionUsable('proc_open') && ! self::isFunctionUsable('exec')) {
             return null;
         }
 
         $envFf = trim((string) (getenv('FFMPEG_PATH') ?: ($_ENV['FFMPEG_PATH'] ?? '')));
         if ($envFf !== '' && is_file($envFf)) {
+            self::$cachedFfmpeg = $envFf;
+
             return $envFf;
         }
 
+        $cache     = \Config\Services::cache();
+        $cachedVal = $cache->get('gtm_video_ffmpeg_bin');
+        if ($cachedVal === 'NONE') {
+            return null;
+        }
+        if (is_string($cachedVal) && $cachedVal !== '') {
+            self::$cachedFfmpeg = $cachedVal;
+
+            return $cachedVal;
+        }
+
         $candidates = [
-            'C:\\Program Files\\Stellar Data Recovery\\Libmp4\\ffmpeg.exe',
-            'C:\\Users\\yudha\\AppData\\Local\\Programs\\DF space station\\ffmpeg.exe',
             'ffmpeg',
             '/usr/bin/ffmpeg',
             '/usr/local/bin/ffmpeg',
@@ -270,11 +324,16 @@ class GtmVideoGeneratorService
             if ((str_contains($cand, '\\') || str_contains($cand, '/')) && ! is_file($cand)) {
                 continue;
             }
-            [$code, $out] = self::runProcess(escapeshellarg($cand) . ' -version');
+            [$code, $out] = self::runProcess(escapeshellarg($cand) . ' -version', 10);
             if ($code === 0 && str_contains($out, 'libx264')) {
+                self::$cachedFfmpeg = $cand;
+                $cache->save('gtm_video_ffmpeg_bin', $cand, 300);
+
                 return $cand;
             }
         }
+
+        $cache->save('gtm_video_ffmpeg_bin', 'NONE', 300);
 
         return null;
     }
@@ -292,7 +351,13 @@ class GtmVideoGeneratorService
         $psText = str_replace("'", "''", $clean);
         $psOut  = str_replace("'", "''", $targetWav);
         $psCmd  = "Add-Type -AssemblyName System.Speech; \$s = New-Object System.Speech.Synthesis.SpeechSynthesizer; \$s.SetOutputToWaveFile('{$psOut}'); \$s.Speak('{$psText}'); \$s.Dispose()";
-        [$code] = self::runProcess('powershell -NoProfile -NonInteractive -Command ' . escapeshellarg($psCmd));
+
+        // Gunakan -EncodedCommand (UTF-16LE base64) untuk mencegah broken quotes / command injection.
+        $utf16   = function_exists('mb_convert_encoding')
+            ? mb_convert_encoding($psCmd, 'UTF-16LE', 'UTF-8')
+            : iconv('UTF-8', 'UTF-16LE//IGNORE', $psCmd);
+        $encoded = base64_encode((string) $utf16);
+        [$code]  = self::runProcess('powershell -NoProfile -NonInteractive -EncodedCommand ' . $encoded, 45);
 
         return $code === 0 && is_file($targetWav) && filesize($targetWav) > 1000;
     }
@@ -317,9 +382,12 @@ class GtmVideoGeneratorService
     }
 
     /**
+     * Eksekusi proses dengan membaca stdout + stderr secara non-blocking dan batas timeout
+     * agar output progress FFmpeg tidak menyebabkan pipe deadlock atau proses zombie.
+     *
      * @return array{0: int, 1: string, 2: string}
      */
-    private static function runProcess(string $command): array
+    private static function runProcess(string $command, int $timeoutSeconds = 60): array
     {
         if (self::isFunctionUsable('proc_open')) {
             $descriptors = [
@@ -331,12 +399,75 @@ class GtmVideoGeneratorService
             if (! is_resource($proc)) {
                 return [1, '', 'Gagal menjalankan proses sistem.'];
             }
-            fclose($pipes[0]);
-            $stdout = (string) stream_get_contents($pipes[1]);
-            $stderr = (string) stream_get_contents($pipes[2]);
-            fclose($pipes[1]);
-            fclose($pipes[2]);
-            $exit = self::isFunctionUsable('proc_close') ? proc_close($proc) : 0;
+            @fclose($pipes[0]);
+            @stream_set_blocking($pipes[1], false);
+            @stream_set_blocking($pipes[2], false);
+
+            $stdout   = '';
+            $stderr   = '';
+            $deadline = microtime(true) + max(5, $timeoutSeconds);
+            $timedOut = false;
+
+            while (true) {
+                $read = [];
+                if (is_resource($pipes[1]) && ! feof($pipes[1])) {
+                    $read[] = $pipes[1];
+                }
+                if (is_resource($pipes[2]) && ! feof($pipes[2])) {
+                    $read[] = $pipes[2];
+                }
+                if ($read === []) {
+                    break;
+                }
+
+                $remaining = $deadline - microtime(true);
+                if ($remaining <= 0) {
+                    $timedOut = true;
+                    break;
+                }
+
+                $write  = null;
+                $except = null;
+                $sec    = (int) floor(min(1.0, $remaining));
+                $usec   = (int) (($remaining - floor($remaining)) * 1_000_000);
+                if ($sec >= 1) {
+                    $usec = 0;
+                }
+                $ready = @stream_select($read, $write, $except, $sec, $usec);
+                if ($ready === false) {
+                    break;
+                }
+                foreach ($read as $pipe) {
+                    $chunk = (string) @fread($pipe, 8192);
+                    if ($pipe === $pipes[1]) {
+                        $stdout .= $chunk;
+                    } else {
+                        $stderr .= $chunk;
+                    }
+                }
+
+                $status = @proc_get_status($proc);
+                if (is_array($status) && empty($status['running']) && feof($pipes[1]) && feof($pipes[2])) {
+                    break;
+                }
+            }
+
+            if ($timedOut) {
+                if (self::isFunctionUsable('proc_terminate')) {
+                    @proc_terminate($proc);
+                }
+                @fclose($pipes[1]);
+                @fclose($pipes[2]);
+                if (self::isFunctionUsable('proc_close')) {
+                    @proc_close($proc);
+                }
+
+                return [124, $stdout, trim($stderr . "\nProses dibatalkan karena melebihi batas waktu ({$timeoutSeconds} detik).")];
+            }
+
+            @fclose($pipes[1]);
+            @fclose($pipes[2]);
+            $exit = self::isFunctionUsable('proc_close') ? (int) @proc_close($proc) : 0;
 
             return [$exit, $stdout, $stderr];
         }
@@ -349,6 +480,6 @@ class GtmVideoGeneratorService
             return [$exitCode, implode("\n", $lines), ''];
         }
 
-        return [1, '', 'Fungsi eksekusi proses server (proc_open/exec) dinonaktifkan oleh konfigurasi PHP server.'];
+        return [1, '', 'Fungsi eksekusi proses dinonaktifkan pada PHP.'];
     }
 }

@@ -36,11 +36,68 @@ class GtmLeadService
     public static function normalizePhone(?string $raw): string
     {
         $digits = preg_replace('/\D+/', '', (string) $raw) ?? '';
-        if ($digits !== '' && str_starts_with($digits, '0')) {
-            $digits = '62' . substr($digits, 1);
+        if ($digits === '') {
+            return '';
+        }
+        if (str_starts_with($digits, '0')) {
+            return '62' . substr($digits, 1);
+        }
+        if (str_starts_with($digits, '8') && strlen($digits) >= 8 && strlen($digits) <= 13) {
+            return '62' . $digits;
         }
 
         return $digits;
+    }
+
+    public static function isMobileWhatsApp(?string $normalizedPhone): bool
+    {
+        $phone = trim((string) $normalizedPhone);
+
+        return $phone !== '' && str_starts_with($phone, '628') && strlen($phone) >= 10 && strlen($phone) <= 15;
+    }
+
+    /**
+     * Mencari `schools.id` yang cocok berdasarkan email, nomor telepon, atau nama sekolah.
+     */
+    public static function resolveMatchingSchoolId(
+        \CodeIgniter\Database\BaseConnection $db,
+        ?string $email,
+        ?string $phone,
+        string $namaSekolah = ''
+    ): ?int {
+        $email = strtolower(trim((string) $email));
+        if ($email !== '' && filter_var($email, FILTER_VALIDATE_EMAIL) !== false) {
+            $row = $db->table('schools')->select('id')->where('email_sekolah', $email)->get()->getRowArray();
+            if ($row) {
+                return (int) $row['id'];
+            }
+        }
+
+        $normPhone = self::normalizePhone($phone);
+        if ($normPhone !== '' && strlen($normPhone) >= 8) {
+            $localPhone = str_starts_with($normPhone, '62') ? '0' . substr($normPhone, 2) : $normPhone;
+            $row        = $db->table('schools')
+                ->select('id')
+                ->groupStart()
+                    ->where('no_telp', $normPhone)
+                    ->orWhere('no_telp', $localPhone)
+                ->groupEnd()
+                ->get()
+                ->getRowArray();
+            if ($row) {
+                return (int) $row['id'];
+            }
+        }
+
+        $nama = trim($namaSekolah);
+        if ($nama !== '') {
+            $row = $db->table('schools')->select('id')->where('nama_sekolah', $nama)->get()->getRowArray();
+            if ($row) {
+                return (int) $row['id'];
+            }
+        }
+
+        return null;
     }
 
     public static function detectPersona(?string $jabatan): string

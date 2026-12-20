@@ -3,6 +3,7 @@
 namespace App\Controllers\Gtm;
 
 use App\Controllers\BaseController;
+use App\Libraries\GtmAccessGuard;
 use App\Libraries\GtmGeminiContentService;
 use App\Libraries\GtmVideoGeneratorService;
 
@@ -37,8 +38,13 @@ class Video extends BaseController
         $db           = \Config\Database::connect();
         $filterStatus = trim((string) ($this->request->getGet('status') ?? ''));
         $search       = trim((string) ($this->request->getGet('q') ?? ''));
+        $isLead       = GtmAccessGuard::isLead();
+        $userId       = GtmAccessGuard::userId();
 
         $builder = $db->table('gtm_video_projects')->orderBy('id', 'DESC');
+        if (! $isLead) {
+            $builder->where('created_by', $userId);
+        }
         if ($filterStatus !== '' && array_key_exists($filterStatus, self::STATUS_LABELS)) {
             $builder->where('status', $filterStatus);
         }
@@ -50,11 +56,13 @@ class Video extends BaseController
         }
         $projects = $builder->limit(100)->get()->getResultArray();
 
-        $allCounts = $db->table('gtm_video_projects')
+        $countBuilder = $db->table('gtm_video_projects')
             ->select('status, COUNT(*) AS total')
-            ->groupBy('status')
-            ->get()
-            ->getResultArray();
+            ->groupBy('status');
+        if (! $isLead) {
+            $countBuilder->where('created_by', $userId);
+        }
+        $allCounts = $countBuilder->get()->getResultArray();
 
         $countsByStatus = array_fill_keys(array_keys(self::STATUS_LABELS), 0);
         $totalProjects  = 0;
@@ -77,6 +85,7 @@ class Video extends BaseController
             'countsByStatus'   => $countsByStatus,
             'filterStatus'     => $filterStatus,
             'search'           => $search,
+            'isLead'           => $isLead,
             'statusLabels'     => self::STATUS_LABELS,
             'personaOptions'   => GtmGeminiContentService::PERSONA_OPTIONS,
             'jenjangOptions'   => GtmGeminiContentService::JENJANG_OPTIONS,
@@ -201,6 +210,10 @@ class Video extends BaseController
             return redirect()->to(site_url('gtm/video'))->with('error', 'Proyek video tidak ditemukan.');
         }
 
+        if (! GtmAccessGuard::canAccessOwned((int) ($project['created_by'] ?? 0))) {
+            return redirect()->to(site_url('gtm/video'))->with('error', 'Anda tidak memiliki akses ke proyek video milik sales lain.');
+        }
+
         $gemini = new GtmGeminiContentService();
 
         return view('gtm/video_detail', [
@@ -224,6 +237,10 @@ class Video extends BaseController
         $project = $db->table('gtm_video_projects')->where('id', $id)->get()->getRowArray();
         if (! $project) {
             return redirect()->to(site_url('gtm/video'))->with('error', 'Proyek video tidak ditemukan.');
+        }
+
+        if (! GtmAccessGuard::canAccessOwned((int) ($project['created_by'] ?? 0))) {
+            return redirect()->to(site_url('gtm/video'))->with('error', 'Anda tidak memiliki hak mengubah proyek video milik sales lain.');
         }
 
         $title              = trim((string) ($this->request->getPost('title') ?? $project['title']));
@@ -319,6 +336,10 @@ class Video extends BaseController
             return redirect()->to(site_url('gtm/video'))->with('error', 'Proyek video tidak ditemukan.');
         }
 
+        if (! GtmAccessGuard::canAccessOwned((int) ($project['created_by'] ?? 0))) {
+            return redirect()->to(site_url('gtm/video'))->with('error', 'Anda tidak memiliki hak memperbarui proyek video milik sales lain.');
+        }
+
         $gemini = new GtmGeminiContentService();
         $aiRes  = $gemini->generateVideoPipeline((string) $project['topic'], [
             'persona'  => (string) $project['target_persona'],
@@ -350,6 +371,10 @@ class Video extends BaseController
             return redirect()->to(site_url('gtm/video'))->with('error', 'Proyek video tidak ditemukan.');
         }
 
+        if (! GtmAccessGuard::canAccessOwned((int) ($project['created_by'] ?? 0))) {
+            return redirect()->to(site_url('gtm/video'))->with('error', 'Anda tidak memiliki hak merender proyek video milik sales lain.');
+        }
+
         $renderRes = GtmVideoGeneratorService::generateDirectShortVideo($project);
         if (! $renderRes['ok']) {
             return redirect()->to(site_url('gtm/video/' . $id))->with('error', $renderRes['error'] ?? 'Gagal merender video.');
@@ -365,16 +390,39 @@ class Video extends BaseController
 
     public function delete(int $id)
     {
-        $db = \Config\Database::connect();
-        $db->table('gtm_video_projects')->where('id', $id)->delete();
+        if (! GtmAccessGuard::isLead()) {
+            return redirect()->to(site_url('gtm/video'))->with('error', 'Hanya GTM Lead yang dapat menghapus proyek video.');
+        }
 
-        return redirect()->to(site_url('gtm/video'))->with('success', 'Proyek video dihapus.');
+        $db      = \Config\Database::connect();
+        $project = $db->table('gtm_video_projects')->where('id', $id)->get()->getRowArray();
+        if ($project) {
+            $this->removeLocalVideoAsset((string) ($project['voiceover_url'] ?? ''));
+            $this->removeLocalVideoAsset((string) ($project['video_url'] ?? ''));
+            $db->table('gtm_video_projects')->where('id', $id)->delete();
+        }
+
+        return redirect()->to(site_url('gtm/video'))->with('success', 'Proyek video dan berkas medianya dihapus.');
+    }
+
+    private function removeLocalVideoAsset(string $relPath): void
+    {
+        $relPath = ltrim(str_replace('\\', '/', trim($relPath)), '/');
+        if ($relPath === '' || str_contains($relPath, '..') || str_contains($relPath, "\0") || ! str_starts_with($relPath, 'uploads/gtm_videos/')) {
+            return;
+        }
+
+        $baseDir = realpath(rtrim(FCPATH, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR . 'uploads' . DIRECTORY_SEPARATOR . 'gtm_videos');
+        $full    = realpath(rtrim(FCPATH, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR . str_replace('/', DIRECTORY_SEPARATOR, $relPath));
+        if ($baseDir !== false && $full !== false && str_starts_with($full, $baseDir . DIRECTORY_SEPARATOR) && is_file($full)) {
+            @unlink($full);
+        }
     }
 
     private function sanitizeMediaUrl(string $raw): string
     {
         $url = trim($raw);
-        if ($url === '') {
+        if ($url === '' || str_contains($url, '..') || str_contains($url, "\0") || str_contains($url, '\\')) {
             return '';
         }
         if (str_starts_with($url, 'uploads/gtm_videos/')) {
@@ -408,6 +456,21 @@ class Video extends BaseController
         $ext = strtolower($file->getClientExtension());
         if (! in_array($ext, $allowedExts, true)) {
             return ['path' => null, 'error' => 'Format file tidak diizinkan. Gunakan: ' . implode(', ', $allowedExts) . '.'];
+        }
+
+        $tempPath = $file->getTempName();
+        $finfo    = ($tempPath !== '' && is_file($tempPath)) ? finfo_open(FILEINFO_MIME_TYPE) : false;
+        $realMime = $finfo ? strtolower((string) finfo_file($finfo, $tempPath)) : '';
+        if ($finfo) {
+            finfo_close($finfo);
+        }
+
+        $allowedMimes = [
+            'audio/mpeg', 'audio/mp3', 'audio/wav', 'audio/x-wav', 'audio/wave', 'audio/mp4', 'audio/x-m4a', 'audio/ogg',
+            'video/mp4', 'video/webm', 'video/quicktime', 'video/x-m4v', 'application/ogg', 'application/octet-stream',
+        ];
+        if ($realMime !== '' && ! in_array($realMime, $allowedMimes, true) && ! str_starts_with($realMime, 'audio/') && ! str_starts_with($realMime, 'video/')) {
+            return ['path' => null, 'error' => 'Tipe MIME file (' . $realMime . ') bukan audio atau video yang valid.'];
         }
 
         $targetDir = FCPATH . 'uploads/gtm_videos/' . $subDir;

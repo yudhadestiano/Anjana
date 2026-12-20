@@ -89,13 +89,17 @@ $prioBadge = match ($lead['prioritas'] ?? 'LOW') {
                         </div>
                         <div>
                             <label class="form-label">PIC Sales</label>
-                            <select name="assigned_gtm_user_id" class="form-control">
-                                <?php foreach ($salesUsers as $su): ?>
-                                    <option value="<?= (int) $su['id'] ?>" <?= (int) ($lead['assigned_gtm_user_id'] ?? 0) === (int) $su['id'] ? 'selected' : '' ?>>
-                                        <?= esc($su['nama']) ?>
-                                    </option>
-                                <?php endforeach; ?>
-                            </select>
+                            <?php if (! empty($isLead)): ?>
+                                <select name="assigned_gtm_user_id" class="form-control">
+                                    <?php foreach ($salesUsers as $su): ?>
+                                        <option value="<?= (int) $su['id'] ?>" <?= (int) ($lead['assigned_gtm_user_id'] ?? 0) === (int) $su['id'] ? 'selected' : '' ?>>
+                                            <?= esc($su['nama']) ?>
+                                        </option>
+                                    <?php endforeach; ?>
+                                </select>
+                            <?php else: ?>
+                                <input type="text" class="form-control" value="<?= esc(session()->get('gtm_nama') ?? 'PIC Anda') ?>" readonly>
+                            <?php endif; ?>
                         </div>
                         <div>
                             <label class="form-label">Jadwal Follow-Up</label>
@@ -196,10 +200,14 @@ $prioBadge = match ($lead['prioritas'] ?? 'LOW') {
                 </div>
             <?php endforeach; ?>
 
-            <?php if (! empty($lead['telepon_wa'])): ?>
+            <?php if (! empty($lead['telepon_wa']) && \App\Libraries\GtmLeadService::isMobileWhatsApp($lead['telepon_wa'])): ?>
                 <a href="https://wa.me/<?= esc($lead['telepon_wa']) ?>" target="_blank" rel="noopener" class="btn btn-primary btn-sm" style="text-align:center;">
                     Buka Chat WhatsApp (<?= esc($lead['telepon_wa']) ?>) &rarr;
                 </a>
+            <?php elseif (! empty($lead['telepon_wa'])): ?>
+                <div style="font-size:12.5px; color:var(--text-muted); padding:8px 10px; border:1px solid var(--border-color); border-radius:8px;">
+                    Telepon Kantor (non-WA seluler): <code><?= esc($lead['telepon_wa']) ?></code>
+                </div>
             <?php endif; ?>
         </div>
     </div>

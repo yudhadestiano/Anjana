@@ -253,17 +253,29 @@ $routes->group('siswa', ['filter' => 'role:siswa'], static function (RouteCollec
 // Platform Owner Anjana Routes (Terisolasi dari tenant sekolah)
 $routes->get('platform/login', 'Platform\Auth::loginForm');
 $routes->post('platform/login', 'Platform\Auth::attemptLogin');
-$routes->match(['get', 'post'], 'platform/logout', 'Platform\Auth::logout');
+$routes->post('platform/logout', 'Platform\Auth::logout');
 
 $routes->group('platform', ['filter' => 'platform'], static function (RouteCollection $routes) {
     $routes->get('/', 'Platform\Dashboard::index');
     $routes->get('dashboard', 'Platform\Dashboard::index');
+    $routes->get('schools/(:num)', 'Platform\Dashboard::showSchool/$1');
     $routes->post('schools/update/(:num)', 'Platform\Dashboard::updateSchool/$1');
+    $routes->post('schools/verify/(:num)', 'Platform\Dashboard::manualVerifySchool/$1');
+    $routes->post('schools/resend-verification/(:num)', 'Platform\Dashboard::resendVerification/$1');
+    $routes->get('orders/proof/(:num)', 'Platform\Dashboard::viewOrderProof/$1');
     $routes->post('orders/approve/(:num)', 'Platform\Dashboard::approveOrder/$1');
     $routes->post('orders/reject/(:num)', 'Platform\Dashboard::rejectOrder/$1');
+    $routes->post('pdp/update/(:num)', 'Platform\Dashboard::updatePdpRequest/$1');
+    $routes->post('reminders/run', 'Platform\Dashboard::runTrialReminders');
     $routes->get('plans', 'Platform\Plans::index');
     $routes->post('plans/store', 'Platform\Plans::store');
     $routes->post('plans/update/(:num)', 'Platform\Plans::update/$1');
+    $routes->post('plans/archive/(:num)', 'Platform\Plans::archive/$1');
+    $routes->get('users', 'Platform\Users::index');
+    $routes->post('users/password', 'Platform\Users::changePassword');
+    $routes->post('users/store', 'Platform\Users::store');
+    $routes->post('users/toggle/(:num)', 'Platform\Users::toggle/$1');
+    $routes->post('users/reset-password/(:num)', 'Platform\Users::resetPassword/$1');
     $routes->get('cms/([a-z0-9_]+)', 'Platform\Cms::edit/$1');
     $routes->post('cms/([a-z0-9_]+)/update', 'Platform\Cms::updateSection/$1');
     $routes->post('cms/([a-z0-9_]+)/items/store', 'Platform\Cms::storeItem/$1');
@@ -274,7 +286,7 @@ $routes->group('platform', ['filter' => 'platform'], static function (RouteColle
 // Divisi GTM / Tim Sales Anjana Routes (Terisolasi penuh — khusus gtm_users)
 $routes->get('gtm/login', 'Gtm\Auth::loginForm');
 $routes->post('gtm/login', 'Gtm\Auth::attemptLogin');
-$routes->match(['get', 'post'], 'gtm/logout', 'Gtm\Auth::logout');
+$routes->post('gtm/logout', 'Gtm\Auth::logout');
 
 $routes->group('gtm', ['filter' => 'gtm'], static function (RouteCollection $routes) {
     $routes->get('/', 'Gtm\Dashboard::index');
@@ -314,10 +326,14 @@ $routes->group('gtm', ['filter' => 'gtm'], static function (RouteCollection $rou
     $routes->post('video/regenerate/(:num)', 'Gtm\Video::regenerateAi/$1');
     $routes->post('video/render/(:num)', 'Gtm\Video::renderVideo/$1');
     $routes->post('video/delete/(:num)', 'Gtm\Video::delete/$1');
+
+    $routes->get('account/password', 'Gtm\Auth::passwordForm');
+    $routes->post('account/password', 'Gtm\Auth::changePassword');
 });
 
 $routes->group('gtm', ['filter' => 'gtm:gtm_lead'], static function (RouteCollection $routes) {
     $routes->get('team', 'Gtm\Team::index');
     $routes->post('team/store', 'Gtm\Team::store');
     $routes->post('team/toggle/(:num)', 'Gtm\Team::toggle/$1');
+    $routes->post('team/reset-password/(:num)', 'Gtm\Team::resetPassword/$1');
 });

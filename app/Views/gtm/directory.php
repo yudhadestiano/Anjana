@@ -345,15 +345,6 @@ $existingMap   = $existingMap ?? [];
                     <button type="submit" class="btn btn-primary btn-sm">Simpan Kontak Sekolah</button>
                 </div>
             </form>
-
-            <form id="formPullContacted" method="post" action="<?= site_url('gtm/database/pull-contacted') ?>" style="display:none;">
-                <?= csrf_field() ?>
-                <input type="hidden" name="provinsi" value="<?= esc($filters['provinsi']) ?>">
-                <input type="hidden" name="kota" value="<?= esc($filters['kota']) ?>">
-                <input type="hidden" name="jenjang" value="<?= esc($filters['jenjang']) ?>">
-                <input type="hidden" name="status" value="<?= esc($filters['status']) ?>">
-                <input type="hidden" name="q" value="<?= esc($filters['q']) ?>">
-            </form>
         </div>
     </div>
 </div>

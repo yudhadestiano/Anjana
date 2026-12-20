@@ -3,6 +3,7 @@
 namespace App\Controllers\Gtm;
 
 use App\Controllers\BaseController;
+use App\Libraries\GtmAccessGuard;
 use App\Libraries\GtmLeadService;
 use App\Libraries\GtmSchoolDirectoryService;
 use App\Libraries\GtmSpreadsheetReader;
@@ -11,16 +12,22 @@ class Dashboard extends BaseController
 {
     public function index()
     {
-        $db        = \Config\Database::connect();
+        $db            = \Config\Database::connect();
         $q             = trim((string) ($this->request->getGet('q') ?? ''));
         $prioritas     = strtoupper(trim((string) ($this->request->getGet('prioritas') ?? '')));
         $stage         = strtoupper(trim((string) ($this->request->getGet('stage') ?? '')));
         $persona       = strtoupper(trim((string) ($this->request->getGet('persona') ?? '')));
         $statusSekolah = trim((string) ($this->request->getGet('status_sekolah') ?? ''));
+        $isLead        = GtmAccessGuard::isLead();
+        $userId        = GtmAccessGuard::userId();
 
         $builder = $db->table('gtm_leads l')
             ->select('l.*, u.nama as pic_sales_nama')
             ->join('gtm_users u', 'u.id = l.assigned_gtm_user_id', 'left');
+
+        if (! $isLead) {
+            $builder->where('l.assigned_gtm_user_id', $userId);
+        }
 
         if ($q !== '') {
             $builder->groupStart()
@@ -49,13 +56,16 @@ class Dashboard extends BaseController
         $leads = $builder
             ->orderBy('l.skor', 'DESC')
             ->orderBy('l.updated_at', 'DESC')
+            ->limit(250)
             ->get()
             ->getResultArray();
 
-        $allStatsRows = $db->table('gtm_leads')
-            ->select('prioritas, pipeline_stage, status_sekolah')
-            ->get()
-            ->getResultArray();
+        $statsBuilder = $db->table('gtm_leads')
+            ->select('prioritas, pipeline_stage, status_sekolah');
+        if (! $isLead) {
+            $statsBuilder->where('assigned_gtm_user_id', $userId);
+        }
+        $allStatsRows = $statsBuilder->get()->getResultArray();
 
         $counts = [
             'total'      => count($allStatsRows),
@@ -93,6 +103,7 @@ class Dashboard extends BaseController
             'leads'      => $leads,
             'counts'     => $counts,
             'dirStats'   => $dirStats,
+            'isLead'     => $isLead,
             'filters'    => [
                 'q'              => $q,
                 'prioritas'      => $prioritas,
@@ -117,11 +128,15 @@ class Dashboard extends BaseController
             return redirect()->back()->withInput()->with('error', 'Prospek dengan NPSN "' . $npsn . '" sudah ada di CRM.');
         }
 
-        $students = max(0, (int) ($this->request->getPost('jumlah_siswa') ?? 0));
-        $jabatan  = trim((string) ($this->request->getPost('jabatan') ?? ''));
-        $phone    = GtmLeadService::normalizePhone((string) ($this->request->getPost('telepon_wa') ?? ''));
-        $email    = strtolower(trim((string) ($this->request->getPost('email') ?? '')));
-        $pain     = trim((string) ($this->request->getPost('catatan_pain') ?? ''));
+        $email = strtolower(trim((string) ($this->request->getPost('email') ?? '')));
+        if ($email !== '' && filter_var($email, FILTER_VALIDATE_EMAIL) === false) {
+            return redirect()->back()->withInput()->with('error', 'Format alamat email prospek tidak valid.');
+        }
+
+        $students      = max(0, (int) ($this->request->getPost('jumlah_siswa') ?? 0));
+        $jabatan       = trim((string) ($this->request->getPost('jabatan') ?? ''));
+        $phone         = GtmLeadService::normalizePhone((string) ($this->request->getPost('telepon_wa') ?? ''));
+        $pain          = trim((string) ($this->request->getPost('catatan_pain') ?? ''));
         $jenjang       = strtoupper(trim((string) ($this->request->getPost('jenjang') ?? 'SMA'))) ?: 'SMA';
         $statusRaw     = strtoupper(trim((string) ($this->request->getPost('status_sekolah') ?? 'Swasta')));
         $statusSekolah = ($statusRaw === 'NEGERI' || $statusRaw === 'N') ? 'Negeri' : 'Swasta';
@@ -136,7 +151,8 @@ class Dashboard extends BaseController
             'catatan_pain'   => $pain,
         ]);
 
-        $now = date('Y-m-d H:i:s');
+        $schoolId = GtmLeadService::resolveMatchingSchoolId($db, $email, $phone, $namaSekolah);
+        $now      = date('Y-m-d H:i:s');
         $db->table('gtm_leads')->insert([
             'npsn'                 => $npsn !== '' ? $npsn : null,
             'nama_sekolah'         => mb_substr($namaSekolah, 0, 180),
@@ -156,7 +172,8 @@ class Dashboard extends BaseController
             'skor'                 => $scored['skor'],
             'prioritas'            => $scored['prioritas'],
             'pipeline_stage'       => 'BELUM_DIHUBUNGI',
-            'assigned_gtm_user_id' => (int) session()->get('gtm_user_id'),
+            'assigned_gtm_user_id' => GtmAccessGuard::userId(),
+            'school_id'            => $schoolId,
             'created_at'           => $now,
             'updated_at'           => $now,
         ]);
@@ -173,6 +190,10 @@ class Dashboard extends BaseController
             return redirect()->to(site_url('gtm/dashboard'))->with('error', 'Data prospek tidak ditemukan.');
         }
 
+        if (! GtmAccessGuard::canAccessOwned((int) ($lead['assigned_gtm_user_id'] ?? 0))) {
+            return redirect()->to(site_url('gtm/dashboard'))->with('error', 'Anda tidak memiliki akses ke prospek milik sales lain.');
+        }
+
         $logs = $db->table('gtm_lead_logs l')
             ->select('l.*, u.nama as user_nama')
             ->join('gtm_users u', 'u.id = l.gtm_user_id', 'left')
@@ -181,17 +202,25 @@ class Dashboard extends BaseController
             ->get()
             ->getResultArray();
 
-        $scored = GtmLeadService::scoreLead($lead);
-        $drafts = GtmLeadService::buildOutreachDrafts($lead);
+        $linkedSchool = null;
+        if (! empty($lead['school_id'])) {
+            $linkedSchool = $db->table('schools')
+                ->select('id, nama_sekolah, slug, plan, subscription_status, status')
+                ->where('id', (int) $lead['school_id'])
+                ->get()
+                ->getRowArray();
+        }
 
         return view('gtm/lead_detail', [
-            'title'      => 'Detail Prospek — ' . $lead['nama_sekolah'],
-            'activeMenu' => 'dashboard',
-            'lead'       => $lead,
-            'logs'       => $logs,
-            'scored'     => $scored,
-            'drafts'     => $drafts,
-            'salesUsers' => $db->table('gtm_users')->where('is_active', 1)->orderBy('nama', 'ASC')->get()->getResultArray(),
+            'title'        => 'Detail Prospek — ' . $lead['nama_sekolah'],
+            'activeMenu'   => 'dashboard',
+            'lead'         => $lead,
+            'logs'         => $logs,
+            'linkedSchool' => $linkedSchool,
+            'isLead'       => GtmAccessGuard::isLead(),
+            'scored'       => GtmLeadService::scoreLead($lead),
+            'drafts'       => GtmLeadService::buildOutreachDrafts($lead),
+            'salesUsers'   => $db->table('gtm_users')->where('is_active', 1)->orderBy('nama', 'ASC')->get()->getResultArray(),
         ]);
     }
 
@@ -203,9 +232,18 @@ class Dashboard extends BaseController
             return redirect()->to(site_url('gtm/dashboard'))->with('error', 'Data prospek tidak ditemukan.');
         }
 
+        if (! GtmAccessGuard::canAccessOwned((int) ($lead['assigned_gtm_user_id'] ?? 0))) {
+            return redirect()->to(site_url('gtm/dashboard'))->with('error', 'Anda tidak memiliki hak mengubah prospek milik sales lain.');
+        }
+
         $namaSekolah = trim((string) $this->request->getPost('nama_sekolah'));
         if ($namaSekolah === '') {
             return redirect()->back()->with('error', 'Nama sekolah tidak boleh kosong.');
+        }
+
+        $email = strtolower(trim((string) ($this->request->getPost('email') ?? '')));
+        if ($email !== '' && filter_var($email, FILTER_VALIDATE_EMAIL) === false) {
+            return redirect()->back()->withInput()->with('error', 'Format alamat email prospek tidak valid.');
         }
 
         $stage = strtoupper(trim((string) ($this->request->getPost('pipeline_stage') ?? $lead['pipeline_stage'])));
@@ -213,11 +251,10 @@ class Dashboard extends BaseController
             $stage = (string) $lead['pipeline_stage'];
         }
 
-        $students = max(0, (int) ($this->request->getPost('jumlah_siswa') ?? 0));
-        $jabatan  = trim((string) ($this->request->getPost('jabatan') ?? ''));
-        $phone    = GtmLeadService::normalizePhone((string) ($this->request->getPost('telepon_wa') ?? ''));
-        $email    = strtolower(trim((string) ($this->request->getPost('email') ?? '')));
-        $pain     = trim((string) ($this->request->getPost('catatan_pain') ?? ''));
+        $students      = max(0, (int) ($this->request->getPost('jumlah_siswa') ?? 0));
+        $jabatan       = trim((string) ($this->request->getPost('jabatan') ?? ''));
+        $phone         = GtmLeadService::normalizePhone((string) ($this->request->getPost('telepon_wa') ?? ''));
+        $pain          = trim((string) ($this->request->getPost('catatan_pain') ?? ''));
         $jenjang       = strtoupper(trim((string) ($this->request->getPost('jenjang') ?? $lead['jenjang']))) ?: 'SMA';
         $statusRaw     = strtoupper(trim((string) ($this->request->getPost('status_sekolah') ?? ($lead['status_sekolah'] ?? 'Swasta'))));
         $statusSekolah = ($statusRaw === 'NEGERI' || $statusRaw === 'N') ? 'Negeri' : 'Swasta';
@@ -233,7 +270,21 @@ class Dashboard extends BaseController
         ]);
 
         $followDate = trim((string) ($this->request->getPost('next_follow_up_at') ?? ''));
-        $assignedId = (int) ($this->request->getPost('assigned_gtm_user_id') ?? 0);
+        $assignedTo = (int) ($lead['assigned_gtm_user_id'] ?? 0);
+        if (GtmAccessGuard::isLead()) {
+            $postedAssigned = (int) ($this->request->getPost('assigned_gtm_user_id') ?? 0);
+            if ($postedAssigned > 0 && $postedAssigned !== $assignedTo) {
+                $targetUser = $db->table('gtm_users')->where('id', $postedAssigned)->where('is_active', 1)->get()->getRowArray();
+                if (! $targetUser) {
+                    return redirect()->back()->withInput()->with('error', 'PIC sales tujuan tidak valid atau tidak aktif.');
+                }
+                $assignedTo = $postedAssigned;
+            }
+        }
+
+        $schoolId = ! empty($lead['school_id'])
+            ? (int) $lead['school_id']
+            : GtmLeadService::resolveMatchingSchoolId($db, $email, $phone, $namaSekolah);
 
         $updateData = [
             'nama_sekolah'         => mb_substr($namaSekolah, 0, 180),
@@ -251,7 +302,8 @@ class Dashboard extends BaseController
             'skor'                 => $scored['skor'],
             'prioritas'            => $scored['prioritas'],
             'pipeline_stage'       => $stage,
-            'assigned_gtm_user_id' => $assignedId > 0 ? $assignedId : $lead['assigned_gtm_user_id'],
+            'assigned_gtm_user_id' => $assignedTo,
+            'school_id'            => $schoolId,
             'next_follow_up_at'    => ($followDate !== '' && strtotime($followDate) !== false) ? date('Y-m-d', strtotime($followDate)) : null,
             'updated_at'           => date('Y-m-d H:i:s'),
         ];
@@ -268,8 +320,12 @@ class Dashboard extends BaseController
             ]);
         }
 
-        return redirect()->to(site_url('gtm/leads/' . $id))
-            ->with('success', 'Prospek diperbarui. Skor otomatis: ' . $scored['skor'] . ' (' . $scored['prioritas'] . ').');
+        $msg = 'Prospek diperbarui. Skor otomatis: ' . $scored['skor'] . ' (' . $scored['prioritas'] . ').';
+        if (in_array($stage, ['TRIAL_AKTIF', 'PRO_CLOSED'], true) && $schoolId === null) {
+            $msg .= ' Catatan: tenant sekolah belum ditemukan di tabel schools (pastikan email/no. telp cocok saat mendaftar).';
+        }
+
+        return redirect()->to(site_url('gtm/leads/' . $id))->with('success', $msg);
     }
 
     public function addLog(int $id)
@@ -278,6 +334,10 @@ class Dashboard extends BaseController
         $lead = $db->table('gtm_leads')->where('id', $id)->get()->getRowArray();
         if (! $lead) {
             return redirect()->to(site_url('gtm/dashboard'))->with('error', 'Prospek tidak ditemukan.');
+        }
+
+        if (! GtmAccessGuard::canAccessOwned((int) ($lead['assigned_gtm_user_id'] ?? 0))) {
+            return redirect()->to(site_url('gtm/dashboard'))->with('error', 'Anda tidak memiliki akses ke log prospek sales lain.');
         }
 
         $channel = strtoupper(trim((string) ($this->request->getPost('channel') ?? 'CATATAN')));
@@ -293,7 +353,7 @@ class Dashboard extends BaseController
         $now = date('Y-m-d H:i:s');
         $db->table('gtm_lead_logs')->insert([
             'lead_id'     => $id,
-            'gtm_user_id' => (int) session()->get('gtm_user_id'),
+            'gtm_user_id' => GtmAccessGuard::userId(),
             'channel'     => $channel,
             'note'        => $note,
             'created_at'  => $now,
@@ -312,6 +372,10 @@ class Dashboard extends BaseController
 
     public function delete(int $id)
     {
+        if (! GtmAccessGuard::isLead()) {
+            return redirect()->to(site_url('gtm/dashboard'))->with('error', 'Hanya GTM Lead yang dapat menghapus prospek dari CRM.');
+        }
+
         $db = \Config\Database::connect();
         $db->table('gtm_leads')->where('id', $id)->delete();
 
@@ -331,7 +395,7 @@ class Dashboard extends BaseController
         }
 
         $db       = \Config\Database::connect();
-        $salesId  = (int) session()->get('gtm_user_id');
+        $salesId  = GtmAccessGuard::userId();
         $now      = date('Y-m-d H:i:s');
         $inserted = 0;
         $skipped  = 0;
@@ -355,6 +419,9 @@ class Dashboard extends BaseController
             $jabatan  = trim((string) ($assoc['jabatan'] ?? $assoc['jabatan_asli'] ?? $assoc['peran'] ?? ''));
             $phone    = GtmLeadService::normalizePhone((string) ($assoc['telepon_wa'] ?? $assoc['telepon'] ?? $assoc['wa'] ?? $assoc['no_hp'] ?? ''));
             $email    = strtolower(trim((string) ($assoc['email'] ?? $assoc['surel'] ?? '')));
+            if ($email !== '' && filter_var($email, FILTER_VALIDATE_EMAIL) === false) {
+                $email = '';
+            }
             $pain     = trim((string) ($assoc['catatan_pain'] ?? $assoc['catatan'] ?? ''));
             $statusSk = trim((string) ($assoc['status_sekolah'] ?? 'Swasta')) ?: 'Swasta';
 
@@ -400,6 +467,10 @@ class Dashboard extends BaseController
 
     public function exportCsv()
     {
+        if (! GtmAccessGuard::isLead()) {
+            return redirect()->to(site_url('gtm/dashboard'))->with('error', 'Ekspor seluruh data CRM hanya diizinkan untuk GTM Lead.');
+        }
+
         $db   = \Config\Database::connect();
         $rows = $db->table('gtm_leads')->orderBy('skor', 'DESC')->get()->getResultArray();
 
@@ -412,21 +483,21 @@ class Dashboard extends BaseController
 
         foreach ($rows as $r) {
             fputcsv($fp, [
-                $r['npsn'] ?? '',
+                self::safeCsvCell((string) ($r['npsn'] ?? '')),
                 self::safeCsvCell((string) $r['nama_sekolah']),
-                $r['jenjang'] ?? '',
-                $r['status_sekolah'] ?? '',
-                $r['provinsi'] ?? '',
-                $r['kota'] ?? '',
+                self::safeCsvCell((string) ($r['jenjang'] ?? '')),
+                self::safeCsvCell((string) ($r['status_sekolah'] ?? '')),
+                self::safeCsvCell((string) ($r['provinsi'] ?? '')),
+                self::safeCsvCell((string) ($r['kota'] ?? '')),
                 $r['jumlah_siswa'] ?? '',
                 self::safeCsvCell((string) ($r['nama_kontak'] ?? '')),
                 self::safeCsvCell((string) ($r['jabatan'] ?? '')),
-                $r['persona'] ?? '',
-                $r['telepon_wa'] ?? '',
-                $r['email'] ?? '',
-                $r['skor'] ?? 0,
-                $r['prioritas'] ?? 'LOW',
-                $r['pipeline_stage'] ?? 'BELUM_DIHUBUNGI',
+                self::safeCsvCell((string) ($r['persona'] ?? '')),
+                self::safeCsvCell((string) ($r['telepon_wa'] ?? '')),
+                self::safeCsvCell((string) ($r['email'] ?? '')),
+                (int) ($r['skor'] ?? 0),
+                self::safeCsvCell((string) ($r['prioritas'] ?? 'LOW')),
+                self::safeCsvCell((string) ($r['pipeline_stage'] ?? 'BELUM_DIHUBUNGI')),
                 self::safeCsvCell((string) ($r['catatan_pain'] ?? '')),
             ]);
         }
@@ -443,7 +514,7 @@ class Dashboard extends BaseController
 
     private static function safeCsvCell(string $value): string
     {
-        if ($value !== '' && in_array($value[0], ['=', '+', '-', '@'], true)) {
+        if ($value !== '' && preg_match('/^[\s\t\r]*[=+\-@]/', $value) === 1) {
             return "'" . $value;
         }
 
@@ -452,6 +523,10 @@ class Dashboard extends BaseController
 
     public function recalculateScores()
     {
+        if (! GtmAccessGuard::isLead()) {
+            return redirect()->to(site_url('gtm/dashboard'))->with('error', 'Hanya GTM Lead yang dapat menghitung ulang skor seluruh CRM.');
+        }
+
         $db   = \Config\Database::connect();
         $rows = $db->table('gtm_leads')->get()->getResultArray();
         $now  = date('Y-m-d H:i:s');

@@ -113,6 +113,7 @@ class GtmProspectService
         $statusSekolah = in_array($statusRaw, ['Swasta', 'Negeri'], true) ? $statusRaw : 'Swasta';
 
         $kotaKecamatan = trim((string) ($input['kota_kecamatan'] ?? ''));
+        $npsn          = preg_replace('/\s+/', '', trim((string) ($input['npsn'] ?? ''))) ?? '';
         $namaKontak    = trim((string) ($input['nama_kontak'] ?? ''));
         $jabatanKontak = trim((string) ($input['jabatan_kontak'] ?? ''));
         $noWa          = GtmLeadService::normalizePhone((string) ($input['no_wa'] ?? ''));
@@ -146,6 +147,8 @@ class GtmProspectService
         $sudutPesan = trim((string) ($input['sudut_pesan'] ?? ''));
         if ($sudutPesan === '') {
             $sudutPesan = self::MESSAGE_ANGLES[0];
+        } elseif (! in_array($sudutPesan, self::MESSAGE_ANGLES, true)) {
+            return ['ok' => false, 'error' => 'Sudut pesan outreach tidak valid. Pilih salah satu opsi standar Anjana.'];
         }
 
         $statusProspek = strtolower(trim((string) ($input['status_prospek'] ?? 'baru')));
@@ -158,6 +161,7 @@ class GtmProspectService
         return [
             'ok'   => true,
             'data' => [
+                'npsn'              => $npsn !== '' ? mb_substr($npsn, 0, 20) : null,
                 'nama_sekolah'      => mb_substr($namaSekolah, 0, 180),
                 'jenjang'           => $jenjang,
                 'status_sekolah'    => $statusSekolah,
@@ -213,7 +217,7 @@ class GtmProspectService
         $wa = "Assalamu'alaikum / Halo {$kontak},\n"
             . "Perkenalkan, saya dari tim Anjana (platform SaaS manajemen sekolah — \"Stop Rekap Manual. Satu Sistem untuk Seluruh Operasional Sekolah\").\n\n"
             . "Untuk {$school}, kami melihat fokus {$sudut} dapat berjalan jauh lebih ringkas: Anjana membantu {$hook}.\n\n"
-            . "Saat ini {$school} bisa langsung mencoba **Trial Gratis 14 Hari** penuh tanpa komitmen (termasuk bantuan migrasi data awal dari Excel/CSV).\n"
+            . "Saat ini {$school} bisa langsung mencoba *Trial Gratis 14 Hari* penuh tanpa komitmen (termasuk bantuan migrasi data awal dari Excel/CSV).\n"
             . "Apakah berkenan saya kirimkan link aktivasi Trial 14 Hari atau jadwalkan demo singkat 15 menit minggu ini?";
 
         $emailSubject = "Trial Gratis 14 Hari Anjana untuk {$school} ({$sudut})";
@@ -229,9 +233,9 @@ class GtmProspectService
             . "Salam hangat,\nTim Anjana Indonesia";
 
         $phone   = GtmLeadService::normalizePhone((string) ($prospect['no_wa'] ?? ''));
-        $waLink  = $phone !== '' ? 'https://wa.me/' . rawurlencode($phone) . '?text=' . rawurlencode($wa) : null;
+        $waLink  = GtmLeadService::isMobileWhatsApp($phone) ? 'https://wa.me/' . rawurlencode($phone) . '?text=' . rawurlencode($wa) : null;
         $email   = trim((string) ($prospect['email'] ?? ''));
-        $mailUrl = $email !== '' ? 'mailto:' . rawurlencode($email) . '?subject=' . rawurlencode($emailSubject) . '&body=' . rawurlencode($emailBody) : null;
+        $mailUrl = ($email !== '' && filter_var($email, FILTER_VALIDATE_EMAIL) !== false) ? 'mailto:' . rawurlencode($email) . '?subject=' . rawurlencode($emailSubject) . '&body=' . rawurlencode($emailBody) : null;
 
         return [
             'whatsapp'      => $wa,

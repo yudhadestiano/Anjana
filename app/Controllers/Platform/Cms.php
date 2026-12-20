@@ -4,6 +4,7 @@ namespace App\Controllers\Platform;
 
 use App\Controllers\BaseController;
 use App\Libraries\AnjanaCms;
+use App\Libraries\PlatformAuditLogger;
 use CodeIgniter\Exceptions\PageNotFoundException;
 
 class Cms extends BaseController
@@ -66,6 +67,9 @@ class Cms extends BaseController
                     $content[$fieldKey] = $upload['path'];
                 } else {
                     $textPath = trim((string) ($this->request->getPost($fieldKey) ?? ''));
+                    if ($textPath !== '' && (str_contains($textPath, '..') || str_contains($textPath, '\\') || (preg_match('/^[a-z0-9]+:\/\//i', $textPath) === 1 && ! preg_match('/^https?:\/\//i', $textPath)))) {
+                        return redirect()->back()->withInput()->with('error', 'Path "' . $meta['label'] . '" mengandung pola tidak aman.');
+                    }
                     if ($pngOnly && $textPath !== '') {
                         $cleanPath = (string) strtok($textPath, '?');
                         if (! str_ends_with(strtolower($cleanPath), '.png')) {
@@ -117,6 +121,15 @@ class Cms extends BaseController
 
         AnjanaCms::clearCache();
 
+        PlatformAuditLogger::record(
+            'cms_section_updated',
+            'cms_section',
+            $row ? (int) $row['id'] : null,
+            'Memperbarui section CMS "' . $schema['menu_label'] . '" (' . $sectionKey . ').',
+            ['section_key' => $sectionKey, 'is_visible' => $isVisible],
+            (string) ($this->request->getIPAddress() ?: '')
+        );
+
         return redirect()->to(site_url('platform/cms/' . $sectionKey))
             ->with('success', 'Konten section "' . $schema['menu_label'] . '" berhasil disimpan & langsung tayang di homepage.');
     }
@@ -139,7 +152,8 @@ class Cms extends BaseController
         }
 
         $now = date('Y-m-d H:i:s');
-        \Config\Database::connect()->table('cms_items')->insert([
+        $dbInsert = \Config\Database::connect();
+        $dbInsert->table('cms_items')->insert([
             'section_key' => $groupKey,
             'title'       => mb_substr($title, 0, 150),
             'subtitle'    => $this->nullableTrim('subtitle', 120),
@@ -154,6 +168,15 @@ class Cms extends BaseController
         ]);
 
         AnjanaCms::clearCache();
+
+        PlatformAuditLogger::record(
+            'cms_item_created',
+            'cms_item',
+            (int) $dbInsert->insertID(),
+            'Menambahkan item CMS "' . mb_substr($title, 0, 100) . '" pada grup ' . $groupKey . '.',
+            ['section_key' => $sectionKey, 'group_key' => $groupKey],
+            (string) ($this->request->getIPAddress() ?: '')
+        );
 
         return redirect()->to(site_url('platform/cms/' . $sectionKey))
             ->with('success', 'Item baru pada "' . $schema['item_groups'][$groupKey]['label'] . '" berhasil ditambahkan.');
@@ -191,6 +214,15 @@ class Cms extends BaseController
 
         AnjanaCms::clearCache();
 
+        PlatformAuditLogger::record(
+            'cms_item_updated',
+            'cms_item',
+            $itemId,
+            'Memperbarui item CMS "' . mb_substr($title, 0, 100) . '".',
+            ['section_key' => $sectionKey],
+            (string) ($this->request->getIPAddress() ?: '')
+        );
+
         return redirect()->to(site_url('platform/cms/' . $sectionKey))
             ->with('success', 'Item berhasil diperbarui.');
     }
@@ -210,6 +242,15 @@ class Cms extends BaseController
 
         $db->table('cms_items')->where('id', $itemId)->delete();
         AnjanaCms::clearCache();
+
+        PlatformAuditLogger::record(
+            'cms_item_deleted',
+            'cms_item',
+            $itemId,
+            'Menghapus item CMS "' . mb_substr((string) ($item['title'] ?? ''), 0, 100) . '".',
+            ['section_key' => $sectionKey, 'group_key' => $item['section_key']],
+            (string) ($this->request->getIPAddress() ?: '')
+        );
 
         return redirect()->to(site_url('platform/cms/' . $sectionKey))
             ->with('success', 'Item berhasil dihapus.');
@@ -240,25 +281,32 @@ class Cms extends BaseController
             return ['ok' => false, 'path' => null, 'message' => 'Ukuran gambar maksimal 2 MB.'];
         }
 
-        $mime = strtolower((string) $file->getMimeType());
+        $ext      = strtolower((string) $file->getClientExtension());
+        $mime     = strtolower((string) $file->getMimeType());
+        $tempPath = $file->getTempName();
+        $finfo    = $tempPath !== '' && is_file($tempPath) ? finfo_open(FILEINFO_MIME_TYPE) : false;
+        $realMime = $finfo ? strtolower((string) finfo_file($finfo, $tempPath)) : '';
+        if ($finfo) {
+            finfo_close($finfo);
+        }
+
         if ($pngOnly) {
-            $ext = strtolower((string) $file->getClientExtension());
             if ($ext !== 'png' || $mime !== 'image/png') {
                 return ['ok' => false, 'path' => null, 'message' => 'Logo Anjana wajib berformat PNG (.png) asli.'];
             }
 
-            $tempPath = $file->getTempName();
-            $finfo    = $tempPath !== '' && is_file($tempPath) ? finfo_open(FILEINFO_MIME_TYPE) : false;
-            $realMime = $finfo ? strtolower((string) finfo_file($finfo, $tempPath)) : '';
-            if ($finfo) {
-                finfo_close($finfo);
-            }
             $header = ($tempPath !== '' && is_file($tempPath)) ? @file_get_contents($tempPath, false, null, 0, 8) : false;
             if ($realMime !== 'image/png' || $header !== "\x89PNG\r\n\x1a\n") {
                 return ['ok' => false, 'path' => null, 'message' => 'Konten file yang diunggah bukan gambar PNG yang valid.'];
             }
-        } elseif (! in_array($mime, self::ALLOWED_MIMES, true)) {
-            return ['ok' => false, 'path' => null, 'message' => 'Format gambar wajib JPG, PNG, atau WEBP.'];
+        } else {
+            if (! in_array($ext, ['jpg', 'jpeg', 'png', 'webp'], true)
+                || ! in_array($mime, self::ALLOWED_MIMES, true)
+                || ! in_array($realMime, self::ALLOWED_MIMES, true)
+                || ($tempPath !== '' && @getimagesize($tempPath) === false)
+            ) {
+                return ['ok' => false, 'path' => null, 'message' => 'Format gambar wajib JPG, PNG, atau WEBP asli yang valid.'];
+            }
         }
 
         $targetDir = rtrim(FCPATH, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR . str_replace('/', DIRECTORY_SEPARATOR, self::UPLOAD_SUBDIR);
@@ -274,12 +322,16 @@ class Cms extends BaseController
 
     private function removeCustomUpload(?string $path): void
     {
-        $path = ltrim((string) $path, '/');
-        if ($path !== '' && str_starts_with($path, self::UPLOAD_SUBDIR . '/')) {
-            $full = rtrim(FCPATH, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR . str_replace('/', DIRECTORY_SEPARATOR, $path);
-            if (is_file($full)) {
-                @unlink($full);
-            }
+        $path = ltrim(str_replace('\\', '/', (string) $path), '/');
+        if ($path === '' || str_contains($path, '..') || str_contains($path, "\0") || ! str_starts_with($path, self::UPLOAD_SUBDIR . '/')) {
+            return;
+        }
+
+        $baseDir = realpath(rtrim(FCPATH, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR . str_replace('/', DIRECTORY_SEPARATOR, self::UPLOAD_SUBDIR));
+        $full    = realpath(rtrim(FCPATH, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR . str_replace('/', DIRECTORY_SEPARATOR, $path));
+
+        if ($baseDir !== false && $full !== false && str_starts_with($full, $baseDir . DIRECTORY_SEPARATOR) && is_file($full)) {
+            @unlink($full);
         }
     }
 }

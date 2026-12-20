@@ -68,7 +68,7 @@ class GtmAuthFilter implements FilterInterface
 
             return service('response')
                 ->setStatusCode(403)
-                ->setBody(view('errors/forbidden', ['role' => 'GTM (' . $role . ')']));
+                ->setBody(view('errors/forbidden_gtm', ['role' => 'GTM (' . $role . ')']));
         }
 
         return null;

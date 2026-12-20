@@ -67,7 +67,9 @@ $personas = \App\Libraries\GtmLeadService::PERSONA_LABELS;
             </span>
             <div style="display:flex; flex-wrap:wrap; gap:10px;">
                 <a href="<?= site_url('gtm/database') ?>" class="geex-content__summary__balance__chip">Database Swasta &amp; Nasional &rarr;</a>
-                <a href="<?= site_url('gtm/leads/export') ?>" class="geex-content__summary__balance__chip" style="background:rgba(255,255,255,0.14); color:#ffffff !important;">Export CSV CRM</a>
+                <?php if (! empty($isLead)): ?>
+                    <a href="<?= site_url('gtm/leads/export') ?>" class="geex-content__summary__balance__chip" style="background:rgba(255,255,255,0.14); color:#ffffff !important;">Export CSV CRM</a>
+                <?php endif; ?>
             </div>
         </div>
     </div>
@@ -176,10 +178,12 @@ $personas = \App\Libraries\GtmLeadService::PERSONA_LABELS;
     <div class="card-header" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
         <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
             <h3>Pipeline Prospek Sekolah (<?= count($leads) ?>)</h3>
-            <form method="post" action="<?= site_url('gtm/leads/recalculate') ?>">
-                <?= csrf_field() ?>
-                <button type="submit" class="btn btn-outline-primary btn-sm">Hitung Ulang Skor Semua</button>
-            </form>
+            <?php if (! empty($isLead)): ?>
+                <form method="post" action="<?= site_url('gtm/leads/recalculate') ?>">
+                    <?= csrf_field() ?>
+                    <button type="submit" class="btn btn-outline-primary btn-sm">Hitung Ulang Skor Semua</button>
+                </form>
+            <?php endif; ?>
         </div>
         <form method="get" action="<?= site_url('gtm/dashboard') ?>" style="display:flex; flex-wrap:wrap; gap:8px; align-items:center;">
             <input type="text" name="q" value="<?= esc($filters['q']) ?>" class="form-control" placeholder="Cari sekolah / kota / NPSN..." style="width:190px;">
@@ -272,10 +276,12 @@ $personas = \App\Libraries\GtmLeadService::PERSONA_LABELS;
                     <td>
                         <div style="display:flex; gap:6px; flex-wrap:wrap;">
                             <a href="<?= site_url('gtm/leads/' . (int) $ld['id']) ?>" class="btn btn-primary btn-sm">Detail &amp; Draft</a>
-                            <form method="post" action="<?= site_url('gtm/leads/delete/' . (int) $ld['id']) ?>" onsubmit="return confirm('Hapus prospek ini dari pipeline CRM?');">
-                                <?= csrf_field() ?>
-                                <button type="submit" class="btn btn-outline-danger btn-sm">Hapus</button>
-                            </form>
+                            <?php if (! empty($isLead)): ?>
+                                <form method="post" action="<?= site_url('gtm/leads/delete/' . (int) $ld['id']) ?>" onsubmit="return confirm('Hapus prospek ini dari pipeline CRM?');">
+                                    <?= csrf_field() ?>
+                                    <button type="submit" class="btn btn-outline-danger btn-sm">Hapus</button>
+                                </form>
+                            <?php endif; ?>
                         </div>
                     </td>
                 </tr>

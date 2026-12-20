@@ -137,13 +137,17 @@ class Directory extends BaseController
         $db   = \Config\Database::connect();
         $lead = $db->table('gtm_leads')->where('npsn', $npsn)->get()->getRowArray();
         if ($lead) {
-            $scored = GtmLeadService::scoreLead([
-                'jenjang'      => (string) ($lead['jenjang'] ?? ''),
-                'jumlah_siswa' => $students,
-                'jabatan'      => $jabatan,
-                'telepon_wa'   => $phone,
-                'email'        => $email,
-                'catatan_pain' => (string) ($lead['catatan_pain'] ?? ''),
+            $sqliteMatches = $dir->findByNpsns([$npsn]);
+            $sqliteRow     = $sqliteMatches[0] ?? null;
+            $statusSekolah = (string) ($lead['status_sekolah'] ?? ($sqliteRow['status_label'] ?? 'Swasta'));
+            $scored        = GtmLeadService::scoreLead([
+                'jenjang'        => (string) ($lead['jenjang'] ?? ($sqliteRow['jenjang'] ?? '')),
+                'status_sekolah' => $statusSekolah,
+                'jumlah_siswa'   => $students,
+                'jabatan'        => $jabatan,
+                'telepon_wa'     => $phone,
+                'email'          => $email,
+                'catatan_pain'   => (string) ($lead['catatan_pain'] ?? ''),
             ]);
 
             $db->table('gtm_leads')->where('id', (int) $lead['id'])->update([
@@ -207,18 +211,23 @@ class Directory extends BaseController
             'q'        => trim((string) ($this->request->getPost('q') ?? '')),
         ];
 
-        $schools = $dir->findAllContacted($filters, 1000);
+        $offset         = max(0, (int) ($this->request->getPost('sync_offset') ?? 0));
+        $totalContacted = $dir->countContacted($filters);
+        $schools        = $dir->findAllContacted($filters, 1000, $offset);
         if ($schools === []) {
-            return redirect()->back()->with('error', 'Belum ada sekolah yang memiliki Email / No. WhatsApp sesuai filter tersebut.');
+            return redirect()->back()->with('error', 'Belum ada sekolah (atau batch offset sudah habis) yang memiliki Email / No. WhatsApp sesuai filter tersebut.');
         }
 
-        $res = GtmLeadService::syncSchoolsToCrm($schools, (int) session()->get('gtm_user_id'));
+        $res      = GtmLeadService::syncSchoolsToCrm($schools, (int) session()->get('gtm_user_id'));
+        $nextInfo = ($offset + count($schools) < $totalContacted)
+            ? ' Gunakan sync_offset=' . ($offset + 1000) . ' atau filter provinsi untuk menarik batch berikutnya (total berkontak: ' . $totalContacted . ').'
+            : '';
 
         return redirect()->back()->with(
             'success',
             "Sinkronisasi ke Dashboard GTM selesai: {$res['added']} prospek baru masuk CRM"
             . ($res['updated'] > 0 ? ", {$res['updated']} diperbarui" : '')
-            . " (dari " . count($schools) . " sekolah berkontak)."
+            . ' (batch ' . ($offset + 1) . '–' . ($offset + count($schools)) . ' dari ' . $totalContacted . ' sekolah berkontak).' . $nextInfo
         );
     }
 

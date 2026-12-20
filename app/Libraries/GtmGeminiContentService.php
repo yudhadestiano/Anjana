@@ -7,7 +7,7 @@ namespace App\Libraries;
  */
 class GtmGeminiContentService
 {
-    public const DEFAULT_MODEL     = 'gemini-3.5-flash-lite';
+    public const DEFAULT_MODEL     = 'gemini-2.5-flash';
     public const DEFAULT_TTS_MODEL = 'gemini-2.5-flash-preview-tts';
     public const ENDPOINT_PATTERN  = 'https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent';
 

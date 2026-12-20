@@ -228,7 +228,7 @@ class AnjanaCms
                 $decoded = json_decode((string) ($row['content_json'] ?? '{}'), true);
                 if (is_array($decoded)) {
                     foreach ($decoded as $k => $v) {
-                        if ($v !== null && trim((string) $v) !== '') {
+                        if ($v !== null) {
                             $sections[$sKey][$k] = (string) $v;
                         }
                     }

@@ -45,7 +45,11 @@ $initInfo      = GtmProspectService::PRIORITY_LEVELS[$initLevel];
         </div>
     </div>
 
-    <div style="display:grid; grid-template-columns:1.2fr 1fr 1fr; gap:10px; margin-bottom:10px;">
+    <div style="display:grid; grid-template-columns:0.8fr 1.2fr 1fr 1fr; gap:10px; margin-bottom:10px;">
+        <div>
+            <label class="form-label">NPSN (opsional)</label>
+            <input type="text" name="npsn" class="form-control" value="<?= esc((string) $val('npsn')) ?>" placeholder="8 digit NPSN">
+        </div>
         <div>
             <label class="form-label">Kota / Kecamatan</label>
             <input type="text" name="kota_kecamatan" class="form-control" value="<?= esc((string) $val('kota_kecamatan')) ?>" placeholder="Bandung / Coblong">

@@ -9,8 +9,26 @@ $statuses   = GtmProspectService::PROSPECT_STATUSES;
 ?>
 
 <!-- Ringkasan Jumlah Prospek per Level Prioritas -->
-<div class="geex-content__summary" style="margin-bottom:20px;">
-    <div class="geex-content__summary__count" style="grid-template-columns:repeat(auto-fit, minmax(210px, 1fr)); width:100%;">
+<style>
+.gtm-prospek-summary-row {
+    display: grid !important;
+    grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+    gap: 16px !important;
+    width: 100%;
+    margin-bottom: 20px;
+}
+@media (max-width: 1100px) {
+    .gtm-prospek-summary-row {
+        grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    }
+}
+@media (max-width: 600px) {
+    .gtm-prospek-summary-row {
+        grid-template-columns: 1fr !important;
+    }
+}
+</style>
+<div class="geex-content__summary__count gtm-prospek-summary-row">
         <a href="<?= site_url('gtm/prospek') ?>" class="geex-content__summary__count__single primay-bg" style="text-decoration:none;">
             <div class="geex-content__summary__count__single__content">
                 <h4 class="geex-content__summary__count__single__title"><?= (int) ($summary['total'] ?? 0) ?></h4>
@@ -50,7 +68,6 @@ $statuses   = GtmProspectService::PROSPECT_STATUSES;
                 <i class="uil uil-eye" style="color:#00A389; font-size:26px;"></i>
             </div>
         </a>
-    </div>
 </div>
 
 <!-- Form Tambah Prospek & Kalkulator Skor Real-Time -->
@@ -168,7 +185,7 @@ $statuses   = GtmProspectService::PROSPECT_STATUSES;
                                         <?php endforeach; ?>
                                     </select>
                                 </form>
-                                <small style="color:var(--text-muted); display:block; margin-top:4px;">Upd: <?= esc((string) ($row['updated_at'] ?? '-')) ?></small>
+                                <small style="color:var(--text-muted); display:block; margin-top:4px;">PIC: <?= esc($row['pic_sales_nama'] ?: '-') ?> &bull; Upd: <?= esc((string) ($row['updated_at'] ?? '-')) ?></small>
                             </td>
                             <td>
                                 <div style="display:flex; flex-direction:column; gap:6px;">
@@ -182,10 +199,12 @@ $statuses   = GtmProspectService::PROSPECT_STATUSES;
                                     </button>
                                     <div style="display:flex; gap:6px;">
                                         <a href="<?= site_url('gtm/prospek/edit/' . $pid) ?>" class="btn btn-secondary btn-sm" style="flex:1; text-align:center;">Edit</a>
-                                        <form method="post" action="<?= site_url('gtm/prospek/delete/' . $pid) ?>" onsubmit="return confirm('Hapus prospek ini dari antrean?');" style="flex:1;">
-                                            <?= csrf_field() ?>
-                                            <button type="submit" class="btn btn-outline-danger btn-sm" style="width:100%;">Hapus</button>
-                                        </form>
+                                        <?php if (! empty($isLead)): ?>
+                                            <form method="post" action="<?= site_url('gtm/prospek/delete/' . $pid) ?>" onsubmit="return confirm('Hapus prospek ini dari antrean?');" style="flex:1;">
+                                                <?= csrf_field() ?>
+                                                <button type="submit" class="btn btn-outline-danger btn-sm" style="width:100%;">Hapus</button>
+                                            </form>
+                                        <?php endif; ?>
                                     </div>
                                 </div>
                             </td>

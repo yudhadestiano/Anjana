@@ -6,7 +6,7 @@ use PDO;
 use Throwable;
 
 /**
- * Layanan pembacaan read-only Database Nasional Sekolah Indonesia (SQLite 215k+ data)
+ * Layanan pembacaan Database Nasional Sekolah Indonesia (SQLite 215k+ data)
  * untuk portal GTM Sales Anjana.
  */
 class GtmSchoolDirectoryService
@@ -22,7 +22,8 @@ class GtmSchoolDirectoryService
             $candidates[] = trim($customPath);
         }
 
-        $envPath = function_exists('env') ? (string) env('GTM_SCHOOL_DB_PATH', '') : (string) ($_ENV['GTM_SCHOOL_DB_PATH'] ?? '');
+        $rawEnv  = function_exists('env') ? (string) env('GTM_SCHOOL_DB_PATH', '') : (string) ($_ENV['GTM_SCHOOL_DB_PATH'] ?? '');
+        $envPath = trim($rawEnv, " \t\n\r\0\x0B'\"");
         if ($envPath !== '') {
             $candidates[] = $envPath;
         }
@@ -30,7 +31,6 @@ class GtmSchoolDirectoryService
         $candidates[] = WRITEPATH . 'gtm' . DIRECTORY_SEPARATOR . 'sekolah_indonesia.db';
         $candidates[] = WRITEPATH . 'gtm' . DIRECTORY_SEPARATOR . 'sekolah_indonesia_db' . DIRECTORY_SEPARATOR . 'sekolah_indonesia.db';
         $candidates[] = WRITEPATH . 'gtm' . DIRECTORY_SEPARATOR . 'sekolah_indonesia' . DIRECTORY_SEPARATOR . 'sekolah_indonesia.db';
-        $candidates[] = 'C:\\Users\\yudha\\.gemini\\antigravity\\scratch\\Divisi Go To Market Anjana\\database\\sekolah_indonesia.db';
 
         foreach ($candidates as $path) {
             if ($path !== '' && is_file($path)) {
@@ -40,7 +40,7 @@ class GtmSchoolDirectoryService
         }
 
         if ($this->dbPath === '') {
-            $this->initError = 'File database SQLite nasional (sekolah_indonesia.db) belum ditemukan.';
+            $this->initError = 'File database SQLite nasional (sekolah_indonesia.db) belum ditemukan. Letakkan di writable/gtm/ atau atur GTM_SCHOOL_DB_PATH di .env.';
 
             return;
         }
@@ -55,7 +55,9 @@ class GtmSchoolDirectoryService
             $this->pdo = new PDO('sqlite:' . $this->dbPath, null, null, [
                 PDO::ATTR_ERRMODE            => PDO::ERRMODE_EXCEPTION,
                 PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+                PDO::ATTR_TIMEOUT            => 5,
             ]);
+            $this->pdo->exec('PRAGMA busy_timeout = 5000');
         } catch (Throwable $e) {
             $this->initError = 'Gagal membuka database sekolah nasional: ' . $e->getMessage();
             $this->pdo       = null;
@@ -107,17 +109,24 @@ class GtmSchoolDirectoryService
             return $empty;
         }
 
+        $normJenjang = strtoupper(trim((string) $jenjang));
+        $cacheKey    = 'gtm_dir_stats_' . ($normJenjang !== '' && $normJenjang !== 'ALL' ? $normJenjang : 'ALL');
+        $cache       = \Config\Services::cache();
+        $cached      = $cache->get($cacheKey);
+        if (is_array($cached)) {
+            return $cached;
+        }
+
         $selectExpr = "COUNT(*) AS total,
                        SUM(CASE WHEN status_code = 'S' THEN 1 ELSE 0 END) AS swasta,
                        SUM(CASE WHEN status_code = 'N' THEN 1 ELSE 0 END) AS negeri,
-                       SUM(CASE WHEN TRIM(COALESCE(telepon_wa, '')) != '' THEN 1 ELSE 0 END) AS with_wa,
-                       SUM(CASE WHEN TRIM(COALESCE(email, '')) != '' THEN 1 ELSE 0 END) AS with_email,
-                       SUM(CASE WHEN TRIM(COALESCE(telepon_wa, '')) != '' OR TRIM(COALESCE(email, '')) != '' THEN 1 ELSE 0 END) AS with_any_contact,
-                       SUM(CASE WHEN status_code = 'S' AND TRIM(COALESCE(telepon_wa, '')) != '' THEN 1 ELSE 0 END) AS swasta_with_wa,
-                       SUM(CASE WHEN status_code = 'S' AND TRIM(COALESCE(email, '')) != '' THEN 1 ELSE 0 END) AS swasta_with_email,
+                       SUM(CASE WHEN telepon_wa IS NOT NULL AND TRIM(telepon_wa) != '' THEN 1 ELSE 0 END) AS with_wa,
+                       SUM(CASE WHEN email IS NOT NULL AND TRIM(email) != '' THEN 1 ELSE 0 END) AS with_email,
+                       SUM(CASE WHEN (telepon_wa IS NOT NULL AND TRIM(telepon_wa) != '') OR (email IS NOT NULL AND TRIM(email) != '') THEN 1 ELSE 0 END) AS with_any_contact,
+                       SUM(CASE WHEN status_code = 'S' AND telepon_wa IS NOT NULL AND TRIM(telepon_wa) != '' THEN 1 ELSE 0 END) AS swasta_with_wa,
+                       SUM(CASE WHEN status_code = 'S' AND email IS NOT NULL AND TRIM(email) != '' THEN 1 ELSE 0 END) AS swasta_with_email,
                        SUM(CASE WHEN COALESCE(jumlah_siswa, 0) > 0 THEN 1 ELSE 0 END) AS with_students";
 
-        $normJenjang = strtoupper(trim((string) $jenjang));
         if ($normJenjang !== '' && $normJenjang !== 'ALL') {
             $stmt = $this->pdo->prepare("SELECT {$selectExpr} FROM schools_master WHERE jenjang = :jenjang");
             $stmt->execute([':jenjang' => $normJenjang]);
@@ -126,7 +135,7 @@ class GtmSchoolDirectoryService
             $row = $this->pdo->query("SELECT {$selectExpr} FROM schools_master")->fetch() ?: [];
         }
 
-        return [
+        $stats = [
             'total'             => (int) ($row['total'] ?? 0),
             'swasta'            => (int) ($row['swasta'] ?? 0),
             'negeri'            => (int) ($row['negeri'] ?? 0),
@@ -137,6 +146,18 @@ class GtmSchoolDirectoryService
             'swasta_with_email' => (int) ($row['swasta_with_email'] ?? 0),
             'with_students'     => (int) ($row['with_students'] ?? 0),
         ];
+
+        $cache->save($cacheKey, $stats, 600);
+
+        return $stats;
+    }
+
+    public function clearStatsCache(): void
+    {
+        $cache = \Config\Services::cache();
+        foreach (['ALL', 'SD', 'SMP', 'SMA', 'SMK'] as $k) {
+            $cache->delete('gtm_dir_stats_' . $k);
+        }
     }
 
     /**
@@ -148,11 +169,20 @@ class GtmSchoolDirectoryService
             return [];
         }
 
+        $cache  = \Config\Services::cache();
+        $cached = $cache->get('gtm_dir_provinces');
+        if (is_array($cached)) {
+            return $cached;
+        }
+
         $rows = $this->pdo->query(
             "SELECT DISTINCT propinsi FROM schools_master WHERE propinsi != '' ORDER BY propinsi ASC"
         )->fetchAll();
 
-        return array_values(array_map(static fn (array $r): string => (string) $r['propinsi'], $rows));
+        $provs = array_values(array_map(static fn (array $r): string => (string) $r['propinsi'], $rows));
+        $cache->save('gtm_dir_provinces', $provs, 3600);
+
+        return $provs;
     }
 
     /**
@@ -184,7 +214,7 @@ class GtmSchoolDirectoryService
                     jumlah_siswa, nama_kontak, jabatan, telepon_wa, email, catatan_pain
              FROM schools_master
              {$whereSql}
-             ORDER BY (CASE WHEN telepon_wa != '' OR email != '' THEN 0 ELSE 1 END) ASC,
+             ORDER BY (CASE WHEN (telepon_wa IS NOT NULL AND telepon_wa != '') OR (email IS NOT NULL AND email != '') THEN 0 ELSE 1 END) ASC,
                       propinsi ASC, kabupaten_kota ASC, jenjang ASC, nama_sekolah ASC
              LIMIT :limit OFFSET :offset"
         );
@@ -223,26 +253,33 @@ class GtmSchoolDirectoryService
             return [];
         }
 
-        $placeholders = implode(',', array_fill(0, count($clean), '?'));
-        $stmt         = $this->pdo->prepare(
-            "SELECT npsn, external_id, nama_sekolah, jenjang, status_label, propinsi, kabupaten_kota, kecamatan, alamat_jalan,
-                    jumlah_siswa, nama_kontak, jabatan, telepon_wa, email, catatan_pain
-             FROM schools_master
-             WHERE npsn IN ({$placeholders})"
-        );
-        $stmt->execute($clean);
+        // Chunk max 500 parameter agar tidak melanggar SQLITE_MAX_VARIABLE_NUMBER (999).
+        $all = [];
+        foreach (array_chunk($clean, 500) as $chunk) {
+            $placeholders = implode(',', array_fill(0, count($chunk), '?'));
+            $stmt         = $this->pdo->prepare(
+                "SELECT npsn, external_id, nama_sekolah, jenjang, status_code, status_label, propinsi, kabupaten_kota, kecamatan, alamat_jalan,
+                        jumlah_siswa, nama_kontak, jabatan, telepon_wa, email, catatan_pain
+                 FROM schools_master
+                 WHERE npsn IN ({$placeholders})"
+            );
+            $stmt->execute($chunk);
+            foreach ($stmt->fetchAll() as $row) {
+                $all[] = $row;
+            }
+        }
 
-        return $stmt->fetchAll();
+        return $all;
     }
 
     /**
-     * Ambil seluruh sekolah yang sudah memiliki telepon/WA atau email di SQLite.
+     * Ambil batch sekolah yang sudah memiliki telepon/WA atau email di SQLite dengan dukungan offset.
      *
      * @param array<string, string> $filters
      *
      * @return list<array<string, mixed>>
      */
-    public function findAllContacted(array $filters = [], int $limit = 1000): array
+    public function findAllContacted(array $filters = [], int $limit = 1000, int $offset = 0): array
     {
         if (! $this->pdo) {
             return [];
@@ -251,22 +288,41 @@ class GtmSchoolDirectoryService
         $filters['has_contact'] = '1';
         [$whereSql, $params]    = $this->buildWhere($filters);
         $limitVal               = max(1, min(5000, $limit));
+        $offsetVal              = max(0, $offset);
 
         $stmt = $this->pdo->prepare(
-            "SELECT npsn, external_id, nama_sekolah, jenjang, status_label, propinsi, kabupaten_kota, kecamatan, alamat_jalan,
+            "SELECT npsn, external_id, nama_sekolah, jenjang, status_code, status_label, propinsi, kabupaten_kota, kecamatan, alamat_jalan,
                     jumlah_siswa, nama_kontak, jabatan, telepon_wa, email, catatan_pain
              FROM schools_master
              {$whereSql}
              ORDER BY propinsi ASC, kabupaten_kota ASC, nama_sekolah ASC
-             LIMIT :limit"
+             LIMIT :limit OFFSET :offset"
         );
         foreach ($params as $key => $val) {
             $stmt->bindValue($key, $val);
         }
         $stmt->bindValue(':limit', $limitVal, PDO::PARAM_INT);
+        $stmt->bindValue(':offset', $offsetVal, PDO::PARAM_INT);
         $stmt->execute();
 
         return $stmt->fetchAll();
+    }
+
+    /**
+     * @param array<string, string> $filters
+     */
+    public function countContacted(array $filters = []): int
+    {
+        if (! $this->pdo) {
+            return 0;
+        }
+
+        $filters['has_contact'] = '1';
+        [$whereSql, $params]    = $this->buildWhere($filters);
+        $stmt                   = $this->pdo->prepare("SELECT COUNT(*) FROM schools_master {$whereSql}");
+        $stmt->execute($params);
+
+        return (int) $stmt->fetchColumn();
     }
 
     /**
@@ -305,12 +361,17 @@ class GtmSchoolDirectoryService
 
         $q = mb_strtolower(trim((string) ($filters['q'] ?? '')));
         if ($q !== '') {
-            $clauses[]    = '(LOWER(nama_sekolah) LIKE :q OR npsn LIKE :q)';
-            $params[':q'] = '%' . $q . '%';
+            if (preg_match('/^\d{6,12}$/', $q) === 1) {
+                $clauses[]    = 'npsn LIKE :q_prefix';
+                $params[':q_prefix'] = $q . '%';
+            } else {
+                $clauses[]    = '(LOWER(nama_sekolah) LIKE :q OR npsn LIKE :q)';
+                $params[':q'] = '%' . $q . '%';
+            }
         }
 
         if (($filters['has_contact'] ?? '') === '1') {
-            $clauses[] = "(TRIM(COALESCE(telepon_wa, '')) != '' OR TRIM(COALESCE(email, '')) != '')";
+            $clauses[] = "((telepon_wa IS NOT NULL AND TRIM(telepon_wa) != '') OR (email IS NOT NULL AND TRIM(email) != ''))";
         }
 
         $whereSql = $clauses !== [] ? 'WHERE ' . implode(' AND ', $clauses) : '';
@@ -319,7 +380,8 @@ class GtmSchoolDirectoryService
     }
 
     /**
-     * Memperbarui data kontak & jumlah siswa suatu sekolah di SQLite berdasarkan NPSN.
+     * Memperbarui data kontak & jumlah siswa suatu sekolah di SQLite berdasarkan NPSN
+     * tanpa menimpa field yang sudah terisi dengan nilai kosong jika tidak diubah secara eksplisit.
      *
      * @param array<string, mixed> $data
      */
@@ -330,9 +392,20 @@ class GtmSchoolDirectoryService
             return false;
         }
 
+        $find = $this->pdo->prepare('SELECT npsn, jumlah_siswa, nama_kontak, jabatan, telepon_wa, email FROM schools_master WHERE npsn = ? LIMIT 1');
+        $find->execute([$npsn]);
+        $existing = $find->fetch();
+        if (! $existing) {
+            return false;
+        }
+
         $students = isset($data['jumlah_siswa']) && (int) $data['jumlah_siswa'] > 0
             ? (int) $data['jumlah_siswa']
-            : null;
+            : ($existing['jumlah_siswa'] ?: null);
+        $kontak  = trim((string) ($data['nama_kontak'] ?? ''));
+        $jabatan = trim((string) ($data['jabatan'] ?? ''));
+        $phone   = trim((string) ($data['telepon_wa'] ?? ''));
+        $email   = strtolower(trim((string) ($data['email'] ?? '')));
 
         $stmt = $this->pdo->prepare(
             'UPDATE schools_master
@@ -345,19 +418,25 @@ class GtmSchoolDirectoryService
              WHERE npsn = :npsn'
         );
 
-        return $stmt->execute([
+        $ok = $stmt->execute([
             ':jumlah_siswa' => $students,
-            ':nama_kontak'  => trim((string) ($data['nama_kontak'] ?? '')),
-            ':jabatan'      => trim((string) ($data['jabatan'] ?? '')),
-            ':telepon_wa'   => trim((string) ($data['telepon_wa'] ?? '')),
-            ':email'        => strtolower(trim((string) ($data['email'] ?? ''))),
+            ':nama_kontak'  => $kontak !== '' ? $kontak : (string) ($existing['nama_kontak'] ?? ''),
+            ':jabatan'      => $jabatan !== '' ? $jabatan : (string) ($existing['jabatan'] ?? ''),
+            ':telepon_wa'   => $phone !== '' ? $phone : (string) ($existing['telepon_wa'] ?? ''),
+            ':email'        => $email !== '' ? $email : (string) ($existing['email'] ?? ''),
             ':npsn'         => $npsn,
         ]);
+
+        if ($ok) {
+            $this->clearStatsCache();
+        }
+
+        return $ok && $stmt->rowCount() >= 0;
     }
 
     /**
      * Update massal data kontak & jumlah_siswa di SQLite dari daftar baris CSV.
-     * Hanya menimpa kolom yang tidak kosong pada baris CSV.
+     * Hanya menimpa kolom yang tidak kosong pada baris CSV dan mencegah salah cocok nama sekolah ambigu.
      *
      * @param list<array<string, mixed>> $rows
      *
@@ -370,8 +449,8 @@ class GtmSchoolDirectoryService
         }
 
         $findByNpsn   = $this->pdo->prepare('SELECT npsn, jumlah_siswa, nama_kontak, jabatan, telepon_wa, email FROM schools_master WHERE npsn = ? LIMIT 1');
-        $findByName   = $this->pdo->prepare('SELECT npsn, jumlah_siswa, nama_kontak, jabatan, telepon_wa, email FROM schools_master WHERE LOWER(nama_sekolah) = ? LIMIT 1');
-        $findNameCity = $this->pdo->prepare('SELECT npsn, jumlah_siswa, nama_kontak, jabatan, telepon_wa, email FROM schools_master WHERE LOWER(nama_sekolah) = ? AND LOWER(kabupaten_kota) LIKE ? LIMIT 1');
+        $findNameCity = $this->pdo->prepare('SELECT npsn, jumlah_siswa, nama_kontak, jabatan, telepon_wa, email FROM schools_master WHERE LOWER(nama_sekolah) = ? AND LOWER(kabupaten_kota) LIKE ? LIMIT 2');
+        $findByName   = $this->pdo->prepare('SELECT npsn, jumlah_siswa, nama_kontak, jabatan, telepon_wa, email FROM schools_master WHERE LOWER(nama_sekolah) = ? LIMIT 2');
 
         $updStmt = $this->pdo->prepare(
             'UPDATE schools_master
@@ -403,11 +482,17 @@ class GtmSchoolDirectoryService
                 if ($existing === null && $school !== '') {
                     if ($kota !== '') {
                         $findNameCity->execute([$school, '%' . $kota . '%']);
-                        $existing = $findNameCity->fetch() ?: null;
-                    }
-                    if ($existing === null) {
+                        $matches = $findNameCity->fetchAll();
+                        if (count($matches) === 1) {
+                            $existing = $matches[0];
+                        }
+                    } elseif ($school !== '') {
+                        // Hanya cocokkan tanpa kota jika nama sekolah benar-benar unik (1 hasil).
                         $findByName->execute([$school]);
-                        $existing = $findByName->fetch() ?: null;
+                        $matches = $findByName->fetchAll();
+                        if (count($matches) === 1) {
+                            $existing = $matches[0];
+                        }
                     }
                 }
 
@@ -450,6 +535,10 @@ class GtmSchoolDirectoryService
                 $this->pdo->rollBack();
             }
             throw $e;
+        }
+
+        if ($updated > 0) {
+            $this->clearStatsCache();
         }
 
         return [
