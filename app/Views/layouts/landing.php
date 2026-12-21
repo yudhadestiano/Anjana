@@ -1974,13 +1974,13 @@ $topbarWaUrl = 'https://wa.me/' . ($topbarWaDigits !== '' ? $topbarWaDigits : '6
             border-bottom: 0;
         }
         .anjana-compare-cell {
-            padding: 16px 18px;
-            font-size: 13.5px;
-            line-height: 1.5;
-            color: #334155;
+            padding: 15px 17px;
+            font-size: 13px;
+            line-height: 1.45;
+            color: #475569;
             display: flex;
-            align-items: center;
-            gap: 9px;
+            align-items: flex-start;
+            gap: 10px;
             border-right: 1px solid #e2e8f0;
         }
         .anjana-compare-row.is-head .anjana-compare-cell {
@@ -1988,7 +1988,7 @@ $topbarWaUrl = 'https://wa.me/' . ($topbarWaDigits !== '' ? $topbarWaDigits : '6
             font-weight: 800;
             font-size: 14px;
             border-right-color: rgba(255, 255, 255, 0.12);
-            padding: 18px;
+            padding: 18px 17px;
             flex-direction: column;
             align-items: flex-start;
             justify-content: center;
@@ -1999,21 +1999,116 @@ $topbarWaUrl = 'https://wa.me/' . ($topbarWaDigits !== '' ? $topbarWaDigits : '6
         }
         .anjana-compare-cell.is-aspect {
             font-weight: 800;
+            font-size: 13.5px;
             color: #0f172a;
             background: #f8fafc;
+            align-items: center;
         }
         .anjana-compare-row.is-head .anjana-compare-cell.is-aspect {
             background: #0f172a;
             color: #cbd5e1;
         }
         .anjana-compare-cell.is-anjana {
-            background: #eff6ff;
+            background: #ebf3ff;
             color: #0f172a;
-            font-weight: 700;
+            border-left: 2.5px solid #2563eb;
         }
         .anjana-compare-row.is-head .anjana-compare-cell.is-anjana {
             background: linear-gradient(135deg, #19377D 0%, #2563EB 100%);
             color: #ffffff;
+            border-left: 2.5px solid #1d4ed8;
+        }
+        .anjana-compare-row.is-foot {
+            background: #f8fafc;
+            border-bottom: 0;
+        }
+        .anjana-compare-row.is-foot .anjana-compare-cell {
+            align-items: center;
+        }
+        .anjana-compare-row.is-foot .anjana-compare-cell.is-anjana {
+            background: #dbeafe;
+            flex-direction: column;
+            align-items: stretch;
+            gap: 6px;
+        }
+        .anjana-cmp-ico {
+            width: 22px;
+            height: 22px;
+            border-radius: 999px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 10.5px;
+            flex-shrink: 0;
+            margin-top: 1px;
+        }
+        .anjana-cmp-ico.is-bad {
+            background: #fee2e2;
+            color: #dc2626;
+        }
+        .anjana-cmp-ico.is-warn {
+            background: #fef3c7;
+            color: #b45309;
+        }
+        .anjana-cmp-ico.is-win {
+            background: #16a34a;
+            color: #ffffff;
+            box-shadow: 0 3px 8px rgba(22, 163, 74, 0.25);
+        }
+        .anjana-cmp-txt {
+            display: flex;
+            flex-direction: column;
+            gap: 2px;
+        }
+        .anjana-cmp-txt strong {
+            color: #0f172a;
+            font-weight: 700;
+            font-size: 13.5px;
+            line-height: 1.3;
+        }
+        .anjana-cmp-txt small {
+            color: #64748b;
+            font-size: 12px;
+            line-height: 1.35;
+        }
+        .anjana-compare-cell.is-anjana .anjana-cmp-txt strong {
+            color: #1e3a8a;
+            font-weight: 800;
+        }
+        .anjana-compare-cell.is-anjana .anjana-cmp-txt small {
+            color: #334155;
+        }
+        .anjana-cmp-strike {
+            color: #b91c1c !important;
+            text-decoration: line-through;
+        }
+        .anjana-cmp-price-win {
+            display: inline-block;
+            background: #16a34a;
+            color: #ffffff;
+            padding: 3px 10px;
+            border-radius: 8px;
+            font-weight: 800;
+            font-size: 13.5px;
+            width: fit-content;
+            box-shadow: 0 4px 10px rgba(22, 163, 74, 0.2);
+        }
+        .anjana-cmp-cta-btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 7px;
+            padding: 10px 14px;
+            border-radius: 999px;
+            background: #fe551f;
+            color: #ffffff !important;
+            font-size: 13px;
+            font-weight: 800;
+            text-decoration: none;
+            box-shadow: 0 8px 18px rgba(254, 85, 31, 0.28);
+        }
+        .anjana-cmp-cta-btn:hover {
+            background: #e04412;
         }
         .anjana-compare-badge {
             display: inline-block;
@@ -2038,6 +2133,13 @@ $topbarWaUrl = 'https://wa.me/' . ($topbarWaDigits !== '' ? $topbarWaDigits : '6
         @media (max-width: 991px) {
             .anjana-compare-row.is-head {
                 display: none;
+            }
+            .anjana-compare-row.is-foot .anjana-compare-cell:not(.is-anjana) {
+                display: none;
+            }
+            .anjana-compare-cell.is-anjana {
+                border-left: 0;
+                border-top: 2px solid #2563eb;
             }
             .anjana-compare-board {
                 background: transparent;

@@ -656,37 +656,186 @@ $firstShowcase = $showcaseTabs[0];
 
             <div class="anjana-compare-row">
                 <div class="anjana-compare-cell is-aspect">Biaya Untuk 300 Siswa</div>
-                <div class="anjana-compare-cell"><span class="anjana-compare-mob-label">Cara Lama (Excel + WA)</span>Habis di ATK, cetak formulir &amp; lembur</div>
-                <div class="anjana-compare-cell"><span class="anjana-compare-mob-label">SaaS Per-Siswa</span>Rp 1.500.000 – Rp 3.000.000 / bulan</div>
-                <div class="anjana-compare-cell is-anjana"><span class="anjana-compare-mob-label">Anjana Sekolah</span>Flat Rp 50.000 / bulan (hingga 500 siswa)</div>
+                <div class="anjana-compare-cell">
+                    <span class="anjana-compare-mob-label">Cara Lama (Excel + WA)</span>
+                    <div style="display:flex; gap:10px; align-items:flex-start;">
+                        <span class="anjana-cmp-ico is-bad"><i class="fas fa-times"></i></span>
+                        <div class="anjana-cmp-txt">
+                            <strong>Boros ATK &amp; Lembur</strong>
+                            <small>Cetak formulir, rapor &amp; arsip kertas</small>
+                        </div>
+                    </div>
+                </div>
+                <div class="anjana-compare-cell">
+                    <span class="anjana-compare-mob-label">SaaS Per-Siswa</span>
+                    <div style="display:flex; gap:10px; align-items:flex-start;">
+                        <span class="anjana-cmp-ico is-warn"><i class="fas fa-exclamation"></i></span>
+                        <div class="anjana-cmp-txt">
+                            <strong class="anjana-cmp-strike">Rp 1,5 – 3 Jt / bulan</strong>
+                            <small>Tagihan membengkak tiap siswa bertambah</small>
+                        </div>
+                    </div>
+                </div>
+                <div class="anjana-compare-cell is-anjana">
+                    <span class="anjana-compare-mob-label">Anjana Sekolah</span>
+                    <div style="display:flex; gap:10px; align-items:flex-start;">
+                        <span class="anjana-cmp-ico is-win"><i class="fas fa-check"></i></span>
+                        <div class="anjana-cmp-txt">
+                            <span class="anjana-cmp-price-win">Flat Rp 50.000 / bln</span>
+                            <small>Satu sekolah hingga 500 siswa</small>
+                        </div>
+                    </div>
+                </div>
             </div>
 
             <div class="anjana-compare-row">
                 <div class="anjana-compare-cell is-aspect">Migrasi Data Awal</div>
-                <div class="anjana-compare-cell"><span class="anjana-compare-mob-label">Cara Lama (Excel + WA)</span>Ketik ulang manual berminggu-minggu</div>
-                <div class="anjana-compare-cell"><span class="anjana-compare-mob-label">SaaS Per-Siswa</span>Tunggu tim vendor / format kaku</div>
-                <div class="anjana-compare-cell is-anjana"><span class="anjana-compare-mob-label">Anjana Sekolah</span>Import Excel mandiri + auto NIS &amp; NIP</div>
+                <div class="anjana-compare-cell">
+                    <span class="anjana-compare-mob-label">Cara Lama (Excel + WA)</span>
+                    <div style="display:flex; gap:10px; align-items:flex-start;">
+                        <span class="anjana-cmp-ico is-bad"><i class="fas fa-times"></i></span>
+                        <div class="anjana-cmp-txt">
+                            <strong>Ketik Ulang Manual</strong>
+                            <small>Habis berminggu-minggu salin data</small>
+                        </div>
+                    </div>
+                </div>
+                <div class="anjana-compare-cell">
+                    <span class="anjana-compare-mob-label">SaaS Per-Siswa</span>
+                    <div style="display:flex; gap:10px; align-items:flex-start;">
+                        <span class="anjana-cmp-ico is-warn"><i class="fas fa-exclamation"></i></span>
+                        <div class="anjana-cmp-txt">
+                            <strong>Menunggu Tim Vendor</strong>
+                            <small>Format kaku, revisi baris sulit</small>
+                        </div>
+                    </div>
+                </div>
+                <div class="anjana-compare-cell is-anjana">
+                    <span class="anjana-compare-mob-label">Anjana Sekolah</span>
+                    <div style="display:flex; gap:10px; align-items:flex-start;">
+                        <span class="anjana-cmp-ico is-win"><i class="fas fa-check"></i></span>
+                        <div class="anjana-cmp-txt">
+                            <strong>Import Excel 5 Menit</strong>
+                            <small>Auto NIS/NIP + ekspor baris gagal</small>
+                        </div>
+                    </div>
+                </div>
             </div>
 
             <div class="anjana-compare-row">
                 <div class="anjana-compare-cell is-aspect">Absensi, Izin &amp; Kartu Ujian</div>
-                <div class="anjana-compare-cell"><span class="anjana-compare-mob-label">Cara Lama (Excel + WA)</span>Buku absen kertas atau mesin mahal</div>
-                <div class="anjana-compare-cell"><span class="anjana-compare-mob-label">SaaS Per-Siswa</span>Wajib beli mesin fingerprint / kartu khusus</div>
-                <div class="anjana-compare-cell is-anjana"><span class="anjana-compare-mob-label">Anjana Sekolah</span>Scan QR HP + Izin Online &amp; Kartu Ujian</div>
+                <div class="anjana-compare-cell">
+                    <span class="anjana-compare-mob-label">Cara Lama (Excel + WA)</span>
+                    <div style="display:flex; gap:10px; align-items:flex-start;">
+                        <span class="anjana-cmp-ico is-bad"><i class="fas fa-times"></i></span>
+                        <div class="anjana-cmp-txt">
+                            <strong>Buku Absen Kertas</strong>
+                            <small>Rekap akhir bulan harus hitung ulang</small>
+                        </div>
+                    </div>
+                </div>
+                <div class="anjana-compare-cell">
+                    <span class="anjana-compare-mob-label">SaaS Per-Siswa</span>
+                    <div style="display:flex; gap:10px; align-items:flex-start;">
+                        <span class="anjana-cmp-ico is-warn"><i class="fas fa-exclamation"></i></span>
+                        <div class="anjana-cmp-txt">
+                            <strong>Wajib Mesin Fingerprint</strong>
+                            <small>Biaya beli alat &amp; kartu RFID khusus</small>
+                        </div>
+                    </div>
+                </div>
+                <div class="anjana-compare-cell is-anjana">
+                    <span class="anjana-compare-mob-label">Anjana Sekolah</span>
+                    <div style="display:flex; gap:10px; align-items:flex-start;">
+                        <span class="anjana-cmp-ico is-win"><i class="fas fa-check"></i></span>
+                        <div class="anjana-cmp-txt">
+                            <strong>Scan QR HP &amp; Izin Online</strong>
+                            <small>Tanpa mesin + Kartu Ujian cek SPP</small>
+                        </div>
+                    </div>
+                </div>
             </div>
 
             <div class="anjana-compare-row">
                 <div class="anjana-compare-cell is-aspect">Keuangan SPP, Gaji &amp; PPDB</div>
-                <div class="anjana-compare-cell"><span class="anjana-compare-mob-label">Cara Lama (Excel + WA)</span>Rekap manual &amp; chat orang tua satu-satu</div>
-                <div class="anjana-compare-cell"><span class="anjana-compare-mob-label">SaaS Per-Siswa</span>Potongan biaya per transaksi payment</div>
-                <div class="anjana-compare-cell is-anjana"><span class="anjana-compare-mob-label">Anjana Sekolah</span>Kuitansi, Slip Gaji A4, Tagih WA &amp; QRIS 0% fee</div>
+                <div class="anjana-compare-cell">
+                    <span class="anjana-compare-mob-label">Cara Lama (Excel + WA)</span>
+                    <div style="display:flex; gap:10px; align-items:flex-start;">
+                        <span class="anjana-cmp-ico is-bad"><i class="fas fa-times"></i></span>
+                        <div class="anjana-cmp-txt">
+                            <strong>Rekap &amp; Chat Satu-Satu</strong>
+                            <small>Rawan selisih mutasi &amp; struk hilang</small>
+                        </div>
+                    </div>
+                </div>
+                <div class="anjana-compare-cell">
+                    <span class="anjana-compare-mob-label">SaaS Per-Siswa</span>
+                    <div style="display:flex; gap:10px; align-items:flex-start;">
+                        <span class="anjana-cmp-ico is-warn"><i class="fas fa-exclamation"></i></span>
+                        <div class="anjana-cmp-txt">
+                            <strong>Kena Fee per Transaksi</strong>
+                            <small>Potongan payment gateway membebani</small>
+                        </div>
+                    </div>
+                </div>
+                <div class="anjana-compare-cell is-anjana">
+                    <span class="anjana-compare-mob-label">Anjana Sekolah</span>
+                    <div style="display:flex; gap:10px; align-items:flex-start;">
+                        <span class="anjana-cmp-ico is-win"><i class="fas fa-check"></i></span>
+                        <div class="anjana-cmp-txt">
+                            <strong>QRIS 0% Fee + Tagih WA</strong>
+                            <small>Kuitansi, Slip Gaji A4 &amp; Arus Kas</small>
+                        </div>
+                    </div>
+                </div>
             </div>
 
             <div class="anjana-compare-row">
                 <div class="anjana-compare-cell is-aspect">Rapor, BK &amp; Akses Wali</div>
-                <div class="anjana-compare-cell"><span class="anjana-compare-mob-label">Cara Lama (Excel + WA)</span>Copy-paste deskripsi &amp; info tercecer di grup</div>
-                <div class="anjana-compare-cell"><span class="anjana-compare-mob-label">SaaS Per-Siswa</span>Wajib install aplikasi berat di Play Store</div>
-                <div class="anjana-compare-cell is-anjana"><span class="anjana-compare-mob-label">Anjana Sekolah</span>Rapor Massal A4, Leger, Portal BK &amp; PWA 8 Role</div>
+                <div class="anjana-compare-cell">
+                    <span class="anjana-compare-mob-label">Cara Lama (Excel + WA)</span>
+                    <div style="display:flex; gap:10px; align-items:flex-start;">
+                        <span class="anjana-cmp-ico is-bad"><i class="fas fa-times"></i></span>
+                        <div class="anjana-cmp-txt">
+                            <strong>Copy-Paste Word &amp; WA</strong>
+                            <small>Deskripsi nilai &amp; info tercecer di grup</small>
+                        </div>
+                    </div>
+                </div>
+                <div class="anjana-compare-cell">
+                    <span class="anjana-compare-mob-label">SaaS Per-Siswa</span>
+                    <div style="display:flex; gap:10px; align-items:flex-start;">
+                        <span class="anjana-cmp-ico is-warn"><i class="fas fa-exclamation"></i></span>
+                        <div class="anjana-cmp-txt">
+                            <strong>Wajib Install App Berat</strong>
+                            <small>Banyak orang tua gagal login/unduh</small>
+                        </div>
+                    </div>
+                </div>
+                <div class="anjana-compare-cell is-anjana">
+                    <span class="anjana-compare-mob-label">Anjana Sekolah</span>
+                    <div style="display:flex; gap:10px; align-items:flex-start;">
+                        <span class="anjana-cmp-ico is-win"><i class="fas fa-check"></i></span>
+                        <div class="anjana-cmp-txt">
+                            <strong>Rapor Massal &amp; Portal BK</strong>
+                            <small>Leger + PWA 8 Role tanpa install berat</small>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="anjana-compare-row is-foot">
+                <div class="anjana-compare-cell is-aspect" style="font-size:12.5px; color:#475569;">Kesimpulan Yayasan</div>
+                <div class="anjana-compare-cell" style="color:#94a3b8; font-size:12.5px;">Habis waktu operasional</div>
+                <div class="anjana-compare-cell" style="color:#94a3b8; font-size:12.5px;">Biaya rutin mahal per siswa</div>
+                <div class="anjana-compare-cell is-anjana">
+                    <a href="<?= site_url('daftar-sekolah?plan=starter') ?>" class="anjana-cmp-cta-btn">
+                        Aktifkan Trial 14 Hari Gratis <i class="fas fa-arrow-right"></i>
+                    </a>
+                    <a href="#cara-demo" style="text-align:center; font-size:12px; font-weight:700; color:#1d4ed8; text-decoration:none;">
+                        Lihat Cara Demo Sebelum Daftar &rarr;
+                    </a>
+                </div>
             </div>
         </div>
     </div>
