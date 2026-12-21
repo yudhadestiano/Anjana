@@ -381,24 +381,24 @@ $rp               = static fn ($n): string => 'Rp ' . number_format((float) $n, 
                 <span>Pendaftaran siswa baru dari HP tanpa login, atur biaya formulir per gelombang, cek kelulusan, hingga konversi otomatis menjadi NIS aktif.</span>
             </div>
             <div class="mod-item">
-                <strong>2. Tagihan SPP, QRIS 0% Fee &amp; Payroll Guru</strong>
-                <span>Rekap tunggakan real-time, kirim pengingat via klik Tagih WA, unggah bukti transfer orang tua, slip gaji guru, hingga laporan OPEX/CAPEX yayasan.</span>
+                <strong>2. Tagihan SPP, Kuitansi Resmi, QRIS 0% Fee &amp; Payroll Guru</strong>
+                <span>Rekap tunggakan real-time, kirim pengingat Tagih WA 1-klik, cetak kuitansi resmi &amp; slip gaji guru A4, hingga laporan arus kas OPEX/CAPEX.</span>
             </div>
             <div class="mod-item">
-                <strong>3. Penilaian KKTP &amp; Cetak Rapor PDF A4</strong>
-                <span>Konfigurasi bobot Formatif/Sumatif/Proyek, bantuan kalimat capaian kompetensi, penguncian periode, hingga rapor PDF A4 berlogo &amp; stempel PNG.</span>
+                <strong>3. Penilaian KKTP, Leger Kelas &amp; Cetak Rapor Massal A4</strong>
+                <span>Konfigurasi bobot Formatif/Sumatif/Proyek, Leger Nilai peringkat otomatis, kunci periode, hingga cetak rapor massal 1 kelas berstempel PNG.</span>
             </div>
             <div class="mod-item">
-                <strong>4. Absensi QR Siswa &amp; Presensi Guru GPS</strong>
-                <span>Scan QR kartu pelajar langsung lewat kamera HP petugas piket tanpa membeli mesin fingerprint mahal, serta presensi radius GPS untuk guru.</span>
+                <strong>4. Absensi QR Siswa, Kartu Ujian, Izin Online &amp; Guru GPS</strong>
+                <span>Scan QR kartu pelajar dari HP, cetak Kartu Ujian cek bebas tunggakan SPP, rekap absen bulanan, izin sakit online wali, dan presensi GPS guru.</span>
             </div>
             <div class="mod-item">
-                <strong>5. Migrasi Excel &amp; Panduan Klik Otomatis</strong>
-                <span>Impor massal data siswa &amp; guru dari file Excel lengkap dengan auto-NIS/NIP dan tutorial interaktif untuk memudahkan guru senior.</span>
+                <strong>5. Portal Khusus Guru BK, Surat TU A4 &amp; Migrasi Excel</strong>
+                <span>Portal Guru BK privat dengan radar alpa 7 hari &amp; surat panggilan A4, generator Surat Siswa Aktif/Mutasi, serta impor Excel auto-NIS/NIP.</span>
             </div>
             <div class="mod-item">
                 <strong>6. Isolasi Data &amp; Kepemilikan Data Penuh (UU PDP)</strong>
-                <span>Data terpisah per sekolah (multi-tenant), pemisahan 5 peran pengguna, serta hak ekspor backup data Excel/ZIP penuh kapan saja.</span>
+                <span>Data terpisah per sekolah (multi-tenant), pemisahan 8 peran pengguna (termasuk Kepsek/Yayasan, Guru BK &amp; Wali), serta ekspor backup penuh kapan saja.</span>
             </div>
         </div>
 

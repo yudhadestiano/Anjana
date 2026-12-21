@@ -44,12 +44,17 @@ $harga      = $sections['harga'] ?? [];
                                 <?= esc($hero['cta_secondary_text']) ?>
                             </a>
                         <?php endif; ?>
+                        <a class="btn circle btn-md wow fadeInUp" data-wow-duration="1.9s"
+                           style="background:#eef2ff; color:#1e3a8a; border:1px solid #c7d2fe; font-weight:700;"
+                           href="<?= site_url('s/default/login') ?>">
+                            <i class="fas fa-play-circle"></i> Demo 8 Role Langsung
+                        </a>
                     </div>
                     <div class="anjana-hero-trust">
                         <span><i class="fas fa-check-circle"></i> Gratis 14 hari penuh</span>
                         <span><i class="fas fa-check-circle"></i> Tanpa kartu kredit</span>
                         <span><i class="fas fa-check-circle"></i> 0% fee QRIS &amp; WA</span>
-                        <span><i class="fas fa-check-circle"></i> Impor Excel 5 menit</span>
+                        <span><i class="fas fa-check-circle"></i> 8 Peran + Portal BK Privat</span>
                     </div>
                 </div>
                 <div class="col-lg-6 thumb width-110 wow fadeInRight" data-wow-duration="1s">
@@ -579,9 +584,9 @@ $firstShowcase = $showcaseTabs[0];
                         <span class="anjana-trust-tag">Akademik Resmi</span>
                     </div>
                     <h5>Kurikulum Merdeka KKTP</h5>
-                    <p>Bobot Formatif, Sumatif, Proyek &amp; deskripsi capaian terhitung otomatis tanpa rumus manual.</p>
+                    <p>Bobot Formatif, Sumatif, Proyek, deskripsi capaian &amp; Leger Nilai terhitung otomatis tanpa rumus manual.</p>
                 </div>
-                <div class="anjana-trust-foot"><i class="fas fa-check-circle"></i> Kunci Periode &amp; Predikat</div>
+                <div class="anjana-trust-foot"><i class="fas fa-check-circle"></i> Kunci Periode &amp; Cetak Rapor Massal</div>
             </div>
 
             <div class="anjana-trust-card is-emerald">
@@ -602,10 +607,10 @@ $firstShowcase = $showcaseTabs[0];
                         <span class="anjana-trust-ico"><i class="fas fa-shield-alt"></i></span>
                         <span class="anjana-trust-tag">Privasi UU PDP</span>
                     </div>
-                    <h5>Isolasi Data Per Sekolah</h5>
-                    <p>Data setiap sekolah terpisah per tenant, aman dengan pembagian hak akses 5 peran terstruktur.</p>
+                    <h5>Isolasi Data &amp; Privasi BK</h5>
+                    <p>Data setiap sekolah terpisah per tenant dengan 8 peran akses terstruktur, termasuk Portal Guru BK privat.</p>
                 </div>
-                <div class="anjana-trust-foot"><i class="fas fa-check-circle"></i> Hak Backup Data Penuh</div>
+                <div class="anjana-trust-foot"><i class="fas fa-check-circle"></i> Sesuai UU PDP &amp; Ekspor Backup</div>
             </div>
 
             <div class="anjana-trust-card is-orange">
@@ -615,7 +620,7 @@ $firstShowcase = $showcaseTabs[0];
                         <span class="anjana-trust-tag">Siap Cetak A4</span>
                     </div>
                     <h5>Dokumen Resmi Berstempel</h5>
-                    <p>Cetak Rapor PDF A4 &amp; Kartu Pelajar QR lengkap dengan logo, watermark, TTD, dan cap sekolah.</p>
+                    <p>Cetak Rapor PDF A4, Kartu Pelajar QR, Kartu Ujian, Kuitansi SPP, Slip Gaji &amp; Surat Aktif/Mutasi berstempel sekolah.</p>
                 </div>
                 <div class="anjana-trust-foot"><i class="fas fa-check-circle"></i> Siap PDF Tanpa Edit Ulang</div>
             </div>
@@ -648,7 +653,7 @@ $firstShowcase = $showcaseTabs[0];
                 <div class="anjana-compare-cell is-aspect">Biaya Untuk 300 Siswa</div>
                 <div class="anjana-compare-cell"><span class="anjana-compare-mob-label">Cara Lama (Excel + WA)</span>Habis di ATK, cetak formulir &amp; lembur</div>
                 <div class="anjana-compare-cell"><span class="anjana-compare-mob-label">SaaS Per-Siswa</span>Rp 1.500.000 – Rp 3.000.000 / bulan</div>
-                <div class="anjana-compare-cell is-anjana"><span class="anjana-compare-mob-label">Anjana Sekolah</span>Flat Rp 50.000 / bulan per sekolah</div>
+                <div class="anjana-compare-cell is-anjana"><span class="anjana-compare-mob-label">Anjana Sekolah</span>Flat Rp 50.000 / bulan (hingga 500 siswa)</div>
             </div>
 
             <div class="anjana-compare-row">
@@ -659,24 +664,24 @@ $firstShowcase = $showcaseTabs[0];
             </div>
 
             <div class="anjana-compare-row">
-                <div class="anjana-compare-cell is-aspect">Absensi Siswa Harian</div>
+                <div class="anjana-compare-cell is-aspect">Absensi, Izin &amp; Kartu Ujian</div>
                 <div class="anjana-compare-cell"><span class="anjana-compare-mob-label">Cara Lama (Excel + WA)</span>Buku absen kertas atau mesin mahal</div>
                 <div class="anjana-compare-cell"><span class="anjana-compare-mob-label">SaaS Per-Siswa</span>Wajib beli mesin fingerprint / kartu khusus</div>
-                <div class="anjana-compare-cell is-anjana"><span class="anjana-compare-mob-label">Anjana Sekolah</span>Scan QR pakai kamera HP petugas piket</div>
+                <div class="anjana-compare-cell is-anjana"><span class="anjana-compare-mob-label">Anjana Sekolah</span>Scan QR HP + Izin Online &amp; Kartu Ujian</div>
             </div>
 
             <div class="anjana-compare-row">
-                <div class="anjana-compare-cell is-aspect">Tagihan SPP &amp; PPDB</div>
+                <div class="anjana-compare-cell is-aspect">Keuangan SPP, Gaji &amp; PPDB</div>
                 <div class="anjana-compare-cell"><span class="anjana-compare-mob-label">Cara Lama (Excel + WA)</span>Rekap manual &amp; chat orang tua satu-satu</div>
                 <div class="anjana-compare-cell"><span class="anjana-compare-mob-label">SaaS Per-Siswa</span>Potongan biaya per transaksi payment</div>
-                <div class="anjana-compare-cell is-anjana"><span class="anjana-compare-mob-label">Anjana Sekolah</span>Tagih WA 1-klik + verifikasi bukti QRIS 0% fee</div>
+                <div class="anjana-compare-cell is-anjana"><span class="anjana-compare-mob-label">Anjana Sekolah</span>Kuitansi, Slip Gaji A4, Tagih WA &amp; QRIS 0% fee</div>
             </div>
 
             <div class="anjana-compare-row">
-                <div class="anjana-compare-cell is-aspect">Rapor KKTP &amp; Akses Wali</div>
+                <div class="anjana-compare-cell is-aspect">Rapor, BK &amp; Akses Wali</div>
                 <div class="anjana-compare-cell"><span class="anjana-compare-mob-label">Cara Lama (Excel + WA)</span>Copy-paste deskripsi &amp; info tercecer di grup</div>
                 <div class="anjana-compare-cell"><span class="anjana-compare-mob-label">SaaS Per-Siswa</span>Wajib install aplikasi berat di Play Store</div>
-                <div class="anjana-compare-cell is-anjana"><span class="anjana-compare-mob-label">Anjana Sekolah</span>Rapor PDF A4 berstempel &amp; portal PWA 1 link</div>
+                <div class="anjana-compare-cell is-anjana"><span class="anjana-compare-mob-label">Anjana Sekolah</span>Rapor Massal A4, Leger, Portal BK &amp; PWA 8 Role</div>
             </div>
         </div>
     </div>
@@ -931,7 +936,7 @@ $faqList = [
     ],
     [
         'q' => 'Bagaimana keamanan data sekolah kami agar tidak bercampur dengan sekolah lain?',
-        'a' => 'Anjana menerapkan isolasi data per sekolah (tenant_id), pemisahan 5 peran akses (Admin Sekolah, Bendahara/Finance, Guru, Siswa, Panitia PPDB), serta penguncian periode nilai rapor setelah diterbitkan.',
+        'a' => 'Anjana menerapkan isolasi data per sekolah (tenant_id), pemisahan 8 peran akses terstruktur (Admin Sekolah, Kepala Sekolah/Yayasan, Bendahara/Finance, Panitia PPDB, Guru Mapel, Guru BK/Konseling privat, Wali Murid, dan Siswa), serta penguncian periode nilai rapor setelah diterbitkan.',
     ],
     [
         'q' => 'Bagaimana jika suatu saat sekolah ingin berhenti berlangganan?',
