@@ -46,8 +46,8 @@ $harga      = $sections['harga'] ?? [];
                         <?php endif; ?>
                         <a class="btn circle btn-md wow fadeInUp" data-wow-duration="1.9s"
                            style="background:#eef2ff; color:#1e3a8a; border:1px solid #c7d2fe; font-weight:700;"
-                           href="<?= site_url('s/default/login') ?>">
-                            <i class="fas fa-play-circle"></i> Demo 8 Role Langsung
+                           href="<?= is_dev_hint_allowed() ? site_url('s/default/login') : site_url('#cara-demo') ?>">
+                            <i class="fas fa-play-circle"></i> <?= is_dev_hint_allowed() ? 'Demo Langsung (Tanpa Daftar)' : 'Lihat Cara Demo 1 Menit' ?>
                         </a>
                     </div>
                     <div class="anjana-hero-trust">
@@ -546,10 +546,15 @@ $firstShowcase = $showcaseTabs[0];
                     <h4 id="anjanaShowcaseTitle"><?= esc($firstShowcase['title']) ?></h4>
                     <p id="anjanaShowcaseDesc"><?= esc($firstShowcase['desc']) ?></p>
                 </div>
-                <a href="<?= esc($firstShowcase['cta_url']) ?>" class="anjana-showcase-cta" id="anjanaShowcaseCta">
-                    <span id="anjanaShowcaseCtaText"><?= esc($firstShowcase['cta']) ?></span>
-                    <i class="fas fa-arrow-right"></i>
-                </a>
+                <div style="display:flex; flex-wrap:wrap; gap:10px; align-items:center;">
+                    <a href="<?= is_dev_hint_allowed() ? site_url('s/default/login') : site_url('s/default/ppdb') ?>" class="btn circle btn-sm" style="background:#eef2ff; color:#1e3a8a; border:1px solid #c7d2fe; font-weight:700; padding:11px 18px; text-decoration:none;">
+                        <i class="fas fa-play"></i> <?= is_dev_hint_allowed() ? 'Buka Live Demo' : 'Lihat Demo PPDB' ?>
+                    </a>
+                    <a href="<?= esc($firstShowcase['cta_url']) ?>" class="anjana-showcase-cta" id="anjanaShowcaseCta">
+                        <span id="anjanaShowcaseCtaText"><?= esc($firstShowcase['cta']) ?></span>
+                        <i class="fas fa-arrow-right"></i>
+                    </a>
+                </div>
             </div>
         </div>
     </div>
@@ -900,6 +905,83 @@ $firstShowcase = $showcaseTabs[0];
                             </div>
                         </div>
                     <?php endforeach; ?>
+                </div>
+            </div>
+        </div>
+
+        <!-- Highlight Cara Coba Demo Anjana (#cara-demo) -->
+        <?php
+        $demoTbPhone  = preg_replace('/[^0-9]/', '', (string) (($sections['topbar']['phone'] ?? '') ?: '081319246091'));
+        if (str_starts_with($demoTbPhone, '0')) {
+            $demoTbPhone = '62' . substr($demoTbPhone, 1);
+        }
+        $demoWaLink = 'https://wa.me/' . ($demoTbPhone !== '' ? $demoTbPhone : '6281319246091') . '?text=' . rawurlencode('Halo Tim Anjana, kami ingin menjadwalkan Live Demo aplikasi Anjana untuk sekolah/yayasan kami.');
+        ?>
+        <div id="cara-demo" style="margin-top:34px; background:linear-gradient(135deg,#0f172a 0%,#19377D 65%,#1e40af 100%); color:#ffffff; border-radius:20px; padding:28px 26px; box-shadow:0 18px 40px rgba(15,23,42,0.16); text-align:left;">
+            <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:flex-start; gap:18px; margin-bottom:20px;">
+                <div style="max-width:650px;">
+                    <span style="display:inline-flex; align-items:center; gap:6px; background:rgba(254,85,31,0.18); color:#fdba74; border:1px solid rgba(254,85,31,0.4); border-radius:999px; padding:4px 12px; font-size:11.5px; font-weight:700; letter-spacing:0.4px; margin-bottom:10px;">
+                        <i class="fas fa-play-circle"></i> INGIN DEMO SEBELUM BERLANGGANAN?
+                    </span>
+                    <h3 style="margin:0 0 6px; color:#ffffff; font-size:22px; font-weight:800; line-height:1.3;">
+                        3 Cara Tercepat Mencoba Demo Aplikasi Anjana
+                    </h3>
+                    <p style="margin:0; color:#dbeafe; font-size:14px; line-height:1.55;">
+                        Tidak perlu menunggu tim sales membalas lama. Sekolah Anda bisa langsung mencoba alur nyata PPDB, Presensi QR, Rapor KKTP A4, SPP, hingga Portal Guru BK sekarang juga:
+                    </p>
+                </div>
+                <div style="display:flex; flex-wrap:wrap; gap:10px;">
+                    <?php if (is_dev_hint_allowed()): ?>
+                        <a href="<?= site_url('s/default/login') ?>" class="btn circle btn-md btn-theme orange effect" style="font-weight:700;">
+                            <i class="fas fa-sign-in-alt"></i> Masuk Demo 1-Klik
+                        </a>
+                    <?php else: ?>
+                        <a href="<?= site_url('daftar-sekolah?plan=starter') ?>" class="btn circle btn-md btn-theme orange effect" style="font-weight:700;">
+                            <i class="fas fa-rocket"></i> Mulai Trial + Data Simulasi
+                        </a>
+                    <?php endif; ?>
+                    <a href="<?= site_url('s/default/ppdb') ?>" target="_blank" class="btn circle btn-md" style="background:rgba(255,255,255,0.14); color:#ffffff; border:1px solid rgba(255,255,255,0.3); font-weight:700;">
+                        <i class="fas fa-user-plus"></i> Lihat Demo PPDB
+                    </a>
+                </div>
+            </div>
+
+            <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(230px, 1fr)); gap:14px;">
+                <div style="background:rgba(255,255,255,0.08); border:1px solid rgba(255,255,255,0.16); border-radius:14px; padding:16px;">
+                    <div style="font-size:12px; font-weight:800; color:#93c5fd; margin-bottom:4px;">CARANYA 01 &bull; 1 MENIT JADI</div>
+                    <div style="font-size:15.5px; font-weight:700; color:#ffffff; margin-bottom:6px;">Daftar Trial 14 Hari + 1-Klik Muat Data Simulasi</div>
+                    <p style="margin:0 0 10px; font-size:13px; color:#e2e8f0; line-height:1.5;">
+                        Buat portal sekolah gratis 14 hari, lalu tekan tombol <strong>&ldquo;Muat Data Simulasi&rdquo;</strong> di dashboard untuk langsung uji 50 siswa, nilai, tagihan SPP, dan cetak rapor A4 (bisa dihapus 1 klik kapan saja).
+                    </p>
+                    <a href="<?= site_url('daftar-sekolah?plan=starter') ?>" style="color:#fdba74; font-size:13px; font-weight:700; text-decoration:none;">
+                        Coba Cara 01 Sekarang &rarr;
+                    </a>
+                </div>
+
+                <div style="background:rgba(255,255,255,0.08); border:1px solid rgba(255,255,255,0.16); border-radius:14px; padding:16px;">
+                    <div style="font-size:12px; font-weight:800; color:#93c5fd; margin-bottom:4px;">CARANYA 02 &bull; TANPA DAFTAR</div>
+                    <div style="font-size:15.5px; font-weight:700; color:#ffffff; margin-bottom:6px;">
+                        <?= is_dev_hint_allowed() ? 'Demo Instan 8 Role Siap Klik' : 'Cek Demo Portal PPDB Publik' ?>
+                    </div>
+                    <p style="margin:0 0 10px; font-size:13px; color:#e2e8f0; line-height:1.5;">
+                        <?= is_dev_hint_allowed()
+                            ? 'Masuk langsung tanpa registrasi sebagai Admin, Finance, Guru Mapel, Guru BK, Panitia PPDB, atau Siswa/Wali dari sekolah simulasi.'
+                            : 'Uji langsung pengalaman calon siswa/orang tua saat mendaftar di Portal PPDB online tanpa login serta lihat Proposal Penawaran Yayasan PDF A4.' ?>
+                    </p>
+                    <a href="<?= is_dev_hint_allowed() ? site_url('s/default/login') : site_url('s/default/ppdb') ?>" style="color:#fdba74; font-size:13px; font-weight:700; text-decoration:none;">
+                        <?= is_dev_hint_allowed() ? 'Buka Login Demo 1-Klik' : 'Buka Demo Portal PPDB' ?> &rarr;
+                    </a>
+                </div>
+
+                <div style="background:rgba(255,255,255,0.08); border:1px solid rgba(255,255,255,0.16); border-radius:14px; padding:16px;">
+                    <div style="font-size:12px; font-weight:800; color:#93c5fd; margin-bottom:4px;">CARANYA 03 &bull; DIPANDU TIM</div>
+                    <div style="font-size:15.5px; font-weight:700; color:#ffffff; margin-bottom:6px;">Minta Demo Live 15 Menit via WhatsApp</div>
+                    <p style="margin:0 0 10px; font-size:13px; color:#e2e8f0; line-height:1.5;">
+                        Ingin tim kami mendemokan langsung di hadapan Kepala Sekolah/Yayasan atau bantu cek format Excel sekolah? Chat WhatsApp sekarang untuk jadwal demo gratis.
+                    </p>
+                    <a href="<?= esc($demoWaLink) ?>" target="_blank" rel="noopener noreferrer" style="color:#86efac; font-size:13px; font-weight:700; text-decoration:none;">
+                        Jadwalkan Demo via WhatsApp &rarr;
+                    </a>
                 </div>
             </div>
         </div>
