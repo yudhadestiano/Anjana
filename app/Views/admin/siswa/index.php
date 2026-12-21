@@ -117,6 +117,9 @@ $statusBadge = static function (string $s): string {
                                     <a href="<?= site_url('admin/siswa/edit/' . $sid) ?>" class="btn btn-primary btn-sm" style="padding:5px 9px; font-size:12px; line-height:1.2; white-space:nowrap;" title="Detail Biodata & Foto">
                                         Biodata
                                     </a>
+                                    <a href="<?= site_url('admin/siswa/' . $sid . '/surat?jenis=aktif') ?>" target="_blank" class="btn btn-secondary btn-sm" style="padding:5px 9px; font-size:12px; line-height:1.2; white-space:nowrap;" title="Surat Keterangan Aktif / Pindah A4">
+                                        Surat
+                                    </a>
                                     <button
                                         type="button"
                                         class="btn btn-secondary btn-sm js-edit-siswa"

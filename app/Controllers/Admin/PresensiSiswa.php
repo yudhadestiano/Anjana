@@ -35,6 +35,7 @@ class PresensiSiswa extends BaseAdminController
             'saveUrl'           => site_url('admin/presensi-siswa/simpan'),
             'scanUrl'           => site_url('admin/presensi-siswa/scan'),
             'kartuUrl'          => site_url('admin/presensi-siswa/kartu?kelas_id=' . $selectedKelasId),
+            'rekapUrl'          => site_url('admin/presensi-siswa/rekap-bulanan?kelas_id=' . $selectedKelasId . '&bulan=' . substr($tanggal, 0, 7)),
             'izinQueue'         => StudentLeaveService::getPendingAndRecentForSchool($this->db, $this->schoolId, 25),
             'izinReviewBaseUrl' => site_url('admin/presensi-siswa/izin'),
         ]);
@@ -129,5 +130,54 @@ class PresensiSiswa extends BaseAdminController
             'kelasId'    => $kelasId,
             'students'   => $students,
         ]);
+    }
+
+    public function rekapBulanan()
+    {
+        $tahunAktif = $this->getActiveTahunAjaran();
+        $taId       = $tahunAktif ? (int) $tahunAktif['id'] : 0;
+        $kelasList  = $taId > 0
+            ? $this->db->table('kelas')->where('school_id', $this->schoolId)->where('tahun_ajaran_id', $taId)->orderBy('nama_kelas', 'ASC')->get()->getResultArray()
+            : [];
+        $selectedKelasId = (int) ($this->request->getGet('kelas_id') ?? ($kelasList[0]['id'] ?? 0));
+        $bulanRaw        = trim((string) ($this->request->getGet('bulan') ?? date('Y-m')));
+        $bulan           = preg_match('/^\d{4}-\d{2}$/', $bulanRaw) === 1 ? $bulanRaw : date('Y-m');
+
+        $matrix = StudentAttendanceService::getMonthlyClassMatrix($this->db, $this->schoolId, $taId, $selectedKelasId, $bulan);
+
+        return view('presensi_siswa/rekap_bulanan', [
+            'title'           => 'Rekap Kehadiran Siswa Bulanan',
+            'activeMenu'      => 'presensi-siswa',
+            'tahunAktif'      => $tahunAktif,
+            'kelasList'       => $kelasList,
+            'selectedKelasId' => $selectedKelasId,
+            'bulan'           => $matrix['month'],
+            'matrix'          => $matrix,
+            'filterUrl'       => site_url('admin/presensi-siswa/rekap-bulanan'),
+            'exportUrl'       => site_url('admin/presensi-siswa/rekap-bulanan/export'),
+            'backUrl'         => site_url('admin/presensi-siswa?kelas_id=' . $selectedKelasId),
+        ]);
+    }
+
+    public function exportRekapBulananCsv()
+    {
+        $tahunAktif = $this->getActiveTahunAjaran();
+        $taId       = $tahunAktif ? (int) $tahunAktif['id'] : 0;
+        $kelasId    = (int) ($this->request->getGet('kelas_id') ?? 0);
+        $bulanRaw   = trim((string) ($this->request->getGet('bulan') ?? date('Y-m')));
+        $bulan      = preg_match('/^\d{4}-\d{2}$/', $bulanRaw) === 1 ? $bulanRaw : date('Y-m');
+
+        $matrix = StudentAttendanceService::getMonthlyClassMatrix($this->db, $this->schoolId, $taId, $kelasId, $bulan);
+        if (! $matrix['kelas']) {
+            return redirect()->to(site_url('admin/presensi-siswa/rekap-bulanan'))->with('error', 'Data kelas tidak ditemukan.');
+        }
+
+        $safeKelas = preg_replace('/[^a-zA-Z0-9_-]/', '_', (string) $matrix['kelas']['nama_kelas']);
+        $csv       = StudentAttendanceService::buildMonthlyMatrixCsv($matrix);
+
+        return $this->response
+            ->setHeader('Content-Type', 'text/csv; charset=UTF-8')
+            ->setHeader('Content-Disposition', 'attachment; filename="absensi_' . $safeKelas . '_' . $matrix['month'] . '.csv"')
+            ->setBody($csv);
     }
 }

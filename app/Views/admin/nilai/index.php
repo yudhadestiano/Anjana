@@ -110,6 +110,7 @@ $schoolKkm = (int) ($schoolConfig['kkm'] ?? 75);
             <?php endif; ?>
         </form>
         <div class="toolbar">
+            <a href="<?= site_url('admin/nilai/leger?tahun_ajaran_id=' . (int) $selectedTa . ($kelasId > 0 ? '&kelas_id=' . (int) $kelasId : '')) ?>" class="btn btn-secondary">Leger &amp; Cetak Rapor Kelas</a>
             <button type="button" class="btn btn-primary" data-open-modal="modalKonfigurasiBobot">Konfigurasi Bobot &amp; KKTP</button>
             <a href="<?= site_url('admin/nilai/sikap-absensi?tahun_ajaran_id=' . (int) $selectedTa) ?>" class="btn btn-secondary">Sikap, Absensi &amp; Ekskul</a>
             <a href="<?= site_url('admin/pengajaran') ?>" class="btn btn-secondary">Atur Guru Pengampu</a>

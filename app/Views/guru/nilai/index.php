@@ -277,6 +277,9 @@ $rataKelas = $dinilaiCount > 0 ? round($sumNilai / $dinilaiCount, 1) : null;
 
         <div class="toolbar" style="gap:8px; flex-wrap:wrap;">
             <?php if ($waliKelasCount > 0): ?>
+                <a href="<?= site_url('guru/nilai/leger?tahun_ajaran_id=' . (int) $selectedTa) ?>" class="btn btn-secondary btn-sm">
+                    Leger &amp; Cetak Rapor Kelas
+                </a>
                 <a href="<?= site_url('guru/nilai/wali-kelas?tahun_ajaran_id=' . (int) $selectedTa) ?>" class="btn btn-secondary btn-sm">
                     Rekap Wali Kelas
                 </a>

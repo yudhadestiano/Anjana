@@ -136,6 +136,7 @@ $routes->group('admin', ['filter' => 'role:admin'], static function (RouteCollec
     $routes->post('siswa/toggle-status/(:num)', 'Admin\Siswa::toggleStatus/$1');
     $routes->post('siswa/akun/(:num)', 'Admin\Siswa::manageAccount/$1');
     $routes->post('siswa/akun-wali/(:num)', 'Admin\Siswa::manageWaliAccount/$1');
+    $routes->get('siswa/(:num)/surat', 'Admin\Siswa::cetakSurat/$1');
 
     // Akademik: Penugasan Guru Mapel & Rekap Nilai
     $routes->get('pengajaran', 'Admin\Pengajaran::index');
@@ -155,6 +156,9 @@ $routes->group('admin', ['filter' => 'role:admin'], static function (RouteCollec
     $routes->get('nilai/siswa/(:num)', 'Admin\Nilai::detail/$1');
     $routes->post('nilai/siswa/(:num)/recap', 'Admin\Nilai::saveSiswaRecap/$1');
     $routes->get('nilai/siswa/(:num)/cetak', 'Admin\Nilai::cetak/$1');
+    $routes->get('nilai/leger', 'Admin\Nilai::leger');
+    $routes->get('nilai/leger/export', 'Admin\Nilai::exportLegerCsv');
+    $routes->get('nilai/cetak-kelas', 'Admin\Nilai::cetakKelas');
 
     // Presensi Siswa (Harian & Scan QR) + Pengumuman Sekolah
     $routes->get('presensi-siswa', 'Admin\PresensiSiswa::index');
@@ -162,6 +166,8 @@ $routes->group('admin', ['filter' => 'role:admin'], static function (RouteCollec
     $routes->post('presensi-siswa/scan', 'Admin\PresensiSiswa::scan');
     $routes->post('presensi-siswa/izin/(:num)', 'Admin\PresensiSiswa::reviewLeave/$1');
     $routes->get('presensi-siswa/kartu', 'Admin\PresensiSiswa::kartu');
+    $routes->get('presensi-siswa/rekap-bulanan', 'Admin\PresensiSiswa::rekapBulanan');
+    $routes->get('presensi-siswa/rekap-bulanan/export', 'Admin\PresensiSiswa::exportRekapBulananCsv');
     $routes->get('pengumuman', 'Admin\Pengumuman::index');
     $routes->post('pengumuman/store', 'Admin\Pengumuman::store');
     $routes->post('pengumuman/toggle/(:num)', 'Admin\Pengumuman::toggle/$1');
@@ -209,6 +215,9 @@ $routes->group('finance', ['filter' => 'role:finance'], static function (RouteCo
     $routes->post('pembayaran/diskon/(:num)', 'Finance\Pembayaran::applyDiskon/$1');
     $routes->post('pembayaran/diskon/batal/(:num)', 'Finance\Pembayaran::batalDiskon/$1');
     $routes->post('pembayaran/tagihan/batal/(:num)', 'Finance\Pembayaran::batalTagihan/$1');
+    $routes->get('pembayaran/kuitansi/(:num)', 'Finance\Pembayaran::cetakKuitansi/$1');
+    $routes->get('pembayaran/tunggakan', 'Finance\Pembayaran::tunggakan');
+    $routes->get('pembayaran/surat-tagihan/(:num)', 'Finance\Pembayaran::suratTagihan/$1');
 
     // Gaji Guru
     $routes->get('gaji', 'Finance\Gaji::index');
@@ -237,6 +246,9 @@ $routes->group('guru', ['filter' => 'role:guru'], static function (RouteCollecti
     $routes->get('nilai/wali-kelas', 'Guru\Nilai::waliKelas');
     $routes->post('nilai/wali-kelas/simpan', 'Guru\Nilai::saveWaliKelas');
     $routes->get('nilai/cetak/(:num)', 'Guru\Nilai::cetakSiswa/$1');
+    $routes->get('nilai/leger', 'Guru\Nilai::leger');
+    $routes->get('nilai/leger/export', 'Guru\Nilai::exportLegerCsv');
+    $routes->get('nilai/cetak-kelas', 'Guru\Nilai::cetakKelas');
     $routes->get('presensi', 'Guru\Presensi::index');
     $routes->post('presensi/clock', 'Guru\Presensi::clock');
     $routes->post('presensi/izin', 'Guru\Presensi::requestLeave');
@@ -247,6 +259,8 @@ $routes->group('guru', ['filter' => 'role:guru'], static function (RouteCollecti
     $routes->post('presensi-siswa/simpan', 'Guru\PresensiSiswa::simpan');
     $routes->post('presensi-siswa/scan', 'Guru\PresensiSiswa::scan');
     $routes->post('presensi-siswa/izin/(:num)', 'Guru\PresensiSiswa::reviewLeave/$1');
+    $routes->get('presensi-siswa/rekap-bulanan', 'Guru\PresensiSiswa::rekapBulanan');
+    $routes->get('presensi-siswa/rekap-bulanan/export', 'Guru\PresensiSiswa::exportRekapBulananCsv');
 });
 
 // Portal Guru BK / Konseling (Role: guru_bk — Privasi BK terpisah dari Guru Mapel)
@@ -287,6 +301,7 @@ $routes->group('wali', ['filter' => 'role:wali_murid'], static function (RouteCo
     $routes->post('pembayaran/upload-bukti', 'Wali\Dashboard::uploadBukti');
     $routes->post('izin/ajukan', 'Wali\Dashboard::submitIzin');
     $routes->get('rapor/cetak/(:num)', 'Wali\Dashboard::cetakRapor/$1');
+    $routes->get('kuitansi/(:num)', 'Wali\Dashboard::cetakKuitansi/$1');
 });
 
 // Siswa Routes (Role: siswa)
@@ -295,6 +310,7 @@ $routes->group('siswa', ['filter' => 'role:siswa'], static function (RouteCollec
     $routes->get('jadwal', 'Siswa\Jadwal::index');
     $routes->get('pembayaran', 'Siswa\Pembayaran::index');
     $routes->post('pembayaran/upload-bukti', 'Siswa\Pembayaran::uploadBukti');
+    $routes->get('pembayaran/kuitansi/(:num)', 'Siswa\Pembayaran::cetakKuitansi/$1');
     $routes->post('izin/ajukan', 'Siswa\Dashboard::submitIzin');
     $routes->get('nilai', 'Siswa\Nilai::index');
     $routes->get('nilai/cetak', 'Siswa\Nilai::cetak');

@@ -308,6 +308,12 @@ $payStatusPill = $tagihanRows === []
 <div class="siswa-top-bar">
     <a href="<?= site_url('admin/siswa') ?>" class="btn btn-secondary">&larr; Kembali ke Daftar Siswa</a>
     <div style="display:flex; gap:8px; flex-wrap:wrap;">
+        <a href="<?= site_url('admin/siswa/' . (int) $siswa['id'] . '/surat?jenis=aktif') ?>" target="_blank" class="btn btn-secondary">
+            <i class="uil uil-file-alt"></i> Surat Siswa Aktif
+        </a>
+        <a href="<?= site_url('admin/siswa/' . (int) $siswa['id'] . '/surat?jenis=pindah') ?>" target="_blank" class="btn btn-secondary">
+            <i class="uil uil-exchange-alt"></i> Surat Mutasi/Pindah
+        </a>
         <button type="button" class="btn btn-secondary" data-switch-tab="pembayaran">
             <i class="uil uil-wallet"></i> Tagihan &amp; Pembayaran
         </button>

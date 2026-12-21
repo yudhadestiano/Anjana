@@ -154,6 +154,9 @@ $verifBadge = static function (string $s): array {
                                 <?php if ($firstTid > 0): ?>
                                     <a href="<?= site_url('finance/pembayaran/detail/' . $firstTid) ?>" class="btn btn-secondary btn-sm">Detail</a>
                                 <?php endif; ?>
+                                <?php if ($row['status_verifikasi'] === 'verified'): ?>
+                                    <a href="<?= site_url('finance/pembayaran/kuitansi/' . $pid) ?>" target="_blank" class="btn btn-outline-primary btn-sm">Kuitansi</a>
+                                <?php endif; ?>
                             </td>
                         </tr>
                     <?php endforeach; ?>

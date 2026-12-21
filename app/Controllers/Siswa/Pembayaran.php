@@ -100,4 +100,29 @@ class Pembayaran extends BaseController
         return redirect()->to(site_url('siswa/pembayaran'))
             ->with($res['ok'] ? 'success' : 'error', $res['message']);
     }
+
+    public function cetakKuitansi(int $penerimaanId)
+    {
+        $db       = \Config\Database::connect();
+        $userId   = (int) session()->get('user_id');
+        $schoolId = $this->currentSchoolId();
+
+        $siswa = $db->table('siswa')->where('user_id', $userId)->where('school_id', $schoolId)->get()->getRowArray();
+        if (! $siswa) {
+            return redirect()->to(site_url('siswa/pembayaran'))->with('error', 'Profil siswa tidak ditemukan.');
+        }
+
+        $payload = (new \App\Libraries\FinanceBillingService($db))->getReceiptPayload($schoolId, $penerimaanId);
+        if (! $payload || (int) $payload['penerimaan']['siswa_id'] !== (int) $siswa['id'] || ($payload['penerimaan']['status_verifikasi'] ?? '') !== 'verified') {
+            return redirect()->to(site_url('siswa/pembayaran'))->with('error', 'Kuitansi tidak ditemukan atau belum terverifikasi.');
+        }
+
+        return view('finance/pembayaran/kuitansi_cetak', [
+            'title'   => 'Kuitansi ' . ($payload['penerimaan']['kode_kuitansi'] ?? ''),
+            'profil'  => profil_sekolah(),
+            'capUrl'  => sekolah_cap_url(),
+            'receipt' => $payload,
+            'backUrl' => site_url('siswa/pembayaran'),
+        ]);
+    }
 }

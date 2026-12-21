@@ -976,4 +976,49 @@ class Siswa extends BaseAdminController
 
         return $builder;
     }
+
+    public function cetakSurat(int $id)
+    {
+        $siswa = $this->findOwned('siswa', $id);
+        if (! $siswa) {
+            return redirect()->to(site_url('admin/siswa'))->with('error', 'Data siswa tidak ditemukan.');
+        }
+
+        $jenisRaw = strtolower(trim((string) ($this->request->getGet('jenis') ?? 'aktif')));
+        $jenis    = in_array($jenisRaw, ['aktif', 'pindah'], true) ? $jenisRaw : 'aktif';
+
+        $tahunAktif = $this->getActiveTahunAjaran();
+        $kelasRow   = $this->db->table('penempatan_kelas pk')
+            ->select('k.nama_kelas')
+            ->join('kelas k', 'k.id = pk.kelas_id AND k.school_id = pk.school_id', 'inner')
+            ->join('tahun_ajaran ta', 'ta.id = pk.tahun_ajaran_id AND ta.school_id = pk.school_id', 'inner')
+            ->where('pk.school_id', $this->schoolId)
+            ->where('pk.siswa_id', $id)
+            ->orderBy('ta.is_aktif', 'DESC')
+            ->orderBy('ta.id', 'DESC')
+            ->limit(1)
+            ->get()
+            ->getRowArray();
+
+        $tglRaw    = trim((string) ($this->request->getGet('tanggal') ?? date('Y-m-d')));
+        $tanggal   = preg_match('/^\d{4}-\d{2}-\d{2}$/', $tglRaw) === 1 ? $tglRaw : date('Y-m-d');
+        $defaultNo = str_pad((string) $id, 3, '0', STR_PAD_LEFT) . ($jenis === 'pindah' ? '/SKP-TU/' : '/SKA-TU/') . date('m/Y');
+        $nomor     = trim((string) ($this->request->getGet('nomor') ?? '')) ?: $defaultNo;
+
+        return view('admin/siswa/surat_cetak', [
+            'title'         => ($jenis === 'pindah' ? 'Surat Keterangan Pindah / Mutasi' : 'Surat Keterangan Siswa Aktif') . ' — ' . ($siswa['nama'] ?? ''),
+            'profil'        => profil_sekolah(true),
+            'capUrl'        => sekolah_cap_url(),
+            'siswa'         => $siswa,
+            'namaKelas'     => $kelasRow['nama_kelas'] ?? '-',
+            'tahunAktif'    => $tahunAktif,
+            'jenis'         => $jenis,
+            'nomorSurat'    => $nomor,
+            'tanggal'       => $tanggal,
+            'keperluan'     => trim((string) ($this->request->getGet('keperluan') ?? 'persyaratan administrasi / beasiswa / perlombaan pelajar')),
+            'tujuanSekolah' => trim((string) ($this->request->getGet('tujuan_sekolah') ?? '')),
+            'alasanPindah'  => trim((string) ($this->request->getGet('alasan_pindah') ?? 'mengikuti kepindahan domisili orang tua/wali')),
+            'backUrl'       => site_url('admin/siswa'),
+        ]);
+    }
 }

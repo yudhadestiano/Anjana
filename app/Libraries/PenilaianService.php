@@ -1133,4 +1133,297 @@ class PenilaianService
 
         return $catatan !== '' ? $catatan : '-';
     }
+
+    /**
+     * Leger Nilai 1 Kelas: matriks Siswa × Mata Pelajaran + total, rata-rata, peringkat & rekap absensi.
+     *
+     * @return array{
+     *     kelas: array<string, mixed>|null,
+     *     tahun_ajaran: array<string, mixed>|null,
+     *     subjects: list<array<string, mixed>>,
+     *     students: list<array<string, mixed>>,
+     *     class_avg: ?float,
+     *     tuntas_pct: ?float
+     * }
+     */
+    public function getClassLedger(int $schoolId, int $taId, int $kelasId): array
+    {
+        if ($taId <= 0 || $kelasId <= 0) {
+            return ['kelas' => null, 'tahun_ajaran' => null, 'subjects' => [], 'students' => [], 'class_avg' => null, 'tuntas_pct' => null];
+        }
+
+        $kelas = $this->db->table('kelas k')
+            ->select('k.*, g.nama as wali_kelas, g.nip as wali_nip')
+            ->join('guru g', 'g.id = k.wali_kelas_guru_id AND g.school_id = k.school_id', 'left')
+            ->where('k.id', $kelasId)
+            ->where('k.school_id', $schoolId)
+            ->where('k.tahun_ajaran_id', $taId)
+            ->get()
+            ->getRowArray();
+
+        $ta = $this->db->table('tahun_ajaran')
+            ->where('id', $taId)
+            ->where('school_id', $schoolId)
+            ->get()
+            ->getRowArray();
+
+        if (! $kelas || ! $ta) {
+            return ['kelas' => $kelas, 'tahun_ajaran' => $ta, 'subjects' => [], 'students' => [], 'class_avg' => null, 'tuntas_pct' => null];
+        }
+
+        $studentsRaw = $this->db->table('penempatan_kelas pk')
+            ->select('s.id as siswa_id, s.nis, s.nisn, s.nama, s.jenis_kelamin')
+            ->join('siswa s', 's.id = pk.siswa_id AND s.school_id = pk.school_id', 'inner')
+            ->where('pk.school_id', $schoolId)
+            ->where('pk.tahun_ajaran_id', $taId)
+            ->where('pk.kelas_id', $kelasId)
+            ->where('s.status', 'aktif')
+            ->orderBy('s.nama', 'ASC')
+            ->get()
+            ->getResultArray();
+
+        if ($studentsRaw === []) {
+            return ['kelas' => $kelas, 'tahun_ajaran' => $ta, 'subjects' => [], 'students' => [], 'class_avg' => null, 'tuntas_pct' => null];
+        }
+
+        $siswaIds = array_map(static fn (array $r): int => (int) $r['siswa_id'], $studentsRaw);
+
+        // Ambil mapel dari penugasan kelas + mapel yang sudah punya nilai siswa
+        $pgSubjects = $this->db->table('pengajaran p')
+            ->select('m.id, m.kode_mapel, m.nama_mapel, m.kategori, m.kkm')
+            ->join('mata_pelajaran m', 'm.id = p.mapel_id AND m.school_id = p.school_id', 'inner')
+            ->where('p.school_id', $schoolId)
+            ->where('p.tahun_ajaran_id', $taId)
+            ->where('p.kelas_id', $kelasId)
+            ->get()
+            ->getResultArray();
+
+        $nilaiRows = $this->db->table('nilai_siswa n')
+            ->select('n.siswa_id, n.mapel_id, n.nilai_akhir, n.predikat, n.is_lengkap, m.kode_mapel, m.nama_mapel, m.kategori, m.kkm')
+            ->join('mata_pelajaran m', 'm.id = n.mapel_id AND m.school_id = n.school_id', 'inner')
+            ->where('n.school_id', $schoolId)
+            ->where('n.tahun_ajaran_id', $taId)
+            ->whereIn('n.siswa_id', $siswaIds)
+            ->get()
+            ->getResultArray();
+
+        $subjectMap = [];
+        foreach ($pgSubjects as $sub) {
+            $subjectMap[(int) $sub['id']] = $sub;
+        }
+        $scoreMap = [];
+        foreach ($nilaiRows as $nr) {
+            $mid = (int) $nr['mapel_id'];
+            if (! isset($subjectMap[$mid])) {
+                $subjectMap[$mid] = [
+                    'id'         => $mid,
+                    'kode_mapel' => $nr['kode_mapel'],
+                    'nama_mapel' => $nr['nama_mapel'],
+                    'kategori'   => $nr['kategori'],
+                    'kkm'        => $nr['kkm'],
+                ];
+            }
+            $scoreMap[(int) $nr['siswa_id']][$mid] = [
+                'nilai_akhir' => $nr['nilai_akhir'] !== null ? (float) $nr['nilai_akhir'] : null,
+                'predikat'    => (string) ($nr['predikat'] ?? '-'),
+                'is_lengkap'  => (int) ($nr['is_lengkap'] ?? 1) === 1,
+            ];
+        }
+
+        $subjects = array_values($subjectMap);
+        usort($subjects, static function (array $a, array $b): int {
+            $catA = strtolower((string) ($a['kategori'] ?? 'wajib'));
+            $catB = strtolower((string) ($b['kategori'] ?? 'wajib'));
+            if ($catA !== $catB) {
+                return $catA === 'wajib' ? -1 : 1;
+            }
+
+            return strcmp((string) $a['nama_mapel'], (string) $b['nama_mapel']);
+        });
+
+        $absenMap = [];
+        if ($this->db->tableExists('nilai_periode_siswa')) {
+            $recRows = $this->db->table('nilai_periode_siswa')
+                ->select('siswa_id, sakit, izin, tanpa_keterangan, sikap_spiritual, sikap_sosial')
+                ->where('school_id', $schoolId)
+                ->where('tahun_ajaran_id', $taId)
+                ->whereIn('siswa_id', $siswaIds)
+                ->get()
+                ->getResultArray();
+            foreach ($recRows as $rr) {
+                $absenMap[(int) $rr['siswa_id']] = $rr;
+            }
+        }
+
+        $students      = [];
+        $rankingPool   = [];
+        $sumClassAvg   = 0.0;
+        $countClassAvg = 0;
+
+        foreach ($studentsRaw as $sr) {
+            $sid    = (int) $sr['siswa_id'];
+            $scores = [];
+            $total  = 0.0;
+            $cnt    = 0;
+
+            foreach ($subjects as $sub) {
+                $mid  = (int) $sub['id'];
+                $cell = $scoreMap[$sid][$mid] ?? null;
+                $scores[$mid] = $cell;
+                if ($cell && $cell['nilai_akhir'] !== null) {
+                    $total += $cell['nilai_akhir'];
+                    $cnt++;
+                }
+            }
+
+            $avg = $cnt > 0 ? round($total / $cnt, 2) : null;
+            if ($avg !== null) {
+                $sumClassAvg += $avg;
+                $countClassAvg++;
+                $rankingPool[] = ['siswa_id' => $sid, 'avg' => $avg, 'total' => $total];
+            }
+
+            $ab = $absenMap[$sid] ?? ['sakit' => 0, 'izin' => 0, 'tanpa_keterangan' => 0, 'sikap_spiritual' => 'Baik', 'sikap_sosial' => 'Baik'];
+            $students[] = [
+                'siswa_id' => $sid,
+                'nis'      => $sr['nis'],
+                'nisn'     => $sr['nisn'],
+                'nama'     => $sr['nama'],
+                'scores'   => $scores,
+                'total'    => round($total, 2),
+                'count'    => $cnt,
+                'rata_rata'=> $avg,
+                'ranking'  => null,
+                'sakit'    => (int) ($ab['sakit'] ?? 0),
+                'izin'     => (int) ($ab['izin'] ?? 0),
+                'alpa'     => (int) ($ab['tanpa_keterangan'] ?? 0),
+                'sikap'    => ($ab['sikap_spiritual'] ?? 'Baik') . ' / ' . ($ab['sikap_sosial'] ?? 'Baik'),
+            ];
+        }
+
+        usort($rankingPool, static function (array $a, array $b): int {
+            if ($a['avg'] === $b['avg']) {
+                return $b['total'] <=> $a['total'];
+            }
+
+            return $b['avg'] <=> $a['avg'];
+        });
+
+        $rankMap  = [];
+        $pos      = 0;
+        $prevKey  = null;
+        $curRank  = 0;
+        foreach ($rankingPool as $item) {
+            $pos++;
+            $key = $item['avg'] . ':' . $item['total'];
+            if ($key !== $prevKey) {
+                $curRank = $pos;
+                $prevKey = $key;
+            }
+            $rankMap[$item['siswa_id']] = $curRank;
+        }
+
+        foreach ($students as &$st) {
+            $st['ranking'] = $rankMap[$st['siswa_id']] ?? null;
+        }
+        unset($st);
+
+        return [
+            'kelas'        => $kelas,
+            'tahun_ajaran' => $ta,
+            'subjects'     => $subjects,
+            'students'     => $students,
+            'class_avg'    => $countClassAvg > 0 ? round($sumClassAvg / $countClassAvg, 2) : null,
+            'tuntas_pct'   => null,
+        ];
+    }
+
+    /**
+     * Kumpulan payload rapor lengkap untuk 1 kelas (Cetak Rapor Massal A4).
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function buildBatchRaporPayloads(int $schoolId, int $taId, int $kelasId): array
+    {
+        if ($taId <= 0 || $kelasId <= 0) {
+            return [];
+        }
+
+        $rows = $this->db->table('penempatan_kelas pk')
+            ->select('s.id as siswa_id')
+            ->join('siswa s', 's.id = pk.siswa_id AND s.school_id = pk.school_id', 'inner')
+            ->where('pk.school_id', $schoolId)
+            ->where('pk.tahun_ajaran_id', $taId)
+            ->where('pk.kelas_id', $kelasId)
+            ->where('s.status', 'aktif')
+            ->orderBy('s.nama', 'ASC')
+            ->get()
+            ->getResultArray();
+
+        $out = [];
+        foreach ($rows as $r) {
+            $rapor = $this->buildRaporPayload($schoolId, (int) $r['siswa_id'], $taId);
+            if (! $rapor) {
+                continue;
+            }
+            $ka     = $rapor['kelas'] ?? [];
+            $signer = [
+                'id'          => $ka['wali_guru_id'] ?? null,
+                'nama'        => $ka['wali_kelas'] ?? '-',
+                'nip'         => $ka['wali_nip'] ?? '-',
+                'ttd_digital' => $ka['wali_ttd'] ?? null,
+                'updated_at'  => $ka['wali_updated_at'] ?? null,
+            ];
+            $out[] = [
+                'rapor'         => $rapor,
+                'signer'        => $signer,
+                'jabatanSigner' => trim('Wali Kelas ' . ($ka['nama_kelas'] ?? '')),
+            ];
+        }
+
+        return $out;
+    }
+
+    /**
+     * Bangun CSV Leger Nilai Kelas siap buka di Excel (UTF-8 BOM + delimiter koma).
+     */
+    public function buildLedgerCsv(array $ledger): string
+    {
+        $subjects = $ledger['subjects'] ?? [];
+        $students = $ledger['students'] ?? [];
+
+        $fh = fopen('php://temp', 'r+');
+        if ($fh === false) {
+            return '';
+        }
+        fwrite($fh, "\xEF\xBB\xBF");
+
+        $header = ['No', 'NIS', 'Nama Siswa'];
+        foreach ($subjects as $sub) {
+            $header[] = (string) ($sub['nama_mapel'] ?? 'Mapel');
+        }
+        array_push($header, 'Jumlah', 'Rata-Rata', 'Peringkat', 'Sakit', 'Izin', 'Alpa');
+        fputcsv($fh, $header);
+
+        foreach ($students as $i => $st) {
+            $row = [$i + 1, (string) ($st['nis'] ?? ''), (string) ($st['nama'] ?? '')];
+            foreach ($subjects as $sub) {
+                $cell  = $st['scores'][(int) $sub['id']] ?? null;
+                $row[] = ($cell && $cell['nilai_akhir'] !== null) ? number_format((float) $cell['nilai_akhir'], 0, '.', '') : '';
+            }
+            $row[] = $st['count'] > 0 ? number_format((float) $st['total'], 0, '.', '') : '';
+            $row[] = $st['rata_rata'] !== null ? number_format((float) $st['rata_rata'], 2, '.', '') : '';
+            $row[] = $st['ranking'] !== null ? (int) $st['ranking'] : '';
+            $row[] = (int) ($st['sakit'] ?? 0);
+            $row[] = (int) ($st['izin'] ?? 0);
+            $row[] = (int) ($st['alpa'] ?? 0);
+            fputcsv($fh, $row);
+        }
+
+        rewind($fh);
+        $csv = (string) stream_get_contents($fh);
+        fclose($fh);
+
+        return $csv;
+    }
 }

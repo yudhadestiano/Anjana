@@ -578,4 +578,80 @@ class Nilai extends BaseAdminController
             'backUrl'       => site_url('admin/nilai/siswa/' . $siswaId . '?tahun_ajaran_id=' . $effectiveTa),
         ]);
     }
+
+    public function leger()
+    {
+        $svc             = new PenilaianService($this->db);
+        $tahunAjaranList = $this->db->table('tahun_ajaran')->where('school_id', $this->schoolId)->orderBy('is_aktif', 'DESC')->orderBy('id', 'DESC')->get()->getResultArray();
+        $tahunAktif      = $this->getActiveTahunAjaran();
+        $selectedTa      = (int) ($this->request->getGet('tahun_ajaran_id') ?? ($tahunAktif['id'] ?? ($tahunAjaranList[0]['id'] ?? 0)));
+
+        $kelasList = $selectedTa > 0
+            ? $this->db->table('kelas')->where('school_id', $this->schoolId)->where('tahun_ajaran_id', $selectedTa)->orderBy('nama_kelas', 'ASC')->get()->getResultArray()
+            : [];
+
+        $selectedKelasId = (int) ($this->request->getGet('kelas_id') ?? ($kelasList[0]['id'] ?? 0));
+        $ledger          = $svc->getClassLedger($this->schoolId, $selectedTa, $selectedKelasId);
+
+        return view('nilai/leger', [
+            'title'           => 'Leger Nilai Kelas',
+            'activeMenu'      => 'nilai',
+            'tahunAjaranList' => $tahunAjaranList,
+            'selectedTa'      => $selectedTa,
+            'kelasList'       => $kelasList,
+            'selectedKelasId' => $selectedKelasId,
+            'ledger'          => $ledger,
+            'baseUrl'         => site_url('admin/nilai/leger'),
+            'exportUrl'       => site_url('admin/nilai/leger/export'),
+            'cetakKelasUrl'   => site_url('admin/nilai/cetak-kelas'),
+            'backUrl'         => site_url('admin/nilai?tahun_ajaran_id=' . $selectedTa),
+        ]);
+    }
+
+    public function exportLegerCsv()
+    {
+        $svc        = new PenilaianService($this->db);
+        $tahunAktif = $this->getActiveTahunAjaran();
+        $selectedTa = (int) ($this->request->getGet('tahun_ajaran_id') ?? ($tahunAktif['id'] ?? 0));
+        $kelasId    = (int) ($this->request->getGet('kelas_id') ?? 0);
+
+        $ledger = $svc->getClassLedger($this->schoolId, $selectedTa, $kelasId);
+        if (! $ledger['kelas']) {
+            return redirect()->to(site_url('admin/nilai/leger'))->with('error', 'Data kelas tidak ditemukan.');
+        }
+
+        $safeKelas = preg_replace('/[^a-zA-Z0-9_-]/', '_', (string) $ledger['kelas']['nama_kelas']);
+        $csv       = $svc->buildLedgerCsv($ledger);
+
+        return $this->response
+            ->setHeader('Content-Type', 'text/csv; charset=UTF-8')
+            ->setHeader('Content-Disposition', 'attachment; filename="leger_nilai_' . $safeKelas . '.csv"')
+            ->setBody($csv);
+    }
+
+    public function cetakKelas()
+    {
+        $svc        = new PenilaianService($this->db);
+        $tahunAktif = $this->getActiveTahunAjaran();
+        $selectedTa = (int) ($this->request->getGet('tahun_ajaran_id') ?? ($tahunAktif['id'] ?? 0));
+        $kelasId    = (int) ($this->request->getGet('kelas_id') ?? 0);
+
+        $kelas = $this->db->table('kelas')->where('id', $kelasId)->where('school_id', $this->schoolId)->where('tahun_ajaran_id', $selectedTa)->get()->getRowArray();
+        if (! $kelas) {
+            return redirect()->to(site_url('admin/nilai/leger?tahun_ajaran_id=' . $selectedTa))->with('error', 'Kelas tidak ditemukan.');
+        }
+
+        $tanggalRaw   = trim((string) ($this->request->getGet('tanggal') ?? ''));
+        $tanggalCetak = preg_match('/^\d{4}-\d{2}-\d{2}$/', $tanggalRaw) === 1 ? $tanggalRaw : date('Y-m-d');
+
+        return view('rapor/cetak_kelas', [
+            'kelas'           => $kelas,
+            'selectedTa'      => $selectedTa,
+            'selectedKelasId' => $kelasId,
+            'tanggalCetak'    => $tanggalCetak,
+            'periodStatus'    => $svc->getPeriodStatus($this->schoolId, $selectedTa),
+            'raporItems'      => $svc->buildBatchRaporPayloads($this->schoolId, $selectedTa, $kelasId),
+            'backUrl'         => site_url('admin/nilai/leger?tahun_ajaran_id=' . $selectedTa . '&kelas_id=' . $kelasId),
+        ]);
+    }
 }

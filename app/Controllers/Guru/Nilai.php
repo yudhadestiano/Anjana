@@ -863,4 +863,118 @@ class Nilai extends BaseController
             'selectedTa' => $effectiveTa,
         ];
     }
+
+    public function leger()
+    {
+        $db       = \Config\Database::connect();
+        $svc      = new PenilaianService($db);
+        $userId   = (int) session()->get('user_id');
+        $schoolId = $this->currentSchoolId();
+
+        $guru = $db->table('guru')->where('user_id', $userId)->where('school_id', $schoolId)->get()->getRowArray();
+        if (! $guru) {
+            return redirect()->to(site_url('guru/nilai'))->with('error', 'Profil guru tidak ditemukan.');
+        }
+
+        $tahunAjaranList = $db->table('tahun_ajaran')->where('school_id', $schoolId)->orderBy('is_aktif', 'DESC')->orderBy('id', 'DESC')->get()->getResultArray();
+        $tahunAktif      = null;
+        foreach ($tahunAjaranList as $ta) {
+            if ((int) $ta['is_aktif'] === 1) {
+                $tahunAktif = $ta;
+                break;
+            }
+        }
+        $selectedTa = (int) ($this->request->getGet('tahun_ajaran_id') ?? ($tahunAktif['id'] ?? ($tahunAjaranList[0]['id'] ?? 0)));
+
+        $kelasList = $selectedTa > 0
+            ? $db->table('kelas')->where('school_id', $schoolId)->where('tahun_ajaran_id', $selectedTa)->where('wali_kelas_guru_id', (int) $guru['id'])->orderBy('nama_kelas', 'ASC')->get()->getResultArray()
+            : [];
+
+        if ($kelasList === []) {
+            return $this->response->setStatusCode(403)->setBody(view('errors/forbidden', ['role' => 'guru']));
+        }
+
+        $reqKelasId      = (int) ($this->request->getGet('kelas_id') ?? ($kelasList[0]['id'] ?? 0));
+        $selectedKelasId = 0;
+        foreach ($kelasList as $kl) {
+            if ((int) $kl['id'] === $reqKelasId) {
+                $selectedKelasId = (int) $kl['id'];
+                break;
+            }
+        }
+        if ($selectedKelasId <= 0) {
+            return $this->response->setStatusCode(403)->setBody(view('errors/forbidden', ['role' => 'guru']));
+        }
+
+        $ledger = $svc->getClassLedger($schoolId, $selectedTa, $selectedKelasId);
+
+        return view('nilai/leger', [
+            'title'           => 'Leger Nilai Wali Kelas',
+            'activeMenu'      => 'nilai',
+            'tahunAjaranList' => $tahunAjaranList,
+            'selectedTa'      => $selectedTa,
+            'kelasList'       => $kelasList,
+            'selectedKelasId' => $selectedKelasId,
+            'ledger'          => $ledger,
+            'baseUrl'         => site_url('guru/nilai/leger'),
+            'exportUrl'       => site_url('guru/nilai/leger/export'),
+            'cetakKelasUrl'   => site_url('guru/nilai/cetak-kelas'),
+            'backUrl'         => site_url('guru/nilai?tahun_ajaran_id=' . $selectedTa),
+        ]);
+    }
+
+    public function exportLegerCsv()
+    {
+        $db       = \Config\Database::connect();
+        $svc      = new PenilaianService($db);
+        $userId   = (int) session()->get('user_id');
+        $schoolId = $this->currentSchoolId();
+
+        $guru       = $db->table('guru')->where('user_id', $userId)->where('school_id', $schoolId)->get()->getRowArray();
+        $selectedTa = (int) ($this->request->getGet('tahun_ajaran_id') ?? 0);
+        $kelasId    = (int) ($this->request->getGet('kelas_id') ?? 0);
+
+        $kelasOwned = $guru ? $db->table('kelas')->where('id', $kelasId)->where('school_id', $schoolId)->where('tahun_ajaran_id', $selectedTa)->where('wali_kelas_guru_id', (int) $guru['id'])->get()->getRowArray() : null;
+        if (! $kelasOwned) {
+            return $this->response->setStatusCode(403)->setBody(view('errors/forbidden', ['role' => 'guru']));
+        }
+
+        $ledger    = $svc->getClassLedger($schoolId, $selectedTa, $kelasId);
+        $safeKelas = preg_replace('/[^a-zA-Z0-9_-]/', '_', (string) $kelasOwned['nama_kelas']);
+
+        return $this->response
+            ->setHeader('Content-Type', 'text/csv; charset=UTF-8')
+            ->setHeader('Content-Disposition', 'attachment; filename="leger_nilai_' . $safeKelas . '.csv"')
+            ->setBody($svc->buildLedgerCsv($ledger));
+    }
+
+    public function cetakKelas()
+    {
+        $db       = \Config\Database::connect();
+        $svc      = new PenilaianService($db);
+        $userId   = (int) session()->get('user_id');
+        $schoolId = $this->currentSchoolId();
+
+        $guru       = $db->table('guru')->where('user_id', $userId)->where('school_id', $schoolId)->get()->getRowArray();
+        $selectedTa = (int) ($this->request->getGet('tahun_ajaran_id') ?? 0);
+        $kelasId    = (int) ($this->request->getGet('kelas_id') ?? 0);
+
+        $kelas = $guru ? $db->table('kelas')->where('id', $kelasId)->where('school_id', $schoolId)->where('tahun_ajaran_id', $selectedTa)->where('wali_kelas_guru_id', (int) $guru['id'])->get()->getRowArray() : null;
+        if (! $kelas) {
+            return $this->response->setStatusCode(403)->setBody(view('errors/forbidden', ['role' => 'guru']));
+        }
+
+        $tanggalRaw   = trim((string) ($this->request->getGet('tanggal') ?? ''));
+        $tanggalCetak = preg_match('/^\d{4}-\d{2}-\d{2}$/', $tanggalRaw) === 1 ? $tanggalRaw : date('Y-m-d');
+
+        return view('rapor/cetak_kelas', [
+            'kelas'           => $kelas,
+            'selectedTa'      => $selectedTa,
+            'selectedKelasId' => $kelasId,
+            'tanggalCetak'    => $tanggalCetak,
+            'periodStatus'    => $svc->getPeriodStatus($schoolId, $selectedTa),
+            'raporItems'      => $svc->buildBatchRaporPayloads($schoolId, $selectedTa, $kelasId),
+            'backUrl'         => site_url('guru/nilai/leger?tahun_ajaran_id=' . $selectedTa . '&kelas_id=' . $kelasId),
+        ]);
+    }
 }

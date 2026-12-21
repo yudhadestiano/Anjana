@@ -335,4 +335,164 @@ class StudentAttendanceService
 
         return ['counts' => $counts, 'recent' => $recent];
     }
+
+    /**
+     * Rekap Matriks Presensi Bulanan 1 Kelas (hari 1..N + total H/T/I/S/A + % Hadir).
+     *
+     * @return array{
+     *     month: string,
+     *     month_label: string,
+     *     days_in_month: int,
+     *     kelas: array<string, mixed>|null,
+     *     students: list<array<string, mixed>>,
+     *     summary: array{hadir: int, terlambat: int, izin: int, sakit: int, alpa: int}
+     * }
+     */
+    public static function getMonthlyClassMatrix(
+        BaseConnection $db,
+        int $schoolId,
+        int $taId,
+        int $kelasId,
+        string $monthYm
+    ): array {
+        if (preg_match('/^\d{4}-\d{2}$/', $monthYm) !== 1) {
+            $monthYm = date('Y-m');
+        }
+        $firstTs     = strtotime($monthYm . '-01');
+        if ($firstTs === false) {
+            $monthYm = date('Y-m');
+            $firstTs = strtotime($monthYm . '-01');
+        }
+        $daysInMonth = (int) date('t', $firstTs);
+        $startDate   = $monthYm . '-01';
+        $endDate     = $monthYm . '-' . str_pad((string) $daysInMonth, 2, '0', STR_PAD_LEFT);
+
+        $bulanIndo = [
+            1 => 'Januari', 2 => 'Februari', 3 => 'Maret', 4 => 'April',
+            5 => 'Mei', 6 => 'Juni', 7 => 'Juli', 8 => 'Agustus',
+            9 => 'September', 10 => 'Oktober', 11 => 'November', 12 => 'Desember',
+        ];
+        $mNum       = (int) date('n', $firstTs);
+        $monthLabel = ($bulanIndo[$mNum] ?? date('F', $firstTs)) . ' ' . date('Y', $firstTs);
+
+        $summary = ['hadir' => 0, 'terlambat' => 0, 'izin' => 0, 'sakit' => 0, 'alpa' => 0];
+        if ($taId <= 0 || $kelasId <= 0) {
+            return ['month' => $monthYm, 'month_label' => $monthLabel, 'days_in_month' => $daysInMonth, 'kelas' => null, 'students' => [], 'summary' => $summary];
+        }
+
+        $kelas = $db->table('kelas k')
+            ->select('k.*, g.nama as wali_kelas')
+            ->join('guru g', 'g.id = k.wali_kelas_guru_id AND g.school_id = k.school_id', 'left')
+            ->where('k.id', $kelasId)
+            ->where('k.school_id', $schoolId)
+            ->get()
+            ->getRowArray();
+
+        $studentsRaw = $db->table('penempatan_kelas pk')
+            ->select('s.id as siswa_id, s.nis, s.nama')
+            ->join('siswa s', 's.id = pk.siswa_id AND s.school_id = pk.school_id', 'inner')
+            ->where('pk.school_id', $schoolId)
+            ->where('pk.tahun_ajaran_id', $taId)
+            ->where('pk.kelas_id', $kelasId)
+            ->where('s.status', 'aktif')
+            ->orderBy('s.nama', 'ASC')
+            ->get()
+            ->getResultArray();
+
+        $logMap = [];
+        if ($studentsRaw !== [] && $db->tableExists('presensi_siswa')) {
+            $siswaIds = array_map(static fn (array $r): int => (int) $r['siswa_id'], $studentsRaw);
+            $logs     = $db->table('presensi_siswa')
+                ->select('siswa_id, tanggal, status')
+                ->where('school_id', $schoolId)
+                ->whereIn('siswa_id', $siswaIds)
+                ->where('tanggal >=', $startDate)
+                ->where('tanggal <=', $endDate)
+                ->get()
+                ->getResultArray();
+
+            foreach ($logs as $lg) {
+                $dayNum = (int) substr((string) $lg['tanggal'], 8, 2);
+                $logMap[(int) $lg['siswa_id']][$dayNum] = (string) $lg['status'];
+            }
+        }
+
+        $codeMap  = ['hadir' => 'H', 'terlambat' => 'T', 'izin' => 'I', 'sakit' => 'S', 'alpa' => 'A'];
+        $students = [];
+
+        foreach ($studentsRaw as $sr) {
+            $sid    = (int) $sr['siswa_id'];
+            $days   = [];
+            $counts = ['hadir' => 0, 'terlambat' => 0, 'izin' => 0, 'sakit' => 0, 'alpa' => 0];
+
+            for ($d = 1; $d <= $daysInMonth; $d++) {
+                $st = $logMap[$sid][$d] ?? '';
+                $days[$d] = $codeMap[$st] ?? '-';
+                if ($st !== '' && isset($counts[$st])) {
+                    $counts[$st]++;
+                    $summary[$st]++;
+                }
+            }
+
+            $totalRecorded = $counts['hadir'] + $counts['terlambat'] + $counts['izin'] + $counts['sakit'] + $counts['alpa'];
+            $pctHadir      = $totalRecorded > 0
+                ? round((($counts['hadir'] + $counts['terlambat']) / $totalRecorded) * 100, 1)
+                : null;
+
+            $students[] = [
+                'siswa_id' => $sid,
+                'nis'      => $sr['nis'],
+                'nama'     => $sr['nama'],
+                'days'     => $days,
+                'counts'   => $counts,
+                'recorded' => $totalRecorded,
+                'pct'      => $pctHadir,
+            ];
+        }
+
+        return [
+            'month'         => $monthYm,
+            'month_label'   => $monthLabel,
+            'days_in_month' => $daysInMonth,
+            'kelas'         => $kelas,
+            'students'      => $students,
+            'summary'       => $summary,
+        ];
+    }
+
+    public static function buildMonthlyMatrixCsv(array $matrix): string
+    {
+        $daysInMonth = (int) ($matrix['days_in_month'] ?? 30);
+        $students    = $matrix['students'] ?? [];
+
+        $fh = fopen('php://temp', 'r+');
+        if ($fh === false) {
+            return '';
+        }
+        fwrite($fh, "\xEF\xBB\xBF");
+
+        $header = ['No', 'NIS', 'Nama Siswa'];
+        for ($d = 1; $d <= $daysInMonth; $d++) {
+            $header[] = (string) $d;
+        }
+        array_push($header, 'Hadir', 'Terlambat', 'Izin', 'Sakit', 'Alpa', '% Hadir');
+        fputcsv($fh, $header);
+
+        foreach ($students as $i => $st) {
+            $row = [$i + 1, (string) ($st['nis'] ?? ''), (string) ($st['nama'] ?? '')];
+            for ($d = 1; $d <= $daysInMonth; $d++) {
+                $row[] = (string) ($st['days'][$d] ?? '-');
+            }
+            $c = $st['counts'];
+            array_push($row, (int) $c['hadir'], (int) $c['terlambat'], (int) $c['izin'], (int) $c['sakit'], (int) $c['alpa']);
+            $row[] = $st['pct'] !== null ? number_format((float) $st['pct'], 1, '.', '') . '%' : '-';
+            fputcsv($fh, $row);
+        }
+
+        rewind($fh);
+        $csv = (string) stream_get_contents($fh);
+        fclose($fh);
+
+        return $csv;
+    }
 }

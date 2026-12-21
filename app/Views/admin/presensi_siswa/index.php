@@ -34,6 +34,9 @@
         <div style="display:flex; gap:8px; flex-wrap:wrap;">
             <button type="button" id="btnStartQrCamera" class="btn btn-primary btn-sm">Buka Kamera Scan QR</button>
             <button type="button" id="btnStopQrCamera" class="btn btn-outline-danger btn-sm" style="display:none;">Tutup Kamera</button>
+            <?php if (! empty($rekapUrl)): ?>
+                <a href="<?= esc($rekapUrl) ?>" class="btn btn-secondary btn-sm">Rekap Bulanan 1 Kelas</a>
+            <?php endif; ?>
             <?php if (! empty($kartuUrl)): ?>
                 <a href="<?= esc($kartuUrl) ?>" target="_blank" class="btn btn-secondary btn-sm">Cetak Kartu Pelajar QR</a>
             <?php endif; ?>

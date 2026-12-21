@@ -84,6 +84,7 @@ $pendingVerifCount = (int) ($pendingVerifCount ?? 0);
         </form>
 
         <div class="toolbar">
+            <a href="<?= site_url('finance/pembayaran/tunggakan') ?>" class="btn btn-outline-danger">Tunggakan &amp; WA Ortu</a>
             <a href="<?= site_url('finance/pembayaran/tarif') ?>" class="btn btn-secondary">Master Tarif</a>
             <button type="button" class="btn btn-success" data-open-modal="modalBayarMulti">+ Bayar Multi-Bulan</button>
             <button type="button" class="btn btn-primary" data-open-modal="modalGenerateTagihan">+ Generate Tagihan</button>

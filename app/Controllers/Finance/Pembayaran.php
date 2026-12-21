@@ -763,4 +763,72 @@ class Pembayaran extends BaseFinanceController
                 ->groupEnd();
         }
     }
+
+    public function cetakKuitansi(int $penerimaanId)
+    {
+        $svc     = new FinanceBillingService($this->db);
+        $payload = $svc->getReceiptPayload($this->schoolId, $penerimaanId);
+        if (! $payload) {
+            return redirect()->to(site_url('finance/pembayaran/aktivitas'))->with('error', 'Data kuitansi tidak ditemukan.');
+        }
+
+        return view('finance/pembayaran/kuitansi_cetak', [
+            'title'       => 'Kuitansi ' . ($payload['penerimaan']['kode_kuitansi'] ?? ''),
+            'profil'      => profil_sekolah(),
+            'capUrl'      => sekolah_cap_url(),
+            'receipt'     => $payload,
+            'backUrl'     => site_url('finance/pembayaran/aktivitas'),
+        ]);
+    }
+
+    public function tunggakan()
+    {
+        $tahunAktif  = $this->getActiveTahunAjaran();
+        $taId        = $tahunAktif ? (int) $tahunAktif['id'] : 0;
+        $kelasList   = $taId > 0
+            ? $this->db->table('kelas')->where('school_id', $this->schoolId)->where('tahun_ajaran_id', $taId)->orderBy('nama_kelas', 'ASC')->get()->getResultArray()
+            : [];
+        $kelasId     = (int) ($this->request->getGet('kelas_id') ?? 0);
+        $onlyOverdue = (string) ($this->request->getGet('overdue') ?? '') === '1';
+
+        $svc   = new FinanceBillingService($this->db);
+        $items = $svc->getArrearsByStudent($this->schoolId, $kelasId, $onlyOverdue);
+
+        $totalNominal = 0.0;
+        foreach ($items as $it) {
+            $totalNominal += (float) ($it['total_sisa'] ?? 0);
+        }
+
+        return view('finance/pembayaran/tunggakan', [
+            'title'        => 'Daftar Tunggakan Siswa & Pengingat WA',
+            'activeMenu'   => 'pembayaran',
+            'kelasList'    => $kelasList,
+            'kelasId'      => $kelasId,
+            'onlyOverdue'  => $onlyOverdue,
+            'items'        => $items,
+            'totalNominal' => $totalNominal,
+            'profil'       => profil_sekolah(),
+        ]);
+    }
+
+    public function suratTagihan(int $siswaId)
+    {
+        $svc     = new FinanceBillingService($this->db);
+        $payload = $svc->getStudentArrearsPayload($this->schoolId, $siswaId);
+        if (! $payload) {
+            return redirect()->to(site_url('finance/pembayaran/tunggakan'))->with('error', 'Data siswa tidak ditemukan.');
+        }
+
+        $tglRaw = trim((string) ($this->request->getGet('tanggal') ?? date('Y-m-d')));
+        $tgl    = preg_match('/^\d{4}-\d{2}-\d{2}$/', $tglRaw) === 1 ? $tglRaw : date('Y-m-d');
+
+        return view('finance/pembayaran/surat_tagihan_cetak', [
+            'title'   => 'Surat Pemberitahuan Tagihan — ' . ($payload['siswa']['nama'] ?? ''),
+            'profil'  => profil_sekolah(),
+            'capUrl'  => sekolah_cap_url(),
+            'payload' => $payload,
+            'tanggal' => $tgl,
+            'backUrl' => site_url('finance/pembayaran/tunggakan'),
+        ]);
+    }
 }

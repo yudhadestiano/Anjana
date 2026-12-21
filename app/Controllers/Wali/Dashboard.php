@@ -221,4 +221,30 @@ class Dashboard extends BaseController
             'backUrl'       => site_url('wali/dashboard?siswa_id=' . $siswaId),
         ]);
     }
+
+    public function cetakKuitansi(int $penerimaanId)
+    {
+        $db       = \Config\Database::connect();
+        $userId   = (int) session()->get('user_id');
+        $schoolId = $this->currentSchoolId();
+
+        $parent = $db->table('parents')->where('school_id', $schoolId)->where('user_id', $userId)->get()->getRowArray();
+        $payload = (new \App\Libraries\FinanceBillingService($db))->getReceiptPayload($schoolId, $penerimaanId);
+
+        $child = ($parent && $payload)
+            ? $db->table('siswa')->where('school_id', $schoolId)->where('parent_id', (int) $parent['id'])->where('id', (int) $payload['penerimaan']['siswa_id'])->get()->getRowArray()
+            : null;
+
+        if (! $child || ($payload['penerimaan']['status_verifikasi'] ?? '') !== 'verified') {
+            return redirect()->to(site_url('wali/dashboard'))->with('error', 'Kuitansi tidak ditemukan atau belum terverifikasi.');
+        }
+
+        return view('finance/pembayaran/kuitansi_cetak', [
+            'title'   => 'Kuitansi ' . ($payload['penerimaan']['kode_kuitansi'] ?? ''),
+            'profil'  => profil_sekolah(),
+            'capUrl'  => sekolah_cap_url(),
+            'receipt' => $payload,
+            'backUrl' => site_url('wali/dashboard?siswa_id=' . (int) $child['id']),
+        ]);
+    }
 }

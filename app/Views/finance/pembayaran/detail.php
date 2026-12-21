@@ -284,6 +284,7 @@ $verifBadge = static function (string $s): array {
                                         <button type="submit" class="btn btn-outline-danger btn-sm">Tolak</button>
                                     </form>
                                 <?php elseif ($trx['status_verifikasi'] === 'verified'): ?>
+                                    <a href="<?= site_url('finance/pembayaran/kuitansi/' . (int) $trx['id']) ?>" target="_blank" class="btn btn-outline-primary btn-sm">Kuitansi</a>
                                     <form method="post" action="<?= site_url('finance/pembayaran/penerimaan/batal/' . (int) $trx['id']) ?>" style="display:inline;" onsubmit="const r = prompt('Alasan pembatalan/reversal kuitansi ini:', 'Salah input nominal'); if (!r) return false; this.querySelector('[name=alasan_batal]').value = r;">
                                         <?= csrf_field() ?>
                                         <input type="hidden" name="alasan_batal" value="">

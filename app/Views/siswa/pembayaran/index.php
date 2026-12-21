@@ -315,12 +315,13 @@ $hasBankOrQris = ! empty($qrisUrl) || ! empty($profil['bank_rekening']);
                     <th>Metode</th>
                     <th style="text-align:right;">Nominal</th>
                     <th>Status</th>
+                    <th>Kuitansi</th>
                 </tr>
             </thead>
             <tbody>
                 <?php if ($transaksi === []): ?>
                     <tr>
-                        <td colspan="6" class="empty-state">Belum ada riwayat pembayaran.</td>
+                        <td colspan="7" class="empty-state">Belum ada riwayat pembayaran.</td>
                     </tr>
                 <?php else: ?>
                     <?php foreach ($transaksi as $trx): ?>
@@ -334,6 +335,13 @@ $hasBankOrQris = ! empty($qrisUrl) || ! empty($profil['bank_rekening']);
                                 <span class="badge <?= $trx['status'] === 'valid' ? 'badge-success' : 'badge-danger' ?>">
                                     <?= esc(ucfirst((string) $trx['status'])) ?>
                                 </span>
+                            </td>
+                            <td>
+                                <?php if (! empty($trx['penerimaan_id']) && $trx['status'] === 'valid'): ?>
+                                    <a href="<?= site_url('siswa/pembayaran/kuitansi/' . (int) $trx['penerimaan_id']) ?>" target="_blank" class="btn btn-outline-primary btn-sm">Cetak Kuitansi</a>
+                                <?php else: ?>
+                                    -
+                                <?php endif; ?>
                             </td>
                         </tr>
                     <?php endforeach; ?>

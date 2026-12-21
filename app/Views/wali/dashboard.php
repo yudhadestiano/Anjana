@@ -295,10 +295,13 @@
                                     <?= esc(strtoupper(str_replace('_', ' ', $stV))) ?>
                                 </span>
                             </td>
-                            <td>
+                            <td style="white-space:nowrap;">
                                 <?php if (! empty($pn['bukti_bayar_path'])): ?>
                                     <a href="<?= site_url('media/spp-bukti/' . (int) $pn['id']) ?>" target="_blank" class="btn btn-outline-primary btn-sm">Lihat Bukti</a>
-                                <?php else: ?>
+                                <?php endif; ?>
+                                <?php if ($stV === 'verified'): ?>
+                                    <a href="<?= site_url('wali/kuitansi/' . (int) $pn['id']) ?>" target="_blank" class="btn btn-primary btn-sm">Cetak Kuitansi</a>
+                                <?php elseif (empty($pn['bukti_bayar_path'])): ?>
                                     -
                                 <?php endif; ?>
                             </td>

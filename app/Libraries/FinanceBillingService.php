@@ -1028,4 +1028,240 @@ class FinanceBillingService
             'created_at'    => date('Y-m-d H:i:s'),
         ]);
     }
+
+    /**
+     * Data lengkap Kuitansi Pembayaran Resmi (anti-IDOR per school_id).
+     *
+     * @return array<string, mixed>|null
+     */
+    public function getReceiptPayload(int $schoolId, int $penerimaanId): ?array
+    {
+        if ($penerimaanId <= 0 || ! $this->db->tableExists('pembayaran_penerimaan')) {
+            return null;
+        }
+
+        $penerimaan = $this->db->table('pembayaran_penerimaan pp')
+            ->select('pp.*, s.nis, s.nisn, s.nama as nama_siswa, s.nama_ortu, s.no_hp_ortu, u1.username as operator_username, u2.username as verifier_username')
+            ->join('siswa s', 's.id = pp.siswa_id AND s.school_id = pp.school_id', 'inner')
+            ->join('users u1', 'u1.id = pp.dibuat_oleh_user_id', 'left')
+            ->join('users u2', 'u2.id = pp.diverifikasi_oleh_user_id', 'left')
+            ->where('pp.id', $penerimaanId)
+            ->where('pp.school_id', $schoolId)
+            ->get()
+            ->getRowArray();
+
+        if (! $penerimaan) {
+            return null;
+        }
+
+        $kelas = $this->db->table('penempatan_kelas pk')
+            ->select('k.nama_kelas')
+            ->join('kelas k', 'k.id = pk.kelas_id AND k.school_id = pk.school_id', 'inner')
+            ->join('tahun_ajaran ta', 'ta.id = pk.tahun_ajaran_id AND ta.school_id = pk.school_id', 'inner')
+            ->where('pk.school_id', $schoolId)
+            ->where('pk.siswa_id', (int) $penerimaan['siswa_id'])
+            ->orderBy('ta.is_aktif', 'DESC')
+            ->orderBy('ta.id', 'DESC')
+            ->limit(1)
+            ->get()
+            ->getRowArray();
+
+        $allocs = $this->db->table('pembayaran_alokasi pa')
+            ->select('pa.*, t.keterangan, t.jenis, t.nominal_tagihan, t.total_terbayar')
+            ->join('tagihan_siswa t', 't.id = pa.tagihan_id AND t.school_id = pa.school_id', 'inner')
+            ->where('pa.school_id', $schoolId)
+            ->where('pa.penerimaan_id', $penerimaanId)
+            ->where('pa.status', 'aktif')
+            ->orderBy('pa.urutan', 'ASC')
+            ->get()
+            ->getResultArray();
+
+        return [
+            'penerimaan' => $penerimaan,
+            'nama_kelas' => $kelas['nama_kelas'] ?? '-',
+            'allocations'=> $allocs,
+            'terbilang'  => self::terbilang((float) ($penerimaan['total_diterima'] ?? 0)),
+        ];
+    }
+
+    /**
+     * Daftar ringkasan tunggakan per siswa aktif untuk halaman penagihan & 1-klik WA.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function getArrearsByStudent(int $schoolId, int $kelasId = 0, bool $onlyOverdue = false): array
+    {
+        if (! $this->db->tableExists('tagihan_siswa')) {
+            return [];
+        }
+
+        $today   = date('Y-m-d');
+        $builder = $this->db->table('tagihan_siswa t')
+            ->select(
+                't.siswa_id, s.nis, s.nama as nama_siswa, s.nama_ortu, s.no_hp_ortu, '
+                . 'MAX(k.nama_kelas) as nama_kelas, '
+                . 'COUNT(t.id) as jml_tagihan, '
+                . 'SUM(GREATEST(0, t.nominal_tagihan - t.total_terbayar)) as total_sisa, '
+                . "SUM(CASE WHEN t.jatuh_tempo IS NOT NULL AND t.jatuh_tempo < " . $this->db->escape($today) . " THEN 1 ELSE 0 END) as jml_overdue, "
+                . 'MIN(t.jatuh_tempo) as jatuh_tempo_awal',
+                false
+            )
+            ->join('siswa s', 's.id = t.siswa_id AND s.school_id = t.school_id', 'inner')
+            ->join('penempatan_kelas pk', 'pk.siswa_id = s.id AND pk.school_id = s.school_id AND pk.tahun_ajaran_id = t.tahun_ajaran_id', 'left')
+            ->join('kelas k', 'k.id = pk.kelas_id AND k.school_id = t.school_id', 'left')
+            ->where('t.school_id', $schoolId)
+            ->where('s.status', 'aktif')
+            ->whereIn('t.status_pembayaran', ['belum_bayar', 'sebagian'])
+            ->where('(t.nominal_tagihan - t.total_terbayar) >', 0.01);
+
+        if ($kelasId > 0) {
+            $builder->where('pk.kelas_id', $kelasId);
+        }
+        if ($onlyOverdue) {
+            $builder->where('t.jatuh_tempo IS NOT NULL', null, false)
+                ->where('t.jatuh_tempo <', $today);
+        }
+
+        $rows = $builder
+            ->groupBy('t.siswa_id, s.nis, s.nama, s.nama_ortu, s.no_hp_ortu')
+            ->orderBy('total_sisa', 'DESC', false)
+            ->orderBy('s.nama', 'ASC')
+            ->get()
+            ->getResultArray();
+
+        if ($rows === []) {
+            return [];
+        }
+
+        $siswaIds = array_map(static fn (array $r): int => (int) $r['siswa_id'], $rows);
+        $detailRows = $this->db->table('tagihan_siswa')
+            ->select('siswa_id, keterangan, nominal_tagihan, total_terbayar, jatuh_tempo')
+            ->where('school_id', $schoolId)
+            ->whereIn('siswa_id', $siswaIds)
+            ->whereIn('status_pembayaran', ['belum_bayar', 'sebagian'])
+            ->orderBy('jatuh_tempo', 'ASC')
+            ->get()
+            ->getResultArray();
+
+        $itemMap = [];
+        foreach ($detailRows as $dr) {
+            $sisa = max(0.0, (float) $dr['nominal_tagihan'] - (float) $dr['total_terbayar']);
+            if ($sisa <= 0.01) {
+                continue;
+            }
+            $itemMap[(int) $dr['siswa_id']][] = [
+                'keterangan'  => (string) $dr['keterangan'],
+                'sisa'        => $sisa,
+                'jatuh_tempo' => $dr['jatuh_tempo'] ?: '-',
+            ];
+        }
+
+        foreach ($rows as &$r) {
+            $r['items'] = $itemMap[(int) $r['siswa_id']] ?? [];
+        }
+        unset($r);
+
+        return $rows;
+    }
+
+    /**
+     * Payload Surat Tagihan Tunggakan A4 untuk 1 siswa.
+     *
+     * @return array<string, mixed>|null
+     */
+    public function getStudentArrearsPayload(int $schoolId, int $siswaId): ?array
+    {
+        $siswa = $this->db->table('siswa')
+            ->where('id', $siswaId)
+            ->where('school_id', $schoolId)
+            ->get()
+            ->getRowArray();
+        if (! $siswa) {
+            return null;
+        }
+
+        $kelas = $this->db->table('penempatan_kelas pk')
+            ->select('k.nama_kelas')
+            ->join('kelas k', 'k.id = pk.kelas_id AND k.school_id = pk.school_id', 'inner')
+            ->join('tahun_ajaran ta', 'ta.id = pk.tahun_ajaran_id AND ta.school_id = pk.school_id', 'inner')
+            ->where('pk.school_id', $schoolId)
+            ->where('pk.siswa_id', $siswaId)
+            ->orderBy('ta.is_aktif', 'DESC')
+            ->orderBy('ta.id', 'DESC')
+            ->limit(1)
+            ->get()
+            ->getRowArray();
+
+        $rows = $this->db->table('tagihan_siswa')
+            ->where('school_id', $schoolId)
+            ->where('siswa_id', $siswaId)
+            ->whereIn('status_pembayaran', ['belum_bayar', 'sebagian'])
+            ->orderBy('jatuh_tempo', 'ASC')
+            ->orderBy('id', 'ASC')
+            ->get()
+            ->getResultArray();
+
+        $items     = [];
+        $totalSisa = 0.0;
+        foreach ($rows as $r) {
+            $sisa = max(0.0, round((float) $r['nominal_tagihan'] - (float) $r['total_terbayar'], 2));
+            if ($sisa <= 0.01) {
+                continue;
+            }
+            $r['sisa']  = $sisa;
+            $items[]    = $r;
+            $totalSisa += $sisa;
+        }
+
+        return [
+            'siswa'      => $siswa,
+            'nama_kelas' => $kelas['nama_kelas'] ?? '-',
+            'items'      => $items,
+            'total_sisa' => round($totalSisa, 2),
+        ];
+    }
+
+    public static function terbilang(float $angka): string
+    {
+        $n = (int) round(abs($angka));
+        if ($n === 0) {
+            return 'Nol Rupiah';
+        }
+
+        $words = self::terbilangSegment($n);
+
+        return trim(preg_replace('/\s+/', ' ', $words)) . ' Rupiah';
+    }
+
+    private static function terbilangSegment(int $n): string
+    {
+        $satuan = ['', 'Satu', 'Dua', 'Tiga', 'Empat', 'Lima', 'Enam', 'Tujuh', 'Delapan', 'Sembilan', 'Sepuluh', 'Sebelas'];
+
+        if ($n < 12) {
+            return $satuan[$n];
+        }
+        if ($n < 20) {
+            return self::terbilangSegment($n - 10) . ' Belas';
+        }
+        if ($n < 100) {
+            return self::terbilangSegment(intdiv($n, 10)) . ' Puluh ' . self::terbilangSegment($n % 10);
+        }
+        if ($n < 200) {
+            return 'Seratus ' . self::terbilangSegment($n - 100);
+        }
+        if ($n < 1000) {
+            return self::terbilangSegment(intdiv($n, 100)) . ' Ratus ' . self::terbilangSegment($n % 100);
+        }
+        if ($n < 2000) {
+            return 'Seribu ' . self::terbilangSegment($n - 1000);
+        }
+        if ($n < 1000000) {
+            return self::terbilangSegment(intdiv($n, 1000)) . ' Ribu ' . self::terbilangSegment($n % 1000);
+        }
+        if ($n < 1000000000) {
+            return self::terbilangSegment(intdiv($n, 1000000)) . ' Juta ' . self::terbilangSegment($n % 1000000);
+        }
+
+        return self::terbilangSegment(intdiv($n, 1000000000)) . ' Miliar ' . self::terbilangSegment($n % 1000000000);
+    }
 }
