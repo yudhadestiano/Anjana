@@ -195,4 +195,39 @@ class Dashboard extends BaseFinanceController
             'recentExp'        => $recentExp,
         ]);
     }
+
+    public function laporanCetak()
+    {
+        $tahunAktif = $this->getActiveTahunAjaran();
+        $selectedTa = (int) ($this->request->getGet('tahun_ajaran_id') ?? ($tahunAktif['id'] ?? 0));
+        $tahunKal   = max(2020, min(2100, (int) ($this->request->getGet('tahun') ?? date('Y'))));
+
+        $report = (new \App\Libraries\FinanceBillingService($this->db))->getCashflowSummaryReport($this->schoolId, $selectedTa, $tahunKal);
+
+        return view('finance/laporan_cetak', [
+            'title'      => 'Laporan Arus Kas Keuangan Tahun ' . $tahunKal,
+            'profil'     => profil_sekolah(true),
+            'capUrl'     => sekolah_cap_url(),
+            'report'     => $report,
+            'selectedTa' => $selectedTa,
+            'tahunKal'   => $tahunKal,
+            'backUrl'    => site_url('finance/dashboard?tahun_ajaran_id=' . $selectedTa . '&tahun=' . $tahunKal),
+        ]);
+    }
+
+    public function exportLaporanCsv()
+    {
+        $tahunAktif = $this->getActiveTahunAjaran();
+        $selectedTa = (int) ($this->request->getGet('tahun_ajaran_id') ?? ($tahunAktif['id'] ?? 0));
+        $tahunKal   = max(2020, min(2100, (int) ($this->request->getGet('tahun') ?? date('Y'))));
+
+        $svc    = new \App\Libraries\FinanceBillingService($this->db);
+        $report = $svc->getCashflowSummaryReport($this->schoolId, $selectedTa, $tahunKal);
+        $csv    = $svc->buildCashflowCsv($report);
+
+        return $this->response
+            ->setHeader('Content-Type', 'text/csv; charset=UTF-8')
+            ->setHeader('Content-Disposition', 'attachment; filename="arus_kas_sekolah_' . $tahunKal . '.csv"')
+            ->setBody($csv);
+    }
 }

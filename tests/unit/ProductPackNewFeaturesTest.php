@@ -122,6 +122,8 @@ final class ProductPackNewFeaturesTest extends CIUnitTestCase
         $db = Database::connect('default');
         foreach ([$this->schoolA, $this->schoolB] as $sid) {
             if ($sid > 0) {
+                $db->table('penggajian_guru')->where('school_id', $sid)->delete();
+                $db->table('guru')->where('school_id', $sid)->delete();
                 $db->table('finance_audit_logs')->where('school_id', $sid)->delete();
                 $db->table('pembayaran_transaksi')->where('school_id', $sid)->delete();
                 $db->table('pembayaran_alokasi')->where('school_id', $sid)->delete();
@@ -313,5 +315,53 @@ final class ProductPackNewFeaturesTest extends CIUnitTestCase
         $this->assertCount(1, $arrears);
         $this->assertSame('Citra Dewi', $arrears[0]['nama_siswa']);
         $this->assertSame(250000.0, (float) $arrears[0]['total_sisa']);
+    }
+
+    public function testPayslipAndCashflowReport(): void
+    {
+        $db  = Database::connect('default');
+        $now = date('Y-m-d H:i:s');
+
+        $db->table('guru')->insert([
+            'school_id'  => $this->schoolA,
+            'nip'        => '19900101',
+            'nama'       => 'Ibu Sari Guru',
+            'gaji_pokok' => 3000000,
+            'status'     => 'aktif',
+            'created_at' => $now,
+            'updated_at' => $now,
+        ]);
+        $guruId = (int) $db->insertID();
+
+        $db->table('penggajian_guru')->insert([
+            'school_id'           => $this->schoolA,
+            'kode_slip'           => 'SLIP-TEST-001',
+            'guru_id'             => $guruId,
+            'bulan'               => (int) date('n'),
+            'tahun'               => (int) date('Y'),
+            'gaji_pokok'          => 3000000,
+            'tunjangan'           => 500000,
+            'potongan'            => 100000,
+            'total_dibayar'       => 3400000,
+            'tanggal_bayar'       => date('Y-m-d'),
+            'metode_bayar'        => 'transfer',
+            'status'              => 'dibayar',
+            'dibuat_oleh_user_id' => $this->userA,
+            'created_at'          => $now,
+            'updated_at'          => $now,
+        ]);
+        $slipId = (int) $db->insertID();
+
+        $svc     = new FinanceBillingService($db);
+        $payslip = $svc->getTeacherPayslipPayload($this->schoolA, $slipId);
+        $this->assertNotNull($payslip);
+        $this->assertSame('Tiga Juta Empat Ratus Ribu Rupiah', $payslip['terbilang']);
+        $this->assertNull($svc->getTeacherPayslipPayload($this->schoolB, $slipId));
+
+        $report = $svc->getCashflowSummaryReport($this->schoolA, $this->taA, (int) date('Y'));
+        $this->assertCount(12, $report['months']);
+        $this->assertSame(3400000.0, (float) $report['total_gaji_year']);
+        $csv = $svc->buildCashflowCsv($report);
+        $this->assertStringContainsString('3400000', $csv);
     }
 }

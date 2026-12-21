@@ -26,7 +26,11 @@ $rp = static fn ($val): string => number_format((float) $val, 0, ',', '.');
                 </select>
             </form>
         </div>
-        <span style="font-size:12px; color:var(--text-muted);">Tahun Kalender <?= (int) $tahunKal ?> &bull; Role Finance</span>
+        <div class="toolbar">
+            <a href="<?= site_url('finance/laporan/export?tahun_ajaran_id=' . (int) $selectedTa . '&tahun=' . (int) $tahunKal) ?>" class="btn btn-secondary btn-sm">Unduh CSV Arus Kas</a>
+            <a href="<?= site_url('finance/laporan/cetak?tahun_ajaran_id=' . (int) $selectedTa . '&tahun=' . (int) $tahunKal) ?>" target="_blank" class="btn btn-primary btn-sm">Cetak Laporan A4</a>
+            <span style="font-size:12px; color:var(--text-muted);">Tahun <?= (int) $tahunKal ?></span>
+        </div>
     </div>
 
     <div class="card-body">

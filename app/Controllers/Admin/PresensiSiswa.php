@@ -35,6 +35,7 @@ class PresensiSiswa extends BaseAdminController
             'saveUrl'           => site_url('admin/presensi-siswa/simpan'),
             'scanUrl'           => site_url('admin/presensi-siswa/scan'),
             'kartuUrl'          => site_url('admin/presensi-siswa/kartu?kelas_id=' . $selectedKelasId),
+            'kartuUjianUrl'     => site_url('admin/presensi-siswa/kartu-ujian?kelas_id=' . $selectedKelasId),
             'rekapUrl'          => site_url('admin/presensi-siswa/rekap-bulanan?kelas_id=' . $selectedKelasId . '&bulan=' . substr($tanggal, 0, 7)),
             'izinQueue'         => StudentLeaveService::getPendingAndRecentForSchool($this->db, $this->schoolId, 25),
             'izinReviewBaseUrl' => site_url('admin/presensi-siswa/izin'),
@@ -156,6 +157,82 @@ class PresensiSiswa extends BaseAdminController
             'filterUrl'       => site_url('admin/presensi-siswa/rekap-bulanan'),
             'exportUrl'       => site_url('admin/presensi-siswa/rekap-bulanan/export'),
             'backUrl'         => site_url('admin/presensi-siswa?kelas_id=' . $selectedKelasId),
+        ]);
+    }
+
+    public function kartuUjian()
+    {
+        $tahunAktif = $this->getActiveTahunAjaran();
+        $taId       = $tahunAktif ? (int) $tahunAktif['id'] : 0;
+        $kelasList  = $taId > 0
+            ? $this->db->table('kelas')->where('school_id', $this->schoolId)->where('tahun_ajaran_id', $taId)->orderBy('nama_kelas', 'ASC')->get()->getResultArray()
+            : [];
+        $kelasId     = (int) ($this->request->getGet('kelas_id') ?? ($kelasList[0]['id'] ?? 0));
+        $jenisUjian  = strtoupper(trim((string) ($this->request->getGet('jenis') ?? 'PAS')));
+        if (! in_array($jenisUjian, ['PTS', 'PAS', 'PAT', 'US'], true)) {
+            $jenisUjian = 'PAS';
+        }
+        $ruang       = trim((string) ($this->request->getGet('ruang') ?? 'Ruang 01'));
+        $filterLunas = (string) ($this->request->getGet('filter_lunas') ?? 'all');
+
+        $students = [];
+        $kelasRow = null;
+        if ($taId > 0 && $kelasId > 0) {
+            $kelasRow = $this->db->table('kelas')->where('school_id', $this->schoolId)->where('id', $kelasId)->get()->getRowArray();
+            $rows     = $this->db->table('penempatan_kelas pk')
+                ->select('s.id as siswa_id, s.nis, s.nisn, s.nama, s.jenis_kelamin, s.updated_at')
+                ->join('siswa s', 's.id = pk.siswa_id AND s.school_id = pk.school_id', 'inner')
+                ->where('pk.school_id', $this->schoolId)
+                ->where('pk.tahun_ajaran_id', $taId)
+                ->where('pk.kelas_id', $kelasId)
+                ->where('s.status', 'aktif')
+                ->orderBy('s.nama', 'ASC')
+                ->get()
+                ->getResultArray();
+
+            $arrearsMap = [];
+            if ($rows !== [] && $this->db->tableExists('tagihan_siswa')) {
+                $siswaIds = array_map(static fn (array $r): int => (int) $r['siswa_id'], $rows);
+                $agg      = $this->db->table('tagihan_siswa')
+                    ->select('siswa_id, SUM(GREATEST(0, nominal_tagihan - total_terbayar)) as sisa')
+                    ->where('school_id', $this->schoolId)
+                    ->whereIn('siswa_id', $siswaIds)
+                    ->whereIn('status_pembayaran', ['belum_bayar', 'sebagian'])
+                    ->groupBy('siswa_id')
+                    ->get()
+                    ->getResultArray();
+                foreach ($agg as $a) {
+                    $arrearsMap[(int) $a['siswa_id']] = round((float) ($a['sisa'] ?? 0), 2);
+                }
+            }
+
+            foreach ($rows as $idx => $st) {
+                $sid            = (int) $st['siswa_id'];
+                $sisa           = (float) ($arrearsMap[$sid] ?? 0.0);
+                $bebasTunggakan = $sisa <= 0.01;
+                if ($filterLunas === 'lunas_only' && ! $bebasTunggakan) {
+                    continue;
+                }
+                $st['nomor_peserta']   = sprintf('%s-%03d-%04d', date('y'), $kelasId, $idx + 1);
+                $st['qr_token']        = StudentAttendanceService::makeQrToken($this->schoolId, $sid);
+                $st['total_tunggakan'] = $sisa;
+                $st['bebas_tunggakan'] = $bebasTunggakan;
+                $students[]            = $st;
+            }
+        }
+
+        return view('admin/presensi_siswa/kartu_ujian', [
+            'title'       => 'Cetak Kartu Ujian Siswa (' . $jenisUjian . ')',
+            'profil'      => profil_sekolah(),
+            'capUrl'      => sekolah_cap_url(),
+            'tahunAktif'  => $tahunAktif,
+            'kelasList'   => $kelasList,
+            'kelasRow'    => $kelasRow,
+            'kelasId'     => $kelasId,
+            'jenisUjian'  => $jenisUjian,
+            'ruang'       => $ruang !== '' ? $ruang : 'Ruang 01',
+            'filterLunas' => $filterLunas,
+            'students'    => $students,
         ]);
     }
 

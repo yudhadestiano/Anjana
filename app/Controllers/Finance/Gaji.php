@@ -245,4 +245,20 @@ class Gaji extends BaseFinanceController
         return redirect()->to(site_url('finance/gaji?bulan=' . (int) $slip['bulan'] . '&tahun=' . (int) $slip['tahun']))
             ->with('success', 'Slip gaji ' . $slip['kode_slip'] . ' berhasil dibatalkan.');
     }
+
+    public function cetakSlip(int $slipId)
+    {
+        $payload = (new \App\Libraries\FinanceBillingService($this->db))->getTeacherPayslipPayload($this->schoolId, $slipId);
+        if (! $payload) {
+            return redirect()->to(site_url('finance/gaji'))->with('error', 'Slip gaji guru tidak ditemukan.');
+        }
+
+        return view('finance/gaji/slip_cetak', [
+            'title'   => 'Slip Gaji ' . ($payload['slip']['kode_slip'] ?? ''),
+            'profil'  => profil_sekolah(),
+            'capUrl'  => sekolah_cap_url(),
+            'payload' => $payload,
+            'backUrl' => site_url('finance/gaji?bulan=' . (int) $payload['slip']['bulan'] . '&tahun=' . (int) $payload['slip']['tahun']),
+        ]);
+    }
 }

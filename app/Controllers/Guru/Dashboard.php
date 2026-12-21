@@ -167,7 +167,7 @@ class Dashboard extends BaseController
             }
 
             $gajiBulanIni = $db->table('penggajian_guru')
-                ->select('total_dibayar, tunjangan, potongan, gaji_pokok, tanggal_bayar')
+                ->select('id, kode_slip, total_dibayar, tunjangan, potongan, gaji_pokok, tanggal_bayar')
                 ->where('school_id', $schoolId)
                 ->where('guru_id', $guruId)
                 ->where('bulan', (int) date('n'))
@@ -176,6 +176,20 @@ class Dashboard extends BaseController
                 ->orderBy('id', 'DESC')
                 ->get()
                 ->getRowArray();
+
+            if ($db->tableExists('penggajian_guru')) {
+                $riwayatSlip = $db->table('penggajian_guru')
+                    ->select('id, kode_slip, bulan, tahun, gaji_pokok, tunjangan, potongan, total_dibayar, tanggal_bayar, metode_bayar')
+                    ->where('school_id', $schoolId)
+                    ->where('guru_id', $guruId)
+                    ->where('status', 'dibayar')
+                    ->orderBy('tahun', 'DESC')
+                    ->orderBy('bulan', 'DESC')
+                    ->orderBy('id', 'DESC')
+                    ->limit(12)
+                    ->get()
+                    ->getResultArray();
+            }
         }
 
         return view('guru/dashboard', [
@@ -194,6 +208,7 @@ class Dashboard extends BaseController
             'jadwalHariLabel'  => $jadwalHariLabel,
             'isJadwalHariIni'  => $isJadwalHariIni,
             'gajiBulanIni'     => $gajiBulanIni,
+            'riwayatSlip'      => $riwayatSlip ?? [],
             'pengumuman'       => SchoolAnnouncementService::getForRole($db, $schoolId, 'guru', 5),
         ]);
     }
@@ -403,5 +418,30 @@ class Dashboard extends BaseController
         }
 
         return redirect()->to(site_url('guru/dashboard'))->with('success', 'TTD Digital berhasil dihapus.');
+    }
+
+    public function cetakSlipGaji(int $slipId)
+    {
+        $db       = \Config\Database::connect();
+        $userId   = (int) session()->get('user_id');
+        $schoolId = $this->currentSchoolId();
+
+        $guru = $db->table('guru')->where('user_id', $userId)->where('school_id', $schoolId)->get()->getRowArray();
+        if (! $guru) {
+            return redirect()->to(site_url('guru/dashboard'))->with('error', 'Profil guru tidak ditemukan.');
+        }
+
+        $payload = (new \App\Libraries\FinanceBillingService($db))->getTeacherPayslipPayload($schoolId, $slipId);
+        if (! $payload || (int) $payload['slip']['guru_id'] !== (int) $guru['id'] || ($payload['slip']['status'] ?? '') !== 'dibayar') {
+            return redirect()->to(site_url('guru/dashboard'))->with('error', 'Slip gaji tidak ditemukan.');
+        }
+
+        return view('finance/gaji/slip_cetak', [
+            'title'   => 'Slip Gaji ' . ($payload['slip']['kode_slip'] ?? ''),
+            'profil'  => profil_sekolah(),
+            'capUrl'  => sekolah_cap_url(),
+            'payload' => $payload,
+            'backUrl' => site_url('guru/dashboard'),
+        ]);
     }
 }

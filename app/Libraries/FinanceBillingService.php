@@ -1264,4 +1264,213 @@ class FinanceBillingService
 
         return self::terbilangSegment(intdiv($n, 1000000000)) . ' Miliar ' . self::terbilangSegment($n % 1000000000);
     }
+
+    /**
+     * Payload Slip Gaji Guru Resmi (untuk Bendahara Finance & Portal Guru, terisolasi per school_id).
+     *
+     * @return array<string, mixed>|null
+     */
+    public function getTeacherPayslipPayload(int $schoolId, int $slipId): ?array
+    {
+        if ($slipId <= 0 || ! $this->db->tableExists('penggajian_guru')) {
+            return null;
+        }
+
+        $slip = $this->db->table('penggajian_guru pg')
+            ->select('pg.*, g.nip, g.nama as nama_guru, g.pendidikan_terakhir, g.nama_bank, g.no_rekening, u.username as operator_username')
+            ->join('guru g', 'g.id = pg.guru_id AND g.school_id = pg.school_id', 'inner')
+            ->join('users u', 'u.id = pg.dibuat_oleh_user_id', 'left')
+            ->where('pg.id', $slipId)
+            ->where('pg.school_id', $schoolId)
+            ->get()
+            ->getRowArray();
+
+        if (! $slip) {
+            return null;
+        }
+
+        $bulan = (int) ($slip['bulan'] ?? date('n'));
+        $tahun = (int) ($slip['tahun'] ?? date('Y'));
+        $att   = ['hadir' => 0, 'terlambat' => 0, 'izin' => 0, 'sakit' => 0, 'dinas_luar' => 0];
+
+        if ($this->db->tableExists('presensi_guru')) {
+            $startDate = sprintf('%04d-%02d-01', $tahun, $bulan);
+            $endDate   = date('Y-m-t', strtotime($startDate));
+            $rows      = $this->db->table('presensi_guru')
+                ->select('status, COUNT(*) as cnt')
+                ->where('school_id', $schoolId)
+                ->where('guru_id', (int) $slip['guru_id'])
+                ->where('tanggal >=', $startDate)
+                ->where('tanggal <=', $endDate)
+                ->groupBy('status')
+                ->get()
+                ->getResultArray();
+            foreach ($rows as $r) {
+                $st = (string) ($r['status'] ?? '');
+                if (isset($att[$st])) {
+                    $att[$st] = (int) $r['cnt'];
+                }
+            }
+        }
+
+        return [
+            'slip'        => $slip,
+            'bulan_label' => (self::BULAN_NAMES[$bulan] ?? (string) $bulan) . ' ' . $tahun,
+            'attendance'  => $att,
+            'terbilang'   => self::terbilang((float) ($slip['total_dibayar'] ?? 0)),
+        ];
+    }
+
+    /**
+     * Laporan Arus Kas & Rekap Pemasukan-Pengeluaran Bendahara per Tahun Kalender (Jan-Des).
+     *
+     * @return array<string, mixed>
+     */
+    public function getCashflowSummaryReport(int $schoolId, int $taId, int $tahunKal): array
+    {
+        $payBuilder = $this->db->table('tagihan_siswa')
+            ->where('school_id', $schoolId)
+            ->where('status_pembayaran !=', 'dibatalkan');
+        if ($taId > 0) {
+            $payBuilder->where('tahun_ajaran_id', $taId);
+        }
+        $payAgg         = $payBuilder->selectSum('nominal_tagihan', 'total_tagihan')->selectSum('total_terbayar', 'total_terbayar')->get()->getRowArray();
+        $totalTagihan   = (float) ($payAgg['total_tagihan'] ?? 0);
+        $totalPemasukan = (float) ($payAgg['total_terbayar'] ?? 0);
+        $totalTunggakan = max(0.0, $totalTagihan - $totalPemasukan);
+
+        $monthlyIn   = array_fill(1, 12, 0.0);
+        $monthlyGaji = array_fill(1, 12, 0.0);
+        $monthlyOpex = array_fill(1, 12, 0.0);
+        $monthlyCap  = array_fill(1, 12, 0.0);
+
+        $inRows = $this->db->table('pembayaran_transaksi')
+            ->select('MONTH(tanggal_bayar) as bln, SUM(jumlah_bayar) as total')
+            ->where('school_id', $schoolId)
+            ->where('status', 'valid')
+            ->where('YEAR(tanggal_bayar)', $tahunKal)
+            ->groupBy('MONTH(tanggal_bayar)')
+            ->get()
+            ->getResultArray();
+        foreach ($inRows as $r) {
+            $m = (int) $r['bln'];
+            if ($m >= 1 && $m <= 12) {
+                $monthlyIn[$m] += (float) $r['total'];
+            }
+        }
+
+        $gajiRows = $this->db->table('penggajian_guru')
+            ->select('bulan as bln, SUM(total_dibayar) as total')
+            ->where('school_id', $schoolId)
+            ->where('status', 'dibayar')
+            ->where('tahun', $tahunKal)
+            ->groupBy('bulan')
+            ->get()
+            ->getResultArray();
+        foreach ($gajiRows as $r) {
+            $m = (int) $r['bln'];
+            if ($m >= 1 && $m <= 12) {
+                $monthlyGaji[$m] += (float) $r['total'];
+            }
+        }
+
+        $expRows = $this->db->table('pengeluaran_sekolah')
+            ->select('MONTH(tanggal_transaksi) as bln, kategori, SUM(nominal) as total')
+            ->where('school_id', $schoolId)
+            ->where('status', 'valid')
+            ->where('YEAR(tanggal_transaksi)', $tahunKal)
+            ->groupBy('MONTH(tanggal_transaksi), kategori')
+            ->get()
+            ->getResultArray();
+        foreach ($expRows as $r) {
+            $m = (int) $r['bln'];
+            if ($m < 1 || $m > 12) {
+                continue;
+            }
+            if (($r['kategori'] ?? '') === 'capex') {
+                $monthlyCap[$m] += (float) $r['total'];
+            } else {
+                $monthlyOpex[$m] += (float) $r['total'];
+            }
+        }
+
+        $months       = [];
+        $sumInYear    = 0.0;
+        $sumGajiYear  = 0.0;
+        $sumOpexYear  = 0.0;
+        $sumCapexYear = 0.0;
+        $running      = 0.0;
+
+        for ($m = 1; $m <= 12; $m++) {
+            $in      = round($monthlyIn[$m], 2);
+            $gaji    = round($monthlyGaji[$m], 2);
+            $opex    = round($monthlyOpex[$m], 2);
+            $capex   = round($monthlyCap[$m], 2);
+            $out     = round($gaji + $opex + $capex, 2);
+            $selisih = round($in - $out, 2);
+            $running = round($running + $selisih, 2);
+
+            $sumInYear    += $in;
+            $sumGajiYear  += $gaji;
+            $sumOpexYear  += $opex;
+            $sumCapexYear += $capex;
+
+            $months[] = [
+                'bulan'           => $m,
+                'nama_bulan'      => self::BULAN_NAMES[$m] ?? (string) $m,
+                'pemasukan_spp'   => $in,
+                'gaji_guru'       => $gaji,
+                'opex'            => $opex,
+                'capex'           => $capex,
+                'total_keluar'    => $out,
+                'selisih'         => $selisih,
+                'saldo_kumulatif' => $running,
+            ];
+        }
+
+        $totalOutYear = round($sumGajiYear + $sumOpexYear + $sumCapexYear, 2);
+
+        return [
+            'tahun'                => $tahunKal,
+            'total_tagihan_ta'     => round($totalTagihan, 2),
+            'total_pemasukan_ta'   => round($totalPemasukan, 2),
+            'total_tunggakan_ta'   => round($totalTunggakan, 2),
+            'total_pemasukan_year' => round($sumInYear, 2),
+            'total_gaji_year'      => round($sumGajiYear, 2),
+            'total_opex_year'      => round($sumOpexYear, 2),
+            'total_capex_year'     => round($sumCapexYear, 2),
+            'total_keluar_year'    => $totalOutYear,
+            'net_cashflow_year'    => round($sumInYear - $totalOutYear, 2),
+            'months'               => $months,
+        ];
+    }
+
+    public function buildCashflowCsv(array $report): string
+    {
+        $fh = fopen('php://temp', 'r+');
+        if ($fh === false) {
+            return '';
+        }
+        fwrite($fh, "\xEF\xBB\xBF");
+        fputcsv($fh, ['Bulan', 'Pemasukan SPP/Pendidikan', 'Gaji Guru', 'OPEX', 'CAPEX', 'Total Pengeluaran', 'Surplus/Defisit', 'Saldo Kumulatif']);
+
+        foreach ($report['months'] ?? [] as $m) {
+            fputcsv($fh, [
+                $m['nama_bulan'] . ' ' . (int) ($report['tahun'] ?? date('Y')),
+                number_format((float) $m['pemasukan_spp'], 0, '.', ''),
+                number_format((float) $m['gaji_guru'], 0, '.', ''),
+                number_format((float) $m['opex'], 0, '.', ''),
+                number_format((float) $m['capex'], 0, '.', ''),
+                number_format((float) $m['total_keluar'], 0, '.', ''),
+                number_format((float) $m['selisih'], 0, '.', ''),
+                number_format((float) $m['saldo_kumulatif'], 0, '.', ''),
+            ]);
+        }
+
+        rewind($fh);
+        $csv = (string) stream_get_contents($fh);
+        fclose($fh);
+
+        return $csv;
+    }
 }

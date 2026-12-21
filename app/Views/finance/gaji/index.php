@@ -117,10 +117,13 @@ $rp = static fn ($val): string => 'Rp ' . number_format((float) $val, 0, ',', '.
                                         Bayar Gaji
                                     </button>
                                 <?php else: ?>
-                                    <form method="post" action="<?= site_url('finance/gaji/batal/' . (int) $row['slip_id']) ?>" onsubmit="return confirm('Batalkan slip gaji ini?');" style="display:inline;">
-                                        <?= csrf_field() ?>
-                                        <button type="submit" class="btn btn-outline-danger btn-sm">Batalkan</button>
-                                    </form>
+                                    <div style="display:inline-flex; gap:6px; flex-wrap:wrap;">
+                                        <a href="<?= site_url('finance/gaji/slip/' . (int) $row['slip_id']) ?>" target="_blank" class="btn btn-outline-primary btn-sm">Cetak Slip</a>
+                                        <form method="post" action="<?= site_url('finance/gaji/batal/' . (int) $row['slip_id']) ?>" onsubmit="return confirm('Batalkan slip gaji ini?');" style="display:inline;">
+                                            <?= csrf_field() ?>
+                                            <button type="submit" class="btn btn-outline-danger btn-sm">Batalkan</button>
+                                        </form>
+                                    </div>
                                 <?php endif; ?>
                             </td>
                         </tr>

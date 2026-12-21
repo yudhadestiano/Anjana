@@ -426,6 +426,46 @@ $nominalPendapatan = $gajiBulanIni
         </div>
     </div>
 </div>
+
+<?php if (! empty($riwayatSlip)): ?>
+<div class="card" style="margin-top:20px;">
+    <div class="card-header" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+        <div>
+            <h3 style="margin:0;">Riwayat Slip Gaji Saya</h3>
+            <small style="color:var(--text-muted);">Unduh atau cetak slip gaji resmi yang telah dibayarkan Bagian Keuangan.</small>
+        </div>
+        <span class="badge badge-success"><?= count($riwayatSlip) ?> Slip Dibayar</span>
+    </div>
+    <div class="table-responsive">
+        <table class="table">
+            <thead>
+            <tr>
+                <th>Kode Slip</th>
+                <th>Periode</th>
+                <th>Tanggal Bayar</th>
+                <th>Metode</th>
+                <th style="text-align:right;">Total Diterima</th>
+                <th>Cetak</th>
+            </tr>
+            </thead>
+            <tbody>
+            <?php foreach ($riwayatSlip as $sl): ?>
+                <tr>
+                    <td><code><?= esc($sl['kode_slip']) ?></code></td>
+                    <td><strong><?= str_pad((string) $sl['bulan'], 2, '0', STR_PAD_LEFT) ?>/<?= (int) $sl['tahun'] ?></strong></td>
+                    <td><?= esc($sl['tanggal_bayar']) ?></td>
+                    <td style="text-transform:uppercase;"><?= esc($sl['metode_bayar']) ?></td>
+                    <td style="text-align:right;"><strong>Rp <?= esc($rp($sl['total_dibayar'])) ?></strong></td>
+                    <td>
+                        <a href="<?= site_url('guru/gaji/slip/' . (int) $sl['id']) ?>" target="_blank" class="btn btn-outline-primary btn-sm">Cetak Slip A4</a>
+                    </td>
+                </tr>
+            <?php endforeach; ?>
+            </tbody>
+        </table>
+    </div>
+</div>
+<?php endif; ?>
 <?= $this->endSection() ?>
 
 <?= $this->section('scripts') ?>

@@ -18,27 +18,7 @@ class Presensi extends BaseController
         $startDate = sprintf('%04d-%02d-01', $tahun, $bulan);
         $endDate   = date('Y-m-t', strtotime($startDate));
 
-        $rekapRows = $db->table('guru g')
-            ->select(
-                'g.id, g.nip, g.nama, '
-                . "SUM(CASE WHEN pg.status = 'hadir' THEN 1 ELSE 0 END) as jml_hadir, "
-                . "SUM(CASE WHEN pg.status = 'terlambat' THEN 1 ELSE 0 END) as jml_terlambat, "
-                . "SUM(CASE WHEN pg.status = 'izin' THEN 1 ELSE 0 END) as jml_izin, "
-                . "SUM(CASE WHEN pg.status = 'sakit' THEN 1 ELSE 0 END) as jml_sakit, "
-                . "SUM(CASE WHEN pg.status = 'dinas_luar' THEN 1 ELSE 0 END) as jml_dinas, "
-                . 'SUM(CASE WHEN pg.is_suspicious_location = 1 THEN 1 ELSE 0 END) as jml_suspicious'
-            )
-            ->join(
-                'presensi_guru pg',
-                "pg.guru_id = g.id AND pg.school_id = g.school_id AND pg.tanggal >= '{$startDate}' AND pg.tanggal <= '{$endDate}'",
-                'left'
-            )
-            ->where('g.school_id', $schoolId)
-            ->where('g.status', 'aktif')
-            ->groupBy('g.id, g.nip, g.nama')
-            ->orderBy('g.nama', 'ASC')
-            ->get()
-            ->getResultArray();
+        $rekapRows = $this->fetchMonthlyRekapRows($db, $schoolId, $startDate, $endDate);
 
         $izinPending = $db->table('presensi_guru_izin iz')
             ->select('iz.*, g.nama as nama_guru, g.nip')
@@ -159,5 +139,100 @@ class Presensi extends BaseController
         ActivityAuditService::log($schoolId, 'presensi_guru', 'presensi_guru_izin', $izinId, 'review_izin', 'Keputusan izin guru #' . $izin['guru_id'] . ': ' . $decision, null, ['status' => $decision], $userId, $role, $db);
 
         return redirect()->to(site_url('admin/presensi-guru'))->with('success', 'Pengajuan izin/dinas luar guru telah ' . ($decision === 'approved' ? 'disetujui' : 'ditolak') . '.');
+    }
+
+    public function exportCsv()
+    {
+        $db        = \Config\Database::connect();
+        $schoolId  = $this->currentSchoolId();
+        $bulan     = max(1, min(12, (int) ($this->request->getGet('bulan') ?? date('n'))));
+        $tahun     = max(2020, min(2100, (int) ($this->request->getGet('tahun') ?? date('Y'))));
+        $startDate = sprintf('%04d-%02d-01', $tahun, $bulan);
+        $endDate   = date('Y-m-t', strtotime($startDate));
+
+        $rows = $this->fetchMonthlyRekapRows($db, $schoolId, $startDate, $endDate);
+        $fh   = fopen('php://temp', 'r+');
+        if ($fh !== false) {
+            fwrite($fh, "\xEF\xBB\xBF");
+            fputcsv($fh, ['No', 'NIP', 'Nama Guru', 'Hadir', 'Terlambat', 'Izin', 'Sakit', 'Dinas Luar', 'Peringatan GPS']);
+            foreach ($rows as $i => $r) {
+                fputcsv($fh, [
+                    $i + 1,
+                    (string) ($r['nip'] ?? '-'),
+                    (string) ($r['nama'] ?? ''),
+                    (int) $r['jml_hadir'],
+                    (int) $r['jml_terlambat'],
+                    (int) $r['jml_izin'],
+                    (int) $r['jml_sakit'],
+                    (int) $r['jml_dinas'],
+                    (int) $r['jml_suspicious'],
+                ]);
+            }
+            rewind($fh);
+            $csv = (string) stream_get_contents($fh);
+            fclose($fh);
+        } else {
+            $csv = '';
+        }
+
+        return $this->response
+            ->setHeader('Content-Type', 'text/csv; charset=UTF-8')
+            ->setHeader('Content-Disposition', 'attachment; filename="rekap_presensi_guru_' . sprintf('%04d-%02d', $tahun, $bulan) . '.csv"')
+            ->setBody($csv);
+    }
+
+    public function cetak()
+    {
+        $db        = \Config\Database::connect();
+        $schoolId  = $this->currentSchoolId();
+        $bulan     = max(1, min(12, (int) ($this->request->getGet('bulan') ?? date('n'))));
+        $tahun     = max(2020, min(2100, (int) ($this->request->getGet('tahun') ?? date('Y'))));
+        $startDate = sprintf('%04d-%02d-01', $tahun, $bulan);
+        $endDate   = date('Y-m-t', strtotime($startDate));
+
+        $bulanNames = [
+            1 => 'Januari', 2 => 'Februari', 3 => 'Maret', 4 => 'April',
+            5 => 'Mei', 6 => 'Juni', 7 => 'Juli', 8 => 'Agustus',
+            9 => 'September', 10 => 'Oktober', 11 => 'November', 12 => 'Desember',
+        ];
+
+        return view('admin/presensi/rekap_cetak', [
+            'title'      => 'Rekap Presensi Guru ' . ($bulanNames[$bulan] ?? $bulan) . ' ' . $tahun,
+            'profil'     => profil_sekolah(true),
+            'capUrl'     => sekolah_cap_url(),
+            'bulan'      => $bulan,
+            'bulanLabel' => ($bulanNames[$bulan] ?? (string) $bulan) . ' ' . $tahun,
+            'tahun'      => $tahun,
+            'rekapRows'  => $this->fetchMonthlyRekapRows($db, $schoolId, $startDate, $endDate),
+            'backUrl'    => site_url('admin/presensi-guru?bulan=' . $bulan . '&tahun=' . $tahun),
+        ]);
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    private function fetchMonthlyRekapRows($db, int $schoolId, string $startDate, string $endDate): array
+    {
+        return $db->table('guru g')
+            ->select(
+                'g.id, g.nip, g.nama, '
+                . "SUM(CASE WHEN pg.status = 'hadir' THEN 1 ELSE 0 END) as jml_hadir, "
+                . "SUM(CASE WHEN pg.status = 'terlambat' THEN 1 ELSE 0 END) as jml_terlambat, "
+                . "SUM(CASE WHEN pg.status = 'izin' THEN 1 ELSE 0 END) as jml_izin, "
+                . "SUM(CASE WHEN pg.status = 'sakit' THEN 1 ELSE 0 END) as jml_sakit, "
+                . "SUM(CASE WHEN pg.status = 'dinas_luar' THEN 1 ELSE 0 END) as jml_dinas, "
+                . 'SUM(CASE WHEN pg.is_suspicious_location = 1 THEN 1 ELSE 0 END) as jml_suspicious'
+            )
+            ->join(
+                'presensi_guru pg',
+                "pg.guru_id = g.id AND pg.school_id = g.school_id AND pg.tanggal >= '{$startDate}' AND pg.tanggal <= '{$endDate}'",
+                'left'
+            )
+            ->where('g.school_id', $schoolId)
+            ->where('g.status', 'aktif')
+            ->groupBy('g.id, g.nip, g.nama')
+            ->orderBy('g.nama', 'ASC')
+            ->get()
+            ->getResultArray();
     }
 }

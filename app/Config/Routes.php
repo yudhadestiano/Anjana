@@ -166,6 +166,7 @@ $routes->group('admin', ['filter' => 'role:admin'], static function (RouteCollec
     $routes->post('presensi-siswa/scan', 'Admin\PresensiSiswa::scan');
     $routes->post('presensi-siswa/izin/(:num)', 'Admin\PresensiSiswa::reviewLeave/$1');
     $routes->get('presensi-siswa/kartu', 'Admin\PresensiSiswa::kartu');
+    $routes->get('presensi-siswa/kartu-ujian', 'Admin\PresensiSiswa::kartuUjian');
     $routes->get('presensi-siswa/rekap-bulanan', 'Admin\PresensiSiswa::rekapBulanan');
     $routes->get('presensi-siswa/rekap-bulanan/export', 'Admin\PresensiSiswa::exportRekapBulananCsv');
     $routes->get('pengumuman', 'Admin\Pengumuman::index');
@@ -196,6 +197,8 @@ $routes->group('admin', ['filter' => 'role:admin,ppdb_admin'], static function (
 // Finance Routes (Role: finance — Eksklusif Pembayaran SPP, Gaji Guru, OPEX & CAPEX)
 $routes->group('finance', ['filter' => 'role:finance'], static function (RouteCollection $routes) {
     $routes->get('dashboard', 'Finance\Dashboard::index');
+    $routes->get('laporan/cetak', 'Finance\Dashboard::laporanCetak');
+    $routes->get('laporan/export', 'Finance\Dashboard::exportLaporanCsv');
 
     // Pembayaran Uang Masuk & SPP
     $routes->get('pembayaran', 'Finance\Pembayaran::index');
@@ -221,6 +224,7 @@ $routes->group('finance', ['filter' => 'role:finance'], static function (RouteCo
 
     // Gaji Guru
     $routes->get('gaji', 'Finance\Gaji::index');
+    $routes->get('gaji/slip/(:num)', 'Finance\Gaji::cetakSlip/$1');
     $routes->post('gaji/bayar/(:num)', 'Finance\Gaji::bayar/$1');
     $routes->post('gaji/batal/(:num)', 'Finance\Gaji::batal/$1');
 
@@ -234,6 +238,7 @@ $routes->group('finance', ['filter' => 'role:finance'], static function (RouteCo
 // Guru Routes (Role: guru)
 $routes->group('guru', ['filter' => 'role:guru'], static function (RouteCollection $routes) {
     $routes->get('dashboard', 'Guru\Dashboard::index');
+    $routes->get('gaji/slip/(:num)', 'Guru\Dashboard::cetakSlipGaji/$1');
     $routes->get('jadwal', 'Guru\Jadwal::index');
     $routes->post('cv/upload', 'Guru\Dashboard::uploadCv');
     $routes->post('cv/hapus', 'Guru\Dashboard::deleteCv');
@@ -276,6 +281,8 @@ $routes->group('bk', ['filter' => 'role:guru_bk'], static function (RouteCollect
 // Presensi Guru, Jurnal Mengajar, Kesiswaan & Ekspor Backup (Admin, Kepala Sekolah, & Yayasan)
 $routes->group('admin', ['filter' => 'role:admin,kepala_sekolah,yayasan'], static function (RouteCollection $routes) {
     $routes->get('presensi-guru', 'Admin\Presensi::index');
+    $routes->get('presensi-guru/export', 'Admin\Presensi::exportCsv');
+    $routes->get('presensi-guru/cetak', 'Admin\Presensi::cetak');
     $routes->post('presensi-guru/izin/(:num)', 'Admin\Presensi::reviewLeave/$1');
     $routes->get('jurnal', 'Admin\Jurnal::index');
     $routes->get('kesiswaan', 'Admin\Kesiswaan::index');

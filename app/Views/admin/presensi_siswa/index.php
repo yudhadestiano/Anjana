@@ -40,6 +40,9 @@
             <?php if (! empty($kartuUrl)): ?>
                 <a href="<?= esc($kartuUrl) ?>" target="_blank" class="btn btn-secondary btn-sm">Cetak Kartu Pelajar QR</a>
             <?php endif; ?>
+            <?php if (! empty($kartuUjianUrl)): ?>
+                <a href="<?= esc($kartuUjianUrl) ?>" target="_blank" class="btn btn-outline-primary btn-sm">Cetak Kartu Ujian</a>
+            <?php endif; ?>
         </div>
     </div>
     <div class="card-body">

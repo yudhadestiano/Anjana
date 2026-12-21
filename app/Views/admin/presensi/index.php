@@ -12,6 +12,8 @@
             </select>
             <input type="number" name="tahun" class="form-control" style="width:95px;" value="<?= (int) $tahun ?>">
             <button type="submit" class="btn btn-primary btn-sm">Tampilkan</button>
+            <a href="<?= site_url('admin/presensi-guru/export?bulan=' . (int) $bulan . '&tahun=' . (int) $tahun) ?>" class="btn btn-secondary btn-sm">Unduh CSV</a>
+            <a href="<?= site_url('admin/presensi-guru/cetak?bulan=' . (int) $bulan . '&tahun=' . (int) $tahun) ?>" target="_blank" class="btn btn-outline-primary btn-sm">Cetak Rekap A4</a>
         </form>
     </div>
     <div class="card-body table-responsive">
