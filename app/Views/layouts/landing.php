@@ -2641,7 +2641,6 @@ $topbarWaUrl = 'https://wa.me/' . ($topbarWaDigits !== '' ? $topbarWaDigits : '6
                             <li><a href="<?= $navPrefix ?>#harga">Harga</a></li>
                         <?php endif; ?>
                         <li><a href="<?= site_url('masuk') ?>">Masuk Sekolah</a></li>
-                        <li><a href="<?= site_url('platform/login') ?>">Platform</a></li>
                         <li class="anjana-mobile-wa-li d-lg-none" style="padding:12px 15px;">
                             <a class="anjana-nav-wa" href="<?= esc($topbarWaUrl) ?>" target="_blank" rel="noopener noreferrer" style="width:100%; justify-content:center;">
                                 <span class="anjana-wa-mini-dot"></span>
@@ -2741,7 +2740,6 @@ $topbarWaUrl = 'https://wa.me/' . ($topbarWaDigits !== '' ? $topbarWaDigits : '6
                                 <li><a href="<?= site_url('daftar-sekolah?plan=starter') ?>">Daftar Trial 14 Hari</a></li>
                                 <li><a href="<?= site_url('daftar-sekolah?plan=hemat') ?>">Paket Sekolah Hemat Rp 50rb</a></li>
                                 <li><a href="<?= site_url('masuk') ?>">Cari &amp; Masuk Sekolah</a></li>
-                                <li><a href="<?= site_url('platform/login') ?>">Panel Owner <?= esc($brand) ?></a></li>
                             </ul>
                         </div>
                     </div>
@@ -2775,7 +2773,6 @@ $topbarWaUrl = 'https://wa.me/' . ($topbarWaDigits !== '' ? $topbarWaDigits : '6
                             <li><a href="<?= site_url('syarat-ketentuan') ?>">Syarat &amp; Ketentuan</a></li>
                             <li><a href="<?= site_url('masuk') ?>">Masuk Sekolah</a></li>
                             <li><a href="<?= site_url('daftar-sekolah?plan=starter') ?>">Daftar Trial 14 Hari</a></li>
-                            <li><a href="<?= site_url('platform/login') ?>">Platform</a></li>
                         </ul>
                     </div>
                 </div>
