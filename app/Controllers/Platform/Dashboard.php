@@ -41,13 +41,16 @@ class Dashboard extends BaseController
             'due_reminders'  => 0,
         ];
 
-        $trialSvc = new TrialEmailService(null, $db);
+        $planCountMap = [];
+        $trialSvc     = new TrialEmailService(null, $db);
         foreach ($allSchoolsForCounts as $scMeta) {
             $eval = SubscriptionService::evaluate($scMeta);
             $eff  = $eval['effective_status'];
             if (isset($counts[$eff])) {
                 $counts[$eff]++;
             }
+            $planCodeKey                = strtolower(trim((string) ($scMeta['plan'] ?? 'trial'))) ?: 'trial';
+            $planCountMap[$planCodeKey] = ($planCountMap[$planCodeKey] ?? 0) + 1;
             if (($scMeta['status'] ?? '') === 'pending_verification') {
                 $counts['pending_verif']++;
             }
@@ -58,6 +61,22 @@ class Dashboard extends BaseController
                 $counts['due_reminders']++;
             }
         }
+
+        $planNameMap = [];
+        foreach ($plans as $plRow) {
+            $planNameMap[strtolower((string) $plRow['code'])] = (string) $plRow['name'];
+        }
+        $planDistribution = [];
+        $totalSchoolsInt  = max(1, (int) $counts['total']);
+        foreach ($planCountMap as $pCode => $pCnt) {
+            $planDistribution[] = [
+                'code'    => strtoupper($pCode),
+                'name'    => $planNameMap[$pCode] ?? strtoupper($pCode),
+                'count'   => $pCnt,
+                'percent' => (int) round(($pCnt / $totalSchoolsInt) * 100),
+            ];
+        }
+        usort($planDistribution, static fn (array $a, array $b): int => $b['count'] <=> $a['count']);
 
         // Filter daftar sekolah dengan pagination
         $schoolBuilder = $db->table('schools');
@@ -129,6 +148,8 @@ class Dashboard extends BaseController
         $orderPerPage      = 20;
 
         $pendingOrderCount = (int) $db->table('subscription_orders')->where('status', 'pending')->countAllResults();
+        $approvedRevRow    = $db->table('subscription_orders')->selectSum('amount')->where('status', 'approved')->get()->getRowArray();
+        $approvedRevenue   = (float) ($approvedRevRow['amount'] ?? 0);
 
         $orderBuilder = $db->table('subscription_orders o')
             ->select('o.*, sc.nama_sekolah, sc.slug, sc.email_sekolah')
@@ -166,6 +187,8 @@ class Dashboard extends BaseController
             'schools'             => $schools,
             'plans'               => $plans,
             'counts'              => $counts,
+            'planDistribution'    => $planDistribution,
+            'approvedRevenue'     => $approvedRevenue,
             'orders'              => $orders,
             'pendingOrderCount'   => $pendingOrderCount,
             'pdpRequests'         => $pdpRequests,
