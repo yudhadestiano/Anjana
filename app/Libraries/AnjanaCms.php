@@ -54,6 +54,7 @@ class AnjanaCms
                     'nav_question_label' => ['label' => 'Label Kontak Kanan Navbar', 'type' => 'text', 'default' => 'Ada Pertanyaan?'],
                     'footer_about'       => ['label' => 'Deskripsi Brand di Footer', 'type' => 'textarea', 'default' => 'Platform SaaS Manajemen Sekolah Terpadu untuk Admin, Finance, Guru, dan Siswa dengan isolasi penuh antar sekolah.'],
                     'footer_copyright'   => ['label' => 'Teks Hak Cipta Footer', 'type' => 'text', 'default' => 'Platform SaaS Manajemen Sekolah.'],
+                    'ga_measurement_id'  => ['label' => 'Google Analytics / Tag ID (contoh: GTM-M5WPM9JV atau G-XXXXXXXXXX)', 'type' => 'text', 'default' => 'GTM-M5WPM9JV'],
                 ],
                 'item_groups' => [],
             ],
@@ -397,5 +398,39 @@ class AnjanaCms
         }
 
         return base_url(ltrim($path, '/'));
+    }
+
+    /**
+     * Normalisasi dan validasi ID Google Tag / Analytics (format GTM-XXXX atau G-XXXX).
+     */
+    public static function normalizeGoogleTagId(?string $raw): string
+    {
+        $val = strtoupper(trim((string) $raw));
+        if ($val === '' || $val === 'OFF' || $val === 'NONE') {
+            return '';
+        }
+
+        return preg_match('/^(?:G|GTM)-[A-Z0-9]{4,20}$/', $val) === 1 ? $val : '';
+    }
+
+    /**
+     * Ambil Google Tag / Analytics ID aktif (override .env GA_MEASUREMENT_ID atau fallback CMS header_footer).
+     */
+    public static function getGoogleAnalyticsId(): string
+    {
+        $envRaw = function_exists('env')
+            ? (string) env('GA_MEASUREMENT_ID', '')
+            : (string) ($_ENV['GA_MEASUREMENT_ID'] ?? '');
+        $envTrim = strtoupper(trim($envRaw, " \t\n\r\0\x0B'\""));
+        if ($envTrim !== '') {
+            return self::normalizeGoogleTagId($envTrim);
+        }
+
+        $hf = self::getSection('header_footer');
+        if (! array_key_exists('ga_measurement_id', $hf)) {
+            return 'GTM-M5WPM9JV';
+        }
+
+        return self::normalizeGoogleTagId((string) $hf['ga_measurement_id']);
     }
 }

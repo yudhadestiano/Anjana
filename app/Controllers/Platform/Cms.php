@@ -92,6 +92,13 @@ class Cms extends BaseController
                 if ($meta['type'] === 'email' && $val !== '' && ! filter_var($val, FILTER_VALIDATE_EMAIL)) {
                     return redirect()->back()->withInput()->with('error', 'Format email pada "' . $meta['label'] . '" tidak valid.');
                 }
+                if ($fieldKey === 'ga_measurement_id') {
+                    $normalizedTag = AnjanaCms::normalizeGoogleTagId($val);
+                    if ($val !== '' && $normalizedTag === '') {
+                        return redirect()->back()->withInput()->with('error', 'Format Google Analytics / Tag ID tidak valid (contoh: GTM-M5WPM9JV atau G-ABC123XYZ9).');
+                    }
+                    $val = $normalizedTag;
+                }
                 $content[$fieldKey] = $val;
             }
         }

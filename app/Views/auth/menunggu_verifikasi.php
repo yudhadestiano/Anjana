@@ -6,6 +6,7 @@ $devVerifyUrl  = session()->getFlashdata('dev_verify_url') ?? ($devVerifyUrl ?? 
 <!doctype html>
 <html lang="id" dir="ltr">
 <head>
+    <?= view('partials/google_analytics') ?>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title><?= esc($title ?? 'Menunggu Verifikasi Email') ?> — Anjana</title>
