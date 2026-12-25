@@ -350,17 +350,17 @@ $rp               = static fn ($n): string => 'Rp ' . number_format((float) $n, 
         <div class="doc-banner">
             <small>Kepada Yth. Kepala Sekolah &amp; Pengurus Yayasan</small>
             <h2>Proposal Digitalisasi Operasional Sekolah Terpadu — Mulai Rp 50.000/Bulan</h2>
-            <p>Solusi siap pakai tanpa biaya server, tanpa instalasi rumit, dan tanpa biaya per-siswa yang membengkak.</p>
+            <p>Solusi siap pakai tanpa biaya server, tanpa instalasi rumit, dan tanpa biaya aplikasi lain yang membengkak per siswa.</p>
         </div>
 
         <h3 class="sec-title">1. Ringkasan Efisiensi Anggaran (Simulasi <?= number_format($students, 0, ',', '.') ?> Siswa)</h3>
         <p class="prose">
-            Sebagian besar sistem informasi sekolah membebankan biaya <strong>Rp 5.000 – Rp 10.000 per siswa per bulan</strong> belum termasuk biaya cetak formulir PPDB, kartu pelajar fisik, dan mesin absensi. Dengan skema tarif flat Anjana, anggaran sekolah untuk <?= number_format($students, 0, ',', '.') ?> siswa dapat ditekan secara signifikan:
+            Sebagian besar aplikasi sekolah lain membebankan biaya <strong>Rp 5.000 – Rp 10.000 per siswa per bulan</strong> belum termasuk biaya cetak formulir PPDB, kartu pelajar fisik, dan mesin absensi. Dengan skema tarif flat Anjana, anggaran sekolah untuk <?= number_format($students, 0, ',', '.') ?> siswa dapat ditekan secara signifikan:
         </p>
 
         <div class="roi-summary">
             <div class="roi-box">
-                <small>Sistem Per-Siswa + ATK Manual</small>
+                <small>Aplikasi Lain + ATK Manual</small>
                 <strong style="color:#dc2626; text-decoration:line-through;"><?= esc($rp($competitorMonth)) ?> / bln</strong>
             </div>
             <div class="roi-box">

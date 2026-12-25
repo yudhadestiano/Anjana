@@ -639,15 +639,15 @@ $firstShowcase = $showcaseTabs[0];
     <div class="container">
         <div class="anjana-compare-head">
             <span class="anjana-compare-eyebrow">Perbandingan Nyata</span>
-            <h2>Cara Lama vs Aplikasi Per-Siswa vs <span>Anjana Rp 50rb/Bln</span></h2>
-            <p>Lihat mengapa sekolah swasta &amp; yayasan beralih dari rekap manual atau biaya per-kepala yang membengkak.</p>
+            <h2>Cara Lama vs Aplikasi Lain vs <span>Anjana Rp 50rb/Bln</span></h2>
+            <p>Lihat mengapa sekolah swasta &amp; yayasan beralih dari rekap manual maupun aplikasi lain yang tagihannya terus membengkak.</p>
         </div>
 
         <div class="anjana-compare-board">
             <div class="anjana-compare-row is-head">
                 <div class="anjana-compare-cell is-aspect">Aspek Operasional</div>
                 <div class="anjana-compare-cell">Cara Lama (Excel + WA)</div>
-                <div class="anjana-compare-cell">SaaS Per-Siswa (Rp 5rb–10rb/siswa)</div>
+                <div class="anjana-compare-cell">Aplikasi Lain (Rp 5rb–10rb/siswa)</div>
                 <div class="anjana-compare-cell is-anjana">
                     <span class="anjana-compare-badge">Hemat Hingga 95%</span>
                     <span>Anjana Sekolah</span>
@@ -667,7 +667,7 @@ $firstShowcase = $showcaseTabs[0];
                     </div>
                 </div>
                 <div class="anjana-compare-cell">
-                    <span class="anjana-compare-mob-label">SaaS Per-Siswa</span>
+                    <span class="anjana-compare-mob-label">Aplikasi Lain</span>
                     <div style="display:flex; gap:10px; align-items:flex-start;">
                         <span class="anjana-cmp-ico is-warn"><i class="fas fa-exclamation"></i></span>
                         <div class="anjana-cmp-txt">
@@ -701,7 +701,7 @@ $firstShowcase = $showcaseTabs[0];
                     </div>
                 </div>
                 <div class="anjana-compare-cell">
-                    <span class="anjana-compare-mob-label">SaaS Per-Siswa</span>
+                    <span class="anjana-compare-mob-label">Aplikasi Lain</span>
                     <div style="display:flex; gap:10px; align-items:flex-start;">
                         <span class="anjana-cmp-ico is-warn"><i class="fas fa-exclamation"></i></span>
                         <div class="anjana-cmp-txt">
@@ -735,7 +735,7 @@ $firstShowcase = $showcaseTabs[0];
                     </div>
                 </div>
                 <div class="anjana-compare-cell">
-                    <span class="anjana-compare-mob-label">SaaS Per-Siswa</span>
+                    <span class="anjana-compare-mob-label">Aplikasi Lain</span>
                     <div style="display:flex; gap:10px; align-items:flex-start;">
                         <span class="anjana-cmp-ico is-warn"><i class="fas fa-exclamation"></i></span>
                         <div class="anjana-cmp-txt">
@@ -769,7 +769,7 @@ $firstShowcase = $showcaseTabs[0];
                     </div>
                 </div>
                 <div class="anjana-compare-cell">
-                    <span class="anjana-compare-mob-label">SaaS Per-Siswa</span>
+                    <span class="anjana-compare-mob-label">Aplikasi Lain</span>
                     <div style="display:flex; gap:10px; align-items:flex-start;">
                         <span class="anjana-cmp-ico is-warn"><i class="fas fa-exclamation"></i></span>
                         <div class="anjana-cmp-txt">
@@ -803,7 +803,7 @@ $firstShowcase = $showcaseTabs[0];
                     </div>
                 </div>
                 <div class="anjana-compare-cell">
-                    <span class="anjana-compare-mob-label">SaaS Per-Siswa</span>
+                    <span class="anjana-compare-mob-label">Aplikasi Lain</span>
                     <div style="display:flex; gap:10px; align-items:flex-start;">
                         <span class="anjana-cmp-ico is-warn"><i class="fas fa-exclamation"></i></span>
                         <div class="anjana-cmp-txt">
@@ -887,7 +887,7 @@ $firstShowcase = $showcaseTabs[0];
             <div class="anjana-calc-left">
                 <span class="anjana-calc-eyebrow"><i class="fas fa-calculator"></i> Simulasi Penghematan Yayasan</span>
                 <h2>Hitung Berapa Juta Anggaran Sekolah yang Bisa Dihemat Setiap Bulan</h2>
-                <p>Geser jumlah siswa aktif sekolah Anda. Bandingkan biaya aplikasi sekolah berbasis per-siswa (rata-rata Rp 7.500/siswa/bln + biaya cetak ATK &amp; rapor) dengan tarif flat Anjana.</p>
+                <p>Geser jumlah siswa aktif sekolah Anda. Bandingkan biaya langganan aplikasi lain (rata-rata Rp 7.500/siswa/bln + biaya cetak ATK &amp; rapor) dengan tarif flat Anjana untuk satu sekolah.</p>
 
                 <div class="anjana-calc-slider-head">
                     <span>Jumlah Siswa Aktif</span>
@@ -905,7 +905,7 @@ $firstShowcase = $showcaseTabs[0];
 
             <div class="anjana-calc-card">
                 <div class="anjana-calc-row">
-                    <span>Aplikasi Per-Siswa + Cetak Manual</span>
+                    <span>Aplikasi Lain + Cetak Manual</span>
                     <strong class="is-strike" id="anjanaCalcCompetitor">Rp 2.370.000 / bln</strong>
                 </div>
                 <div class="anjana-calc-row">
