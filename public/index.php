@@ -56,4 +56,18 @@ $paths = new Paths();
 // LOAD THE FRAMEWORK BOOTSTRAP FILE
 require $paths->systemDirectory . '/Boot.php';
 
+// Safeguard produksi: domain live non-dev (mis. anjana.id) selalu berjalan pada mode production
+// agar Debugbar & jejak error internal tidak pernah tampil ke publik meski .env masih development.
+if (PHP_SAPI !== 'cli' && ! defined('ENVIRONMENT')) {
+    $reqHost = preg_replace('/:\d+$/', '', strtolower(trim((string) ($_SERVER['HTTP_HOST'] ?? ''))));
+    $isDevHost = $reqHost === ''
+        || $reqHost === 'localhost'
+        || $reqHost === '127.0.0.1'
+        || $reqHost === '[::1]'
+        || str_starts_with($reqHost, 'dev.');
+    if (! $isDevHost) {
+        define('ENVIRONMENT', 'production');
+    }
+}
+
 exit(Boot::bootWeb($paths));

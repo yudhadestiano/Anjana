@@ -1,5 +1,27 @@
 <?php
 
+// Defense-in-depth: matikan output debug & Debugbar jika domain web bukan localhost/dev.*
+if (PHP_SAPI !== 'cli') {
+    $bootHost = preg_replace('/:\d+$/', '', strtolower(trim((string) ($_SERVER['HTTP_HOST'] ?? ''))));
+    $isDevBootHost = $bootHost === ''
+        || $bootHost === 'localhost'
+        || $bootHost === '127.0.0.1'
+        || $bootHost === '[::1]'
+        || str_starts_with($bootHost, 'dev.');
+    if (! $isDevBootHost) {
+        error_reporting(E_ALL & ~E_DEPRECATED);
+        ini_set('display_errors', '0');
+        if (! defined('SHOW_DEBUG_BACKTRACE')) {
+            define('SHOW_DEBUG_BACKTRACE', false);
+        }
+        if (! defined('CI_DEBUG')) {
+            define('CI_DEBUG', false);
+        }
+
+        return;
+    }
+}
+
 /*
  |--------------------------------------------------------------------------
  | ERROR DISPLAY
