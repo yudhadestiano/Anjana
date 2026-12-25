@@ -46,7 +46,7 @@
                         <div style="display:flex; align-items:center; flex-wrap:wrap; gap:18px; padding:10px 0; font-size:13px;">
                             <span>&#128205; <span id="pv_address"><?= esc((string) ($sectionData['address'] ?? 'Jakarta, Indonesia')) ?></span></span>
                             <span>&#9993; <span id="pv_email"><?= esc((string) ($sectionData['email'] ?? 'hello@anjana.sch.id')) ?></span></span>
-                            <span>&#128222; <span id="pv_phone"><?= esc((string) ($sectionData['phone'] ?? '+62-21-5099-2026')) ?></span></span>
+                            <span>&#128222; <span id="pv_phone"><?= esc((string) ($sectionData['phone'] ?? '0878-7057-0545')) ?></span></span>
                         </div>
                         <span id="pv_cta_btn" style="background:<?= esc($pvCtaBg) ?>; color:<?= esc($pvCtaText) ?>; padding:10px 24px; font-weight:700; font-size:13px; display:inline-flex; align-items:center; gap:6px;">
                             &#128640; <span id="pv_cta_text"><?= esc((string) ($sectionData['cta_text'] ?? 'Coba Trial Gratis')) ?></span>

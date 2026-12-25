@@ -4,12 +4,12 @@ $tb           = $cms['sections']['topbar'] ?? [];
 $hf           = $cms['sections']['header_footer'] ?? [];
 $brand        = trim((string) ($hf['brand_name'] ?? 'Anjana')) ?: 'Anjana';
 $logoUrl      = \App\Libraries\AnjanaCms::getLogoUrl();
-$waRaw        = trim((string) ($tb['phone'] ?? '081319246091'));
+$waRaw        = trim((string) ($tb['phone'] ?? '087870570545'));
 $waDigits     = preg_replace('/[^0-9]/', '', $waRaw);
 if (str_starts_with($waDigits, '0')) {
     $waDigits = '62' . substr($waDigits, 1);
 }
-$waConsultUrl = 'https://wa.me/' . ($waDigits !== '' ? $waDigits : '6281319246091') . '?text=' . rawurlencode('Halo Tim Anjana, kami baru mengunduh Proposal Resmi Anjana untuk pengajuan ke Kepala Sekolah / Yayasan.');
+$waConsultUrl = 'https://wa.me/' . ($waDigits !== '' ? $waDigits : '6287870570545') . '?text=' . rawurlencode('Halo Tim Anjana, kami baru mengunduh Proposal Resmi Anjana untuk pengajuan ke Kepala Sekolah / Yayasan.');
 
 $students         = (int) ($students ?? 300);
 $competitorMonth  = ($students * 7500) + 120000;

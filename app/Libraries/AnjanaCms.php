@@ -31,7 +31,7 @@ class AnjanaCms
                 'fields'     => [
                     'address'         => ['label' => 'Alamat di Topbar', 'type' => 'text', 'default' => 'Jakarta, Indonesia'],
                     'email'           => ['label' => 'Email Kontak Resmi', 'type' => 'email', 'default' => 'hello@anjana.sch.id'],
-                    'phone'           => ['label' => 'No. Telepon / WhatsApp', 'type' => 'text', 'default' => '+62-21-5099-2026'],
+                    'phone'           => ['label' => 'No. Telepon / WhatsApp', 'type' => 'text', 'default' => '0878-7057-0545'],
                     'cta_text'        => ['label' => 'Teks Tombol CTA Topbar', 'type' => 'text', 'default' => 'Coba Trial Gratis'],
                     'cta_url'         => ['label' => 'URL Tombol CTA Topbar', 'type' => 'text', 'default' => 'daftar-sekolah?plan=trial'],
                     'cta_icon'        => ['label' => 'Class Ikon Tombol CTA', 'type' => 'text', 'default' => 'fas fa-rocket'],

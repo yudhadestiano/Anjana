@@ -1066,11 +1066,11 @@ $firstShowcase = $showcaseTabs[0];
 
         <!-- Highlight Cara Coba Demo Anjana (#cara-demo) -->
         <?php
-        $demoTbPhone  = preg_replace('/[^0-9]/', '', (string) (($sections['topbar']['phone'] ?? '') ?: '081319246091'));
+        $demoTbPhone  = preg_replace('/[^0-9]/', '', (string) (($sections['topbar']['phone'] ?? '') ?: '087870570545'));
         if (str_starts_with($demoTbPhone, '0')) {
             $demoTbPhone = '62' . substr($demoTbPhone, 1);
         }
-        $demoWaLink = 'https://wa.me/' . ($demoTbPhone !== '' ? $demoTbPhone : '6281319246091') . '?text=' . rawurlencode('Halo Tim Anjana, kami ingin menjadwalkan Live Demo aplikasi Anjana untuk sekolah/yayasan kami.');
+        $demoWaLink = 'https://wa.me/' . ($demoTbPhone !== '' ? $demoTbPhone : '6287870570545') . '?text=' . rawurlencode('Halo Tim Anjana, kami ingin menjadwalkan Live Demo aplikasi Anjana untuk sekolah/yayasan kami.');
         ?>
         <div id="cara-demo" style="margin-top:34px; background:linear-gradient(135deg,#0f172a 0%,#19377D 65%,#1e40af 100%); color:#ffffff; border-radius:20px; padding:28px 26px; box-shadow:0 18px 40px rgba(15,23,42,0.16); text-align:left;">
             <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:flex-start; gap:18px; margin-bottom:20px;">
@@ -1147,11 +1147,11 @@ $firstShowcase = $showcaseTabs[0];
 
 <?php
 $tbSec   = $sections['topbar'] ?? [];
-$waDigits = preg_replace('/[^0-9]/', '', (string) ($tbSec['phone'] ?? '081319246091'));
+$waDigits = preg_replace('/[^0-9]/', '', (string) ($tbSec['phone'] ?? '087870570545'));
 if (str_starts_with($waDigits, '0')) {
     $waDigits = '62' . substr($waDigits, 1);
 }
-$waConsultUrl = 'https://wa.me/' . ($waDigits !== '' ? $waDigits : '6281319246091') . '?text=' . rawurlencode('Halo Tim Anjana, saya ingin konsultasi Trial 14 Hari / Paket Rp 50rb/bulan untuk sekolah kami.');
+$waConsultUrl = 'https://wa.me/' . ($waDigits !== '' ? $waDigits : '6287870570545') . '?text=' . rawurlencode('Halo Tim Anjana, saya ingin konsultasi Trial 14 Hari / Paket Rp 50rb/bulan untuk sekolah kami.');
 ?>
 <?php
 $faqList = [

@@ -9,7 +9,7 @@ $brandLogoUrl = \App\Libraries\AnjanaCms::getLogoUrl();
 $topbarVisible = (int) ($tb['is_visible'] ?? 1) === 1;
 $topbarAddress = (string) ($tb['address'] ?? $hf['address'] ?? 'Jakarta, Indonesia');
 $topbarEmail   = (string) ($tb['email'] ?? $hf['email'] ?? 'hello@anjana.sch.id');
-$topbarPhone   = (string) ($tb['phone'] ?? $hf['phone'] ?? '+62-21-5099-2026');
+$topbarPhone   = (string) ($tb['phone'] ?? $hf['phone'] ?? '0878-7057-0545');
 $topbarCtaText = (string) ($tb['cta_text'] ?? $hf['topbar_cta_text'] ?? 'Coba Trial Gratis');
 $topbarCtaIcon = trim((string) ($tb['cta_icon'] ?? 'fas fa-rocket')) ?: 'fas fa-rocket';
 $topbarBg      = preg_match('/^#[0-9a-fA-F]{6}$/', (string) ($tb['topbar_bg_color'] ?? '')) ? (string) $tb['topbar_bg_color'] : '#1c2331';
@@ -21,7 +21,7 @@ $topbarWaDigits = preg_replace('/[^0-9]/', '', $topbarPhone);
 if (str_starts_with($topbarWaDigits, '0')) {
     $topbarWaDigits = '62' . substr($topbarWaDigits, 1);
 }
-$topbarWaUrl = 'https://wa.me/' . ($topbarWaDigits !== '' ? $topbarWaDigits : '6281319246091') . '?text=' . rawurlencode('Halo Tim Anjana, saya ingin konsultasi mengenai Trial 14 Hari / Paket Rp 50rb/bulan untuk sekolah kami.');
+$topbarWaUrl = 'https://wa.me/' . ($topbarWaDigits !== '' ? $topbarWaDigits : '6287870570545') . '?text=' . rawurlencode('Halo Tim Anjana, saya ingin konsultasi mengenai Trial 14 Hari / Paket Rp 50rb/bulan untuk sekolah kami.');
 ?>
 <!DOCTYPE html>
 <html lang="id">
