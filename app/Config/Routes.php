@@ -360,6 +360,10 @@ $routes->group('platform', ['filter' => 'platform'], static function (RouteColle
     $routes->post('cms/([a-z0-9_]+)/items/delete/(:num)', 'Platform\Cms::deleteItem/$1/$2');
 });
 
+// Webhook Publik Meta WhatsApp Business Cloud API (CSRF dikecualikan, terverifikasi HMAC-SHA256)
+$routes->get('webhook/whatsapp', 'Webhook\Whatsapp::verify');
+$routes->post('webhook/whatsapp', 'Webhook\Whatsapp::receive');
+
 // Divisi GTM / Tim Sales Anjana Routes (Terisolasi penuh — khusus gtm_users)
 $routes->get('gtm/login', 'Gtm\Auth::loginForm');
 $routes->post('gtm/login', 'Gtm\Auth::attemptLogin');
@@ -395,6 +399,27 @@ $routes->group('gtm', ['filter' => 'gtm'], static function (RouteCollection $rou
 
     $routes->get('konten', 'Gtm\Content::index');
     $routes->post('konten/generate', 'Gtm\Content::generate');
+
+    $routes->get('chat', 'Gtm\Chat::index');
+    $routes->get('chat/from-prospect/(:num)', 'Gtm\Chat::fromProspect/$1');
+    $routes->post('chat/draft/(:num)', 'Gtm\Chat::draft/$1');
+    $routes->post('chat/send/(:num)', 'Gtm\Chat::send/$1');
+    $routes->post('chat/batch-outreach', 'Gtm\Chat::batchOutreach');
+    $routes->post('chat/toggle-auto/(:num)', 'Gtm\Chat::toggleAutoReply/$1');
+    $routes->post('chat/simulate-inbound/(:num)', 'Gtm\Chat::simulateInbound/$1');
+    $routes->post('chat/kb', 'Gtm\Chat::saveKnowledgeBase');
+    $routes->post('chat/settings', 'Gtm\Chat::saveSettings');
+
+    $routes->get('maps-scraper', 'Gtm\MapsScraper::index');
+    $routes->post('maps-scraper/run', 'Gtm\MapsScraper::run');
+    $routes->post('maps-scraper/import', 'Gtm\MapsScraper::import');
+    $routes->post('maps-scraper/push/(:num)', 'Gtm\MapsScraper::pushToCrm/$1');
+    $routes->post('maps-scraper/batch-push', 'Gtm\MapsScraper::batchPush');
+    $routes->post('maps-scraper/delete/(:num)', 'Gtm\MapsScraper::delete/$1');
+    $routes->post('maps-scraper/scoring', 'Gtm\MapsScraper::saveScoring');
+    $routes->post('maps-scraper/recalculate', 'Gtm\MapsScraper::recalculate');
+    $routes->post('maps-scraper/sync-directory', 'Gtm\MapsScraper::syncDirectory');
+    $routes->post('maps-scraper/settings', 'Gtm\MapsScraper::saveApiSettings');
 
     $routes->get('video', 'Gtm\Video::index');
     $routes->post('video/store', 'Gtm\Video::store');

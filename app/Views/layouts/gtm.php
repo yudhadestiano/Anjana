@@ -48,6 +48,18 @@ $gtmRole       = (string) (session()->get('gtm_role') ?? 'sales');
                         </a>
                     </li>
                     <li class="geex-sidebar__menu__item">
+                        <a class="geex-sidebar__menu__link <?= ($activeMenu ?? '') === 'chat' ? 'active' : '' ?>" href="<?= site_url('gtm/chat') ?>">
+                            <i class="uil uil-whatsapp"></i>
+                            <span>Chat WA Otomatis (AI)</span>
+                        </a>
+                    </li>
+                    <li class="geex-sidebar__menu__item">
+                        <a class="geex-sidebar__menu__link <?= ($activeMenu ?? '') === 'maps_scraper' ? 'active' : '' ?>" href="<?= site_url('gtm/maps-scraper') ?>">
+                            <i class="uil uil-map-marker-plus"></i>
+                            <span>Pencari Sekolah (Maps)</span>
+                        </a>
+                    </li>
+                    <li class="geex-sidebar__menu__item">
                         <a class="geex-sidebar__menu__link <?= ($activeMenu ?? '') === 'content' ? 'active' : '' ?>" href="<?= site_url('gtm/konten') ?>">
                             <i class="uil uil-megaphone"></i>
                             <span>Paket Konten GTM</span>

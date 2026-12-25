@@ -58,6 +58,7 @@ class GtmSchoolDirectoryService
                 PDO::ATTR_TIMEOUT            => 5,
             ]);
             $this->pdo->exec('PRAGMA busy_timeout = 5000');
+            $this->ensureDataSourceColumn();
         } catch (Throwable $e) {
             $this->initError = 'Gagal membuka database sekolah nasional: ' . $e->getMessage();
             $this->pdo       = null;
@@ -104,6 +105,9 @@ class GtmSchoolDirectoryService
             'swasta_with_wa'    => 0,
             'swasta_with_email' => 0,
             'with_students'     => 0,
+            'from_python'       => 0,
+            'from_maps'         => 0,
+            'from_python_maps'  => 0,
         ];
         if (! $this->pdo) {
             return $empty;
@@ -125,7 +129,10 @@ class GtmSchoolDirectoryService
                        SUM(CASE WHEN (telepon_wa IS NOT NULL AND TRIM(telepon_wa) != '') OR (email IS NOT NULL AND TRIM(email) != '') THEN 1 ELSE 0 END) AS with_any_contact,
                        SUM(CASE WHEN status_code = 'S' AND telepon_wa IS NOT NULL AND TRIM(telepon_wa) != '' THEN 1 ELSE 0 END) AS swasta_with_wa,
                        SUM(CASE WHEN status_code = 'S' AND email IS NOT NULL AND TRIM(email) != '' THEN 1 ELSE 0 END) AS swasta_with_email,
-                       SUM(CASE WHEN COALESCE(jumlah_siswa, 0) > 0 THEN 1 ELSE 0 END) AS with_students";
+                       SUM(CASE WHEN COALESCE(jumlah_siswa, 0) > 0 THEN 1 ELSE 0 END) AS with_students,
+                       SUM(CASE WHEN COALESCE(NULLIF(TRIM(data_source), ''), 'python_scraper') = 'python_scraper' THEN 1 ELSE 0 END) AS from_python,
+                       SUM(CASE WHEN data_source = 'google_maps' THEN 1 ELSE 0 END) AS from_maps,
+                       SUM(CASE WHEN data_source = 'python_maps' THEN 1 ELSE 0 END) AS from_python_maps";
 
         if ($normJenjang !== '' && $normJenjang !== 'ALL') {
             $stmt = $this->pdo->prepare("SELECT {$selectExpr} FROM schools_master WHERE jenjang = :jenjang");
@@ -145,6 +152,9 @@ class GtmSchoolDirectoryService
             'swasta_with_wa'    => (int) ($row['swasta_with_wa'] ?? 0),
             'swasta_with_email' => (int) ($row['swasta_with_email'] ?? 0),
             'with_students'     => (int) ($row['with_students'] ?? 0),
+            'from_python'       => (int) ($row['from_python'] ?? 0),
+            'from_maps'         => (int) ($row['from_maps'] ?? 0),
+            'from_python_maps'  => (int) ($row['from_python_maps'] ?? 0),
         ];
 
         $cache->save($cacheKey, $stats, 600);
@@ -211,10 +221,12 @@ class GtmSchoolDirectoryService
         $stmt = $this->pdo->prepare(
             "SELECT npsn, external_id, nama_sekolah, jenjang, status_code, status_label,
                     propinsi, kabupaten_kota, kecamatan, alamat_jalan,
-                    jumlah_siswa, nama_kontak, jabatan, telepon_wa, email, catatan_pain
+                    jumlah_siswa, nama_kontak, jabatan, telepon_wa, email, catatan_pain,
+                    COALESCE(NULLIF(TRIM(data_source), ''), 'python_scraper') AS data_source
              FROM schools_master
              {$whereSql}
              ORDER BY (CASE WHEN (telepon_wa IS NOT NULL AND telepon_wa != '') OR (email IS NOT NULL AND email != '') THEN 0 ELSE 1 END) ASC,
+                      (CASE WHEN data_source IN ('google_maps', 'python_maps') THEN 0 ELSE 1 END) ASC,
                       propinsi ASC, kabupaten_kota ASC, jenjang ASC, nama_sekolah ASC
              LIMIT :limit OFFSET :offset"
         );
@@ -372,6 +384,17 @@ class GtmSchoolDirectoryService
 
         if (($filters['has_contact'] ?? '') === '1') {
             $clauses[] = "((telepon_wa IS NOT NULL AND TRIM(telepon_wa) != '') OR (email IS NOT NULL AND TRIM(email) != ''))";
+        }
+
+        $dataSource = strtolower(trim((string) ($filters['data_source'] ?? '')));
+        if ($dataSource === 'python_scraper') {
+            $clauses[] = "COALESCE(NULLIF(TRIM(data_source), ''), 'python_scraper') = 'python_scraper'";
+        } elseif ($dataSource === 'google_maps') {
+            $clauses[] = "data_source = 'google_maps'";
+        } elseif ($dataSource === 'python_maps') {
+            $clauses[] = "data_source = 'python_maps'";
+        } elseif ($dataSource === 'maps_any') {
+            $clauses[] = "data_source IN ('google_maps', 'python_maps')";
         }
 
         $whereSql = $clauses !== [] ? 'WHERE ' . implode(' AND ', $clauses) : '';
@@ -546,5 +569,200 @@ class GtmSchoolDirectoryService
             'skipped'       => $skipped,
             'matched_npsns' => array_values(array_unique($matchedNpsns)),
         ];
+    }
+
+    /**
+     * Memastikan kolom `data_source` tersedia di tabel SQLite `schools_master`
+     * untuk membedakan data dari `python_scraper`, `google_maps`, atau `python_maps` (diperkaya dari Maps).
+     */
+    private function ensureDataSourceColumn(): void
+    {
+        if (! $this->pdo) {
+            return;
+        }
+
+        try {
+            $cols = $this->pdo->query('PRAGMA table_info(schools_master)')->fetchAll();
+            $has  = false;
+            foreach ($cols as $c) {
+                if (strtolower((string) ($c['name'] ?? '')) === 'data_source') {
+                    $has = true;
+                    break;
+                }
+            }
+            if (! $has) {
+                $this->pdo->exec("ALTER TABLE schools_master ADD COLUMN data_source TEXT DEFAULT 'python_scraper'");
+                $this->pdo->exec('CREATE INDEX IF NOT EXISTS idx_schools_data_source ON schools_master(data_source)');
+                $this->clearStatsCache();
+            }
+        } catch (Throwable $e) {
+            // Best-effort schema guard
+        }
+    }
+
+    /**
+     * Memasukkan atau memperkaya baris sekolah hasil Google Maps ke tabel master `schools_master`
+     * (Database Semua Jenjang) dengan flag sumber data:
+     * - `google_maps` : sekolah baru yang berasal dari pencarian Maps
+     * - `python_maps` : sekolah eksisting dari Scraper Python yang diperkaya kontak/Maps-nya
+     *
+     * @param array<string, mixed> $item
+     *
+     * @return array{ok:bool, action:string, npsn:string, data_source:string}
+     */
+    public function upsertFromMaps(array $item): array
+    {
+        if (! $this->pdo) {
+            return ['ok' => false, 'action' => 'unavailable', 'npsn' => '', 'data_source' => ''];
+        }
+
+        $name = trim((string) ($item['nama_sekolah'] ?? ''));
+        if ($name === '') {
+            return ['ok' => false, 'action' => 'skipped', 'npsn' => '', 'data_source' => ''];
+        }
+
+        $kota      = trim((string) ($item['kota'] ?? ''));
+        $alamat    = trim((string) ($item['alamat'] ?? ''));
+        $jenjang   = strtoupper(trim((string) ($item['jenjang'] ?? 'SMA'))) ?: 'SMA';
+        $statusLbl = ucfirst(strtolower(trim((string) ($item['status_sekolah'] ?? 'Swasta'))));
+        $statusCd  = $statusLbl === 'Negeri' ? 'N' : 'S';
+        $statusLbl = $statusCd === 'N' ? 'Negeri' : 'Swasta';
+        $phone     = trim((string) ($item['telepon_norm'] ?? ($item['telepon_raw'] ?? '')));
+        $placeId   = trim((string) ($item['place_id'] ?? ''));
+
+        $noteParts = [];
+        if (! empty($item['website'])) {
+            $noteParts[] = 'Web: ' . trim((string) $item['website']);
+        }
+        if (! empty($item['rating'])) {
+            $noteParts[] = 'Rating Maps: ' . $item['rating'] . ' (' . (int) ($item['review_count'] ?? 0) . ' ulasan)';
+        }
+        if (! empty($item['maps_url'])) {
+            $noteParts[] = 'Maps: ' . trim((string) $item['maps_url']);
+        }
+        if (! empty($item['skor'])) {
+            $noteParts[] = 'Skor Maps: ' . (int) $item['skor'] . '/100';
+        }
+        $mapsNote = implode(' | ', $noteParts);
+
+        // 1. Cek apakah sudah ada berdasarkan external_id (place_id) atau nama + kota
+        $existing = null;
+        if ($placeId !== '') {
+            $st = $this->pdo->prepare('SELECT npsn, telepon_wa, catatan_pain, alamat_jalan, data_source FROM schools_master WHERE external_id = ? LIMIT 1');
+            $st->execute([$placeId]);
+            $existing = $st->fetch() ?: null;
+        }
+
+        if ($existing === null && $kota !== '') {
+            $st = $this->pdo->prepare('SELECT npsn, telepon_wa, catatan_pain, alamat_jalan, data_source FROM schools_master WHERE LOWER(nama_sekolah) = ? AND LOWER(kabupaten_kota) LIKE ? LIMIT 1');
+            $st->execute([mb_strtolower($name), '%' . mb_strtolower($kota) . '%']);
+            $existing = $st->fetch() ?: null;
+        }
+
+        if ($existing === null) {
+            $st = $this->pdo->prepare('SELECT npsn, telepon_wa, catatan_pain, alamat_jalan, data_source FROM schools_master WHERE LOWER(nama_sekolah) = ? LIMIT 2');
+            $st->execute([mb_strtolower($name)]);
+            $rows = $st->fetchAll();
+            if (count($rows) === 1) {
+                $existing = $rows[0];
+            }
+        }
+
+        if ($existing !== null) {
+            $prevSource = trim((string) ($existing['data_source'] ?? ''));
+            if ($prevSource === '') {
+                $prevSource = 'python_scraper';
+            }
+            $newSource = $prevSource === 'google_maps' ? 'google_maps' : 'python_maps';
+            $newPhone  = $phone !== '' ? $phone : (string) ($existing['telepon_wa'] ?? '');
+            $oldNote   = trim((string) ($existing['catatan_pain'] ?? ''));
+            $newNote   = $mapsNote !== ''
+                ? ($oldNote !== '' && ! str_contains($oldNote, $mapsNote) ? $oldNote . ' | ' . $mapsNote : $mapsNote)
+                : $oldNote;
+            $newAddr   = trim((string) ($existing['alamat_jalan'] ?? '')) !== '' ? (string) $existing['alamat_jalan'] : $alamat;
+
+            $upd = $this->pdo->prepare(
+                'UPDATE schools_master
+                 SET telepon_wa   = :phone,
+                     alamat_jalan = :addr,
+                     catatan_pain = :note,
+                     data_source  = :src,
+                     updated_at   = CURRENT_TIMESTAMP
+                 WHERE npsn = :npsn'
+            );
+            $upd->execute([
+                ':phone' => $newPhone,
+                ':addr'  => $newAddr,
+                ':note'  => $newNote,
+                ':src'   => $newSource,
+                ':npsn'  => (string) $existing['npsn'],
+            ]);
+            $this->clearStatsCache();
+
+            return [
+                'ok'          => true,
+                'action'      => 'enriched',
+                'npsn'        => (string) $existing['npsn'],
+                'data_source' => $newSource,
+            ];
+        }
+
+        // 2. Insert baru sebagai data dari Google Maps dengan NPSN sintetis MAPS-XXXXXXXXXX
+        $seedKey = $placeId !== '' ? $placeId : (mb_strtolower($name) . '|' . mb_strtolower($kota));
+        $npsnKey = 'MAPS-' . strtoupper(substr(md5($seedKey), 0, 10));
+        $propinsi = $this->inferProvinceByCity($kota);
+        $kabKota  = $kota !== '' ? $kota : 'Indonesia';
+
+        $ins = $this->pdo->prepare(
+            'INSERT OR REPLACE INTO schools_master
+             (npsn, external_id, nama_sekolah, jenjang, status_code, status_label,
+              kode_prop, propinsi, kode_kab_kota, kabupaten_kota, kode_kec, kecamatan,
+              alamat_jalan, telepon_wa, email, nama_kontak, jabatan, catatan_pain, crm_status, data_source, updated_at)
+             VALUES
+             (:npsn, :ext_id, :nama, :jenjang, :status_code, :status_label,
+              "", :propinsi, "", :kab_kota, "", "",
+              :alamat, :phone, "", "", "", :note, "BELUM_DIHUBUNGI", "google_maps", CURRENT_TIMESTAMP)'
+        );
+        $ins->execute([
+            ':npsn'         => $npsnKey,
+            ':ext_id'       => $placeId,
+            ':nama'         => $name,
+            ':jenjang'      => $jenjang,
+            ':status_code'  => $statusCd,
+            ':status_label' => $statusLbl,
+            ':propinsi'     => $propinsi,
+            ':kab_kota'     => $kabKota,
+            ':alamat'       => $alamat,
+            ':phone'        => $phone,
+            ':note'         => $mapsNote,
+        ]);
+        $this->clearStatsCache();
+
+        return [
+            'ok'          => true,
+            'action'      => 'inserted',
+            'npsn'        => $npsnKey,
+            'data_source' => 'google_maps',
+        ];
+    }
+
+    private function inferProvinceByCity(string $kota): string
+    {
+        $clean = mb_strtolower(trim($kota));
+        if (! $this->pdo || $clean === '') {
+            return '';
+        }
+
+        try {
+            $st = $this->pdo->prepare(
+                "SELECT propinsi FROM schools_master WHERE LOWER(kabupaten_kota) LIKE ? AND propinsi != '' LIMIT 1"
+            );
+            $st->execute(['%' . $clean . '%']);
+            $prov = $st->fetchColumn();
+
+            return is_string($prov) ? trim($prov) : '';
+        } catch (Throwable $e) {
+            return '';
+        }
     }
 }

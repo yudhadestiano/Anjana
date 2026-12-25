@@ -81,6 +81,12 @@ $existingMap   = $existingMap ?? [];
                 <strong><?= number_format((int) ($stats['total'] ?? 0), 0, ',', '.') ?></strong> sekolah
                 (Swasta: <strong><?= number_format((int) ($stats['swasta'] ?? 0), 0, ',', '.') ?></strong> &bull;
                 Negeri: <strong><?= number_format((int) ($stats['negeri'] ?? 0), 0, ',', '.') ?></strong>)
+                &bull; Sumber:
+                <span class="badge badge-secondary" style="font-size:10.5px;">Scraper Python: <?= number_format((int) ($stats['from_python'] ?? 0), 0, ',', '.') ?></span>
+                <span class="badge badge-success" style="font-size:10.5px;">Google Maps: <?= number_format((int) ($stats['from_maps'] ?? 0), 0, ',', '.') ?></span>
+                <?php if ((int) ($stats['from_python_maps'] ?? 0) > 0): ?>
+                    <span class="badge badge-primary" style="font-size:10.5px;">Python + Maps: <?= number_format((int) ($stats['from_python_maps'] ?? 0), 0, ',', '.') ?></span>
+                <?php endif; ?>
             </small>
         </div>
         <a href="<?= site_url('gtm/dashboard') ?>" class="btn btn-secondary btn-sm">&larr; Pipeline CRM</a>
@@ -134,6 +140,13 @@ $existingMap   = $existingMap ?? [];
                     <option value="">Semua Status Kontak</option>
                     <option value="1" <?= ($filters['has_contact'] ?? '') === '1' ? 'selected' : '' ?>>Sudah Ada Email / WA</option>
                 </select>
+                <select name="data_source" class="form-control">
+                    <option value="">Semua Sumber Data</option>
+                    <option value="python_scraper" <?= ($filters['data_source'] ?? '') === 'python_scraper' ? 'selected' : '' ?>>Scraper Python (Kemendikbud)</option>
+                    <option value="google_maps" <?= ($filters['data_source'] ?? '') === 'google_maps' ? 'selected' : '' ?>>Google Maps (Baru)</option>
+                    <option value="python_maps" <?= ($filters['data_source'] ?? '') === 'python_maps' ? 'selected' : '' ?>>Scraper Python + Maps</option>
+                    <option value="maps_any" <?= ($filters['data_source'] ?? '') === 'maps_any' ? 'selected' : '' ?>>Semua dari Google Maps</option>
+                </select>
                 <input type="text" name="q" value="<?= esc($filters['q']) ?>" class="form-control" placeholder="Nama sekolah / NPSN...">
                 <button type="submit" class="btn btn-primary btn-sm">Cari <?= $lockedJenjang !== '' ? esc($lockedJenjang) : 'Sekolah' ?></button>
             </form>
@@ -144,6 +157,7 @@ $existingMap   = $existingMap ?? [];
                 <input type="hidden" name="kota" value="<?= esc($filters['kota']) ?>">
                 <input type="hidden" name="jenjang" value="<?= esc($filters['jenjang']) ?>">
                 <input type="hidden" name="status" value="<?= esc($filters['status']) ?>">
+                <input type="hidden" name="data_source" value="<?= esc($filters['data_source'] ?? '') ?>">
                 <input type="hidden" name="q" value="<?= esc($filters['q']) ?>">
             </form>
 
@@ -190,6 +204,12 @@ $existingMap   = $existingMap ?? [];
                             $jmlSiswa  = (int) ($row['jumlah_siswa'] ?? 0);
                             $googleQ   = urlencode(trim($row['nama_sekolah'] . ' ' . $row['kabupaten_kota'] . ' email whatsapp'));
                             $extId     = trim((string) ($row['external_id'] ?? ''));
+                            $srcKey    = strtolower(trim((string) ($row['data_source'] ?? 'python_scraper')));
+                            $srcBadge  = match ($srcKey) {
+                                'google_maps' => ['label' => 'Google Maps', 'style' => 'background:#dcfce7; color:#166534; border:1px solid #86efac;'],
+                                'python_maps' => ['label' => 'Scraper Python + Maps', 'style' => 'background:#ede9fe; color:#5b21b6; border:1px solid #c4b5fd;'],
+                                default       => ['label' => 'Scraper Python', 'style' => 'background:#f1f5f9; color:#334155; border:1px solid #cbd5e1;'],
+                            };
                             ?>
                             <tr>
                                 <td>
@@ -197,7 +217,12 @@ $existingMap   = $existingMap ?? [];
                                         <input type="checkbox" name="npsns[]" value="<?= esc($npsn) ?>" class="chk-school">
                                     <?php endif; ?>
                                 </td>
-                                <td><code><?= esc($npsn) ?></code></td>
+                                <td>
+                                    <code><?= esc($npsn) ?></code><br>
+                                    <span style="display:inline-block; margin-top:4px; padding:2px 7px; border-radius:999px; font-size:10.5px; font-weight:600; white-space:nowrap; <?= $srcBadge['style'] ?>">
+                                        <?= esc($srcBadge['label']) ?>
+                                    </span>
+                                </td>
                                 <td>
                                     <strong><?= esc($row['nama_sekolah']) ?></strong><br>
                                     <small style="color:var(--text-muted);"><?= esc($row['alamat_jalan'] ?: '-') ?></small>
@@ -263,7 +288,10 @@ $existingMap   = $existingMap ?? [];
                                         </button>
                                         <div style="display:flex; gap:6px; flex-wrap:wrap; font-size:11.5px;">
                                             <a href="https://www.google.com/search?q=<?= $googleQ ?>" target="_blank" rel="noopener">Cari Google</a>
-                                            <?php if ($extId !== ''): ?>
+                                            <?php if ($srcKey === 'google_maps'): ?>
+                                                <span>&bull;</span>
+                                                <a href="https://www.google.com/maps/search/?api=1&query=<?= urlencode(trim($row['nama_sekolah'] . ' ' . $row['kabupaten_kota'])) ?>" target="_blank" rel="noopener">Google Maps</a>
+                                            <?php elseif ($extId !== ''): ?>
                                                 <span>&bull;</span>
                                                 <a href="https://sekolah.data.kemendikdasmen.go.id/index.php/chome/profil/<?= esc($extId) ?>" target="_blank" rel="noopener">Sekolah Kita</a>
                                             <?php endif; ?>
@@ -289,6 +317,7 @@ $existingMap   = $existingMap ?? [];
                     'kota'        => $filters['kota'],
                     'status'      => $filters['status'],
                     'has_contact' => $filters['has_contact'] ?? '',
+                    'data_source' => $filters['data_source'] ?? '',
                     'q'           => $filters['q'],
                 ];
                 if ($lockedJenjang === '') {

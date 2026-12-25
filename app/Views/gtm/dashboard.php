@@ -276,6 +276,9 @@ $personas = \App\Libraries\GtmLeadService::PERSONA_LABELS;
                     <td>
                         <div style="display:flex; gap:6px; flex-wrap:wrap;">
                             <a href="<?= site_url('gtm/leads/' . (int) $ld['id']) ?>" class="btn btn-primary btn-sm">Detail &amp; Draft</a>
+                            <a href="<?= site_url('gtm/chat?tab=inbox&lead_id=' . (int) $ld['id']) ?>" class="btn btn-sm" style="background:#059669; color:#fff;">
+                                <i class="uil uil-whatsapp"></i> Chat AI
+                            </a>
                             <?php if (! empty($isLead)): ?>
                                 <form method="post" action="<?= site_url('gtm/leads/delete/' . (int) $ld['id']) ?>" onsubmit="return confirm('Hapus prospek ini dari pipeline CRM?');">
                                     <?= csrf_field() ?>

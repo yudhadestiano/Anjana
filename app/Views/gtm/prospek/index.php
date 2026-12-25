@@ -197,6 +197,9 @@ $statuses   = GtmProspectService::PROSPECT_STATUSES;
                                     >
                                         Buat / Salin Draf WA &amp; Email
                                     </button>
+                                    <a href="<?= site_url('gtm/chat/from-prospect/' . $pid) ?>" class="btn btn-sm" style="background:#059669; color:#fff; text-align:center;">
+                                        <i class="uil uil-whatsapp"></i> Chat WA AI
+                                    </a>
                                     <div style="display:flex; gap:6px;">
                                         <a href="<?= site_url('gtm/prospek/edit/' . $pid) ?>" class="btn btn-secondary btn-sm" style="flex:1; text-align:center;">Edit</a>
                                         <?php if (! empty($isLead)): ?>

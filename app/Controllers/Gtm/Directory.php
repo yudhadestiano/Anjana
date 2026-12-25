@@ -27,6 +27,7 @@ class Directory extends BaseController
             'jenjang'     => $jenjangParam,
             'status'      => strtoupper(trim((string) ($this->request->getGet('status') ?? 'S'))),
             'has_contact' => trim((string) ($this->request->getGet('has_contact') ?? '')),
+            'data_source' => strtolower(trim((string) ($this->request->getGet('data_source') ?? ''))),
             'q'           => trim((string) ($this->request->getGet('q') ?? '')),
         ];
         $page = max(1, (int) ($this->request->getGet('page') ?? 1));
@@ -204,11 +205,12 @@ class Directory extends BaseController
         }
 
         $filters = [
-            'provinsi' => trim((string) ($this->request->getPost('provinsi') ?? '')),
-            'kota'     => trim((string) ($this->request->getPost('kota') ?? '')),
-            'jenjang'  => strtoupper(trim((string) ($this->request->getPost('jenjang') ?? 'ALL'))),
-            'status'   => strtoupper(trim((string) ($this->request->getPost('status') ?? 'ALL'))),
-            'q'        => trim((string) ($this->request->getPost('q') ?? '')),
+            'provinsi'    => trim((string) ($this->request->getPost('provinsi') ?? '')),
+            'kota'        => trim((string) ($this->request->getPost('kota') ?? '')),
+            'jenjang'     => strtoupper(trim((string) ($this->request->getPost('jenjang') ?? 'ALL'))),
+            'status'      => strtoupper(trim((string) ($this->request->getPost('status') ?? 'ALL'))),
+            'data_source' => strtolower(trim((string) ($this->request->getPost('data_source') ?? ''))),
+            'q'           => trim((string) ($this->request->getPost('q') ?? '')),
         ];
 
         $offset         = max(0, (int) ($this->request->getPost('sync_offset') ?? 0));
