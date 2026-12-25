@@ -220,6 +220,16 @@ class GtmLeadService
     }
 
     /**
+     * Pesan pembuka WhatsApp default GTM Anjana dengan nama sekolah dinamis dari DB.
+     */
+    public static function buildDefaultWhatsappOpening(?string $schoolName = null): string
+    {
+        $school = trim((string) $schoolName) !== '' ? trim((string) $schoolName) : 'sekolah Bapak/Ibu';
+
+        return "Pagi Bu/Pak, menjelang rekap SPP & persiapan PPDB di {$school}, tim TU biasanya paling banyak habis waktu di mana—pengecekan bukti bayar atau sinkronisasi data siswa? Kami di Anjana bantu menyatukan PPDB, tagihan, dan laporan yayasan dalam satu portal (aktif 15 menit). Boleh saya kirimkan ringkasan 1 halaman alurnya dulu?";
+    }
+
+    /**
      * Menghasilkan 3 draf outreach siap tinjau (Human-in-the-loop) sesuai `outreach-templates.md`.
      *
      * @param array<string, mixed> $lead
@@ -235,17 +245,7 @@ class GtmLeadService
         }
         $persona = (string) ($lead['persona'] ?? 'UMUM');
 
-        $hookMap = [
-            'YAYASAN'        => 'Memantau pemasukan, status tagihan, dan ringkasan operasional sekolah secara lebih transparan tanpa menunggu rekap manual akhir bulan.',
-            'KEPALA_SEKOLAH' => 'Menyatukan administrasi harian dan pemantauan operasional sekolah dalam satu sistem agar koordinasi lebih tertib.',
-            'KEUANGAN_ADMIN' => 'Mengurangi rekap manual berulang, memantau pembayaran biaya pendidikan lebih rapi, dan mempercepat tindak lanjut tagihan.',
-            'UMUM'           => 'Mempermudah administrasi harian, mempercepat penagihan biaya pendidikan, dan memberi transparansi penuh bagi pengurus yayasan.',
-        ];
-        $hook = $hookMap[$persona] ?? $hookMap['UMUM'];
-
-        $opening = "Halo {$contact}, saya dari tim Anjana — sistem manajemen sekolah berbasis SaaS dengan semangat \"Stop Rekap Manual. Satu Sistem untuk Seluruh Operasional Sekolah.\"\n\n"
-            . "{$hook}\n\n"
-            . "Boleh saya bagikan ringkasan alur kerjanya atau jadwalkan obrolan singkat 15 menit minggu ini untuk {$school}?";
+        $opening = self::buildDefaultWhatsappOpening($school);
 
         if ($persona === 'YAYASAN') {
             $followup3 = "Halo {$contact}, melanjutkan pesan sebelumnya. Banyak pengurus yayasan mengeluhkan rekap keuangan dan operasional baru terkumpul terlambat di akhir bulan. Di Anjana, pemantauan bisa lebih terstruktur dan transparan. Apakah {$school} sedang mengevaluasi alur pelaporan untuk periode berikutnya?";

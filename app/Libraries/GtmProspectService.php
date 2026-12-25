@@ -214,11 +214,7 @@ class GtmProspectService
         ];
         $hook = $angleHooks[$sudut] ?? ('mengelola operasional harian ' . $school . ' lebih rapi terkait ' . $sudut);
 
-        $wa = "Assalamu'alaikum / Halo {$kontak},\n"
-            . "Perkenalkan, saya dari tim Anjana (platform SaaS manajemen sekolah — \"Stop Rekap Manual. Satu Sistem untuk Seluruh Operasional Sekolah\").\n\n"
-            . "Untuk {$school}, kami melihat fokus {$sudut} dapat berjalan jauh lebih ringkas: Anjana membantu {$hook}.\n\n"
-            . "Saat ini {$school} bisa langsung mencoba *Trial Gratis 14 Hari* penuh tanpa komitmen (termasuk bantuan migrasi data awal dari Excel/CSV).\n"
-            . "Apakah berkenan saya kirimkan link aktivasi Trial 14 Hari atau jadwalkan demo singkat 15 menit minggu ini?";
+        $wa = GtmLeadService::buildDefaultWhatsappOpening($school);
 
         $emailSubject = "Trial Gratis 14 Hari Anjana untuk {$school} ({$sudut})";
         $emailBody    = "Yth. {$kontak}\n{$school}\n\n"

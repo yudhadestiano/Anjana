@@ -201,7 +201,7 @@ $prioBadge = match ($lead['prioritas'] ?? 'LOW') {
             <?php endforeach; ?>
 
             <?php if (! empty($lead['telepon_wa']) && \App\Libraries\GtmLeadService::isMobileWhatsApp($lead['telepon_wa'])): ?>
-                <a href="https://wa.me/<?= esc($lead['telepon_wa']) ?>" target="_blank" rel="noopener" class="btn btn-primary btn-sm" style="text-align:center;">
+                <a href="https://wa.me/<?= rawurlencode((string) $lead['telepon_wa']) ?>?text=<?= rawurlencode((string) ($drafts['opening'] ?? '')) ?>" target="_blank" rel="noopener" class="btn btn-primary btn-sm" style="text-align:center;">
                     Buka Chat WhatsApp (<?= esc($lead['telepon_wa']) ?>) &rarr;
                 </a>
             <?php elseif (! empty($lead['telepon_wa'])): ?>

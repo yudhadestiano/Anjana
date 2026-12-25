@@ -220,8 +220,13 @@ $existingMap   = $existingMap ?? [];
                                 </td>
                                 <td style="font-size:12.5px; min-width:190px;">
                                     <?php if ($wa !== ''): ?>
+                                        <?php
+                                        $waDigits = \App\Libraries\GtmLeadService::normalizePhone($wa);
+                                        $waText   = \App\Libraries\GtmLeadService::buildDefaultWhatsappOpening((string) ($row['nama_sekolah'] ?? ''));
+                                        $waHref   = 'https://wa.me/' . rawurlencode($waDigits !== '' ? $waDigits : $wa) . '?text=' . rawurlencode($waText);
+                                        ?>
                                         <div>
-                                            WA: <a href="https://wa.me/<?= esc($wa) ?>" target="_blank" rel="noopener"><strong><?= esc($wa) ?></strong></a>
+                                            WA: <a href="<?= esc($waHref) ?>" target="_blank" rel="noopener"><strong><?= esc($wa) ?></strong></a>
                                         </div>
                                     <?php else: ?>
                                         <div style="color:var(--text-muted);">WA: <em>Belum diisi</em></div>
