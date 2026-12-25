@@ -826,8 +826,14 @@ $firstShowcase = $showcaseTabs[0];
 
             <div class="anjana-compare-row is-foot">
                 <div class="anjana-compare-cell is-aspect" style="font-size:12.5px; color:#475569;">Kesimpulan Yayasan</div>
-                <div class="anjana-compare-cell" style="color:#94a3b8; font-size:12.5px;">Habis waktu operasional</div>
-                <div class="anjana-compare-cell" style="color:#94a3b8; font-size:12.5px;">Biaya rutin mahal per siswa</div>
+                <div class="anjana-compare-cell">
+                    <span class="anjana-cmp-foot-pill is-bad">TU &amp; Guru Lembur Tiap Bulan</span>
+                    <small style="color:#64748b; font-size:11.5px; line-height:1.35;">Energi habis di rekap manual &amp; salah hitung</small>
+                </div>
+                <div class="anjana-compare-cell">
+                    <span class="anjana-cmp-foot-pill is-warn">Tagihan Naik Tiap PPDB</span>
+                    <small style="color:#64748b; font-size:11.5px; line-height:1.35;">Makin sukses cari murid, beban rutin makin mahal</small>
+                </div>
                 <div class="anjana-compare-cell is-anjana">
                     <a href="<?= site_url('daftar-sekolah?plan=starter') ?>" class="anjana-cmp-cta-btn">
                         Aktifkan Trial 14 Hari Gratis <i class="fas fa-arrow-right"></i>
